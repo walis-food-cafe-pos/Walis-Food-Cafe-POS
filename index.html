@@ -100,6 +100,30 @@
     </nav>
   </header>
 
+  <!-- Private Cafe Access Gate (Blocks Unknown Visitors on Public Link) -->
+  <div id="cafe-access-gate" class="fixed inset-0 bg-zinc-950/95 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4 text-center border-t-4 border-amber-500">
+      <div class="text-3xl">🛡️</div>
+      <div>
+        <h2 class="text-lg font-extrabold text-zinc-950">Wali's Food Cafe — Private Access</h2>
+        <p class="text-xs text-zinc-500 mt-1">
+          Yeh link sirf <strong>Wali's Food Cafe</strong> ke Owner aur Counter Boy ke liye hai. Aage barhne ke liye <strong>Cafe Access Key</strong> darj karein.
+        </p>
+      </div>
+      <div class="text-left space-y-1">
+        <label class="block text-[11px] font-bold text-zinc-700">Cafe Access Key / Secret Code</label>
+        <input type="password" id="gate-access-key-input" placeholder="Enter Cafe Access Key"
+          onkeydown="if(event.key==='Enter') unlockCafeAccessGate()"
+          class="w-full px-3 py-2.5 rounded-xl border border-zinc-300 text-sm font-extrabold text-zinc-900 text-center tracking-wider" />
+      </div>
+      <button type="button" onclick="unlockCafeAccessGate()"
+        class="w-full py-2.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-amber-400 font-extrabold text-sm shadow">
+        🔓 Unlock Cafe POS
+      </button>
+      <p id="gate-error-msg" class="text-xs font-bold text-rose-600 hidden">Galat Access Key! Sirf Cafe team ko allow hai.</p>
+    </div>
+  </div>
+
   <!-- Toast Notification Banner -->
   <div id="toast-box" class="fixed bottom-4 right-4 z-50 hidden max-w-sm bg-zinc-900 text-white px-4 py-3 rounded-2xl shadow-xl border border-zinc-700 text-sm font-medium flex items-center gap-2.5">
     <span id="toast-icon">✅</span>
@@ -704,15 +728,20 @@
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-1">
-            <div class="sm:col-span-4">
+            <div class="sm:col-span-3">
               <label class="block text-[11px] text-zinc-400 mb-1">Shared Cafe Group Code</label>
               <input type="text" id="shared-team-code" placeholder="e.g. WALIS-CAFE-MAILSI"
                 class="w-full px-3 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 text-xs font-bold text-white" />
             </div>
-            <div class="sm:col-span-6">
+            <div class="sm:col-span-5">
               <label class="block text-[11px] text-zinc-400 mb-1">Cloud Sync Webhook / Google Apps Script URL (Optional)</label>
               <input type="url" id="shared-sync-endpoint" placeholder="https://script.google.com/macros/s/.../exec"
                 class="w-full px-3 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 text-xs text-zinc-200" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-[11px] text-amber-300 mb-1">🔒 Cafe Access Key</label>
+              <input type="text" id="shared-cafe-access-key" placeholder="Secret key for team"
+                class="w-full px-3 py-1.5 rounded-xl bg-zinc-800 border border-amber-500/50 text-xs font-bold text-amber-200" />
             </div>
             <div class="sm:col-span-2 flex items-end">
               <button onclick="saveSyncSettings()"
@@ -1727,6 +1756,7 @@
     const AUTO_SNAPSHOT_KEY = 'walis_food_cafe_auto_snapshot_v1';
     const AUTO_SHADOW_BACKUP_KEY = 'walis_food_cafe_shadow_backup_v1';
     const OFFLINE_QUEUE_KEY = 'walis_food_cafe_offline_queue_v1';
+    const CAFE_GATE_VERIFIED_KEY = 'walis_food_cafe_gate_verified_v1';
     const CURRENT_APP_VERSION = '4.0.0';
     const NOTE_DENOMS = [5000, 1000, 500, 100, 50, 20, 10, 1];
     const COUNTER_BILL_EDIT_WINDOW_HOURS = 6;
@@ -1757,10 +1787,14 @@
         purchases: [],
         fridgeTransfers: [],
         dailyCashMeta: {},
+        deletedMenuIds: [],
+        deletedIngredientIds: [],
+        updatedAtMs: Date.now(),
         migrationHistory: [],
         syncConfig: {
           groupCode: 'WALIS-FOOD-CAFE',
           endpointUrl: '',
+          accessKey: '',
           lastSyncedAt: null
         }
       };
@@ -1787,11 +1821,21 @@
       const a = primary && typeof primary === 'object' ? primary : {};
       const b = secondary && typeof secondary === 'object' ? secondary : {};
 
+      const deletedMenuSet = new Set([
+        ...(Array.isArray(a.deletedMenuIds) ? a.deletedMenuIds : []),
+        ...(Array.isArray(b.deletedMenuIds) ? b.deletedMenuIds : [])
+      ]);
+      const deletedIngSet = new Set([
+        ...(Array.isArray(a.deletedIngredientIds) ? a.deletedIngredientIds : []),
+        ...(Array.isArray(b.deletedIngredientIds) ? b.deletedIngredientIds : [])
+      ]);
+
       const mergedMenu = JSON.parse(JSON.stringify(base.menu));
       [b.menu, a.menu].forEach(list => {
         if (!Array.isArray(list)) return;
         list.forEach(item => {
           if (!item || !item.name) return;
+          if (deletedMenuSet.has(item.id)) return;
           const idx = mergedMenu.findIndex(m =>
             m.id === item.id || m.name.toLowerCase().trim() === String(item.name).toLowerCase().trim()
           );
@@ -1809,11 +1853,14 @@
         });
       });
 
+      const finalMenu = mergedMenu.filter(m => !deletedMenuSet.has(m.id));
+
       const mergedIngredients = JSON.parse(JSON.stringify(base.ingredients));
       [b.ingredients, a.ingredients].forEach(list => {
         if (!Array.isArray(list)) return;
         list.forEach(ing => {
           if (!ing || !ing.id) return;
+          if (deletedIngSet.has(ing.id)) return;
           const idx = mergedIngredients.findIndex(x => x.id === ing.id);
           if (idx !== -1) {
             mergedIngredients[idx] = { ...mergedIngredients[idx], ...ing };
@@ -1823,10 +1870,13 @@
         });
       });
 
+      const finalIngredients = mergedIngredients.filter(i => !deletedIngSet.has(i.id));
+
       const mergedInventory = { ...base.inventory };
       [b.inventory, a.inventory].forEach(invObj => {
         if (!invObj || typeof invObj !== 'object') return;
         Object.keys(invObj).forEach(k => {
+          if (deletedIngSet.has(k)) return;
           const cur = mergedInventory[k] || { added: 0, used: 0 };
           const inc = invObj[k] || {};
           mergedInventory[k] = {
@@ -1835,11 +1885,13 @@
           };
         });
       });
+      deletedIngSet.forEach(delId => { delete mergedInventory[delId]; });
 
       const mergedFridge = { ...base.fridgeInventory };
       [b.fridgeInventory, a.fridgeInventory].forEach(fObj => {
         if (!fObj || typeof fObj !== 'object') return;
         Object.keys(fObj).forEach(k => {
+          if (deletedIngSet.has(k)) return;
           const cur = mergedFridge[k] || { added: 0, used: 0 };
           const inc = fObj[k] || {};
           mergedFridge[k] = {
@@ -1848,6 +1900,7 @@
           };
         });
       });
+      deletedIngSet.forEach(delId => { delete mergedFridge[delId]; });
 
       const mergedCashMeta = { ...(b.dailyCashMeta || {}), ...(a.dailyCashMeta || {}) };
       Object.keys(mergedCashMeta).forEach(dKey => {
@@ -1875,13 +1928,22 @@
         }
       });
 
+      const mergedSyncCfg = {
+        ...base.syncConfig,
+        ...(b.syncConfig || {}),
+        ...(a.syncConfig || {})
+      };
+      if (!mergedSyncCfg.accessKey && (a.syncConfig?.accessKey || b.syncConfig?.accessKey)) {
+        mergedSyncCfg.accessKey = a.syncConfig?.accessKey || b.syncConfig?.accessKey || '';
+      }
+
       return {
         appVersion: CURRENT_APP_VERSION,
         ownerPin: String(a.ownerPin || b.ownerPin || base.ownerPin),
         managerPin: String(a.managerPin || b.managerPin || base.managerPin),
         nextOrderNumber: highestOrderNum,
-        menu: mergedMenu,
-        ingredients: mergedIngredients,
+        menu: finalMenu,
+        ingredients: finalIngredients,
         inventory: mergedInventory,
         fridgeInventory: mergedFridge,
         orders: mergedOrders,
@@ -1891,12 +1953,11 @@
         purchases: mergeById(a.purchases, b.purchases),
         fridgeTransfers: mergeById(a.fridgeTransfers, b.fridgeTransfers),
         dailyCashMeta: mergedCashMeta,
+        deletedMenuIds: Array.from(deletedMenuSet),
+        deletedIngredientIds: Array.from(deletedIngSet),
+        updatedAtMs: Math.max(Number(a.updatedAtMs || 0), Number(b.updatedAtMs || 0), Date.now()),
         migrationHistory: mergeById(a.migrationHistory, b.migrationHistory),
-        syncConfig: {
-          ...base.syncConfig,
-          ...(b.syncConfig || {}),
-          ...(a.syncConfig || {})
-        }
+        syncConfig: mergedSyncCfg
       };
     }
 
@@ -1971,6 +2032,7 @@
     function persistAllMirrors(stateObj) {
       try {
         stateObj.appVersion = CURRENT_APP_VERSION;
+        stateObj.updatedAtMs = Date.now();
         const serialized = JSON.stringify(stateObj);
         localStorage.setItem(STORAGE_KEY, serialized);
         localStorage.setItem(AUTO_SNAPSHOT_KEY, serialized);
@@ -2003,6 +2065,48 @@
     }
 
     /* =========================================================================
+       3A. PRIVATE CAFE ACCESS GATE (BLOCKS RANDOM PUBLIC LINK VISITORS)
+    ========================================================================= */
+    function checkCafeAccessGate() {
+      const configuredKey = String(appState.syncConfig?.accessKey || '').trim();
+      const gate = document.getElementById('cafe-access-gate');
+      if (!gate) return;
+
+      if (!configuredKey) {
+        gate.classList.add('hidden');
+        gate.classList.remove('flex');
+        return;
+      }
+
+      const verifiedKey = sessionStorage.getItem(CAFE_GATE_VERIFIED_KEY) || '';
+      if (verifiedKey === configuredKey) {
+        gate.classList.add('hidden');
+        gate.classList.remove('flex');
+      } else {
+        gate.classList.remove('hidden');
+        gate.classList.add('flex');
+        setTimeout(() => document.getElementById('gate-access-key-input')?.focus(), 80);
+      }
+    }
+
+    function unlockCafeAccessGate() {
+      const configuredKey = String(appState.syncConfig?.accessKey || '').trim();
+      const entered = String(document.getElementById('gate-access-key-input')?.value || '').trim();
+      const errEl = document.getElementById('gate-error-msg');
+
+      if (!configuredKey || entered === configuredKey) {
+        sessionStorage.setItem(CAFE_GATE_VERIFIED_KEY, configuredKey);
+        if (errEl) errEl.classList.add('hidden');
+        const gate = document.getElementById('cafe-access-gate');
+        gate.classList.add('hidden');
+        gate.classList.remove('flex');
+        showToast('Cafe POS unlocked!', '🔓');
+      } else if (errEl) {
+        errEl.classList.remove('hidden');
+      }
+    }
+
+    /* =========================================================================
        3B. OFFLINE-TO-ONLINE QUEUE & SHARED MEMBERS TWO-WAY SYNC ENGINE
     ========================================================================= */
     function loadOfflineQueue() {
@@ -2024,7 +2128,7 @@
 
     let offlineQueue = loadOfflineQueue();
 
-    function enqueueSharedRecord(eventType, payload) {
+    function enqueueSharedRecord(eventType, payload, pushNow = false) {
       const entry = {
         id: 'SYNC-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
         groupCode: appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE',
@@ -2036,7 +2140,7 @@
       saveOfflineQueue(offlineQueue);
       updateNetworkStatusUI();
 
-      if (navigator.onLine) {
+      if (navigator.onLine && (pushNow || (appState.syncConfig?.endpointUrl || '').trim())) {
         syncOfflineQueueNow(true);
       }
     }
@@ -2044,7 +2148,7 @@
     async function pullLatestFromCloudNow(silent = false) {
       const endpoint = (appState.syncConfig?.endpointUrl || '').trim();
       if (!endpoint) {
-        if (!silent) showToast('Cloud URL set nahi hai — local auto-merge active hai!', 'ℹ️');
+        if (!silent) showToast('Cloud URL set nahi hai — Tab 5 mein Google Sheet URL dalein!', 'ℹ️');
         return;
       }
       if (!navigator.onLine) {
@@ -2060,9 +2164,11 @@
           appState = mergeTwoStates(appState, remoteSnapshot);
           appState.syncConfig.lastSyncedAt = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' });
           saveState();
+          checkCafeAccessGate();
           renderAllTabs();
+          if (accessLevel === 'owner' || accessLevel === 'delegated') renderMenuOwnerTab();
           if (ownerUnlocked) renderOwnerDashboard();
-          if (!silent) showToast('Latest data pulled & merged automatically!', '⬇️');
+          if (!silent) showToast('Latest menu, settings & data pulled to this device!', '⬇️');
         }
       } catch (err) {
         if (!silent) showToast('Pull retry scheduled — local data safe hai', '⏳');
@@ -2109,7 +2215,7 @@
       appState.syncConfig.lastSyncedAt = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' });
       saveState();
       updateNetworkStatusUI();
-      if (!silent) showToast(`${count} offline records synced with shared members!`, '☁️');
+      if (!silent) showToast(`${count} records synced with shared devices!`, '☁️');
     }
 
     function updateNetworkStatusUI() {
@@ -2138,7 +2244,8 @@
 
       if (detailLine) {
         const last = appState.syncConfig?.lastSyncedAt || 'Ready';
-        detailLine.textContent = `Version: v${CURRENT_APP_VERSION} • Auto-Migrated Orders: ${appState.orders.length} • Group: ${appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE'} • Queue: ${pending} • Last Sync: ${last}`;
+        const lockState = (appState.syncConfig?.accessKey || '').trim() ? 'Protected' : 'Open Link';
+        detailLine.textContent = `Version: v${CURRENT_APP_VERSION} • Access: ${lockState} • Group: ${appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE'} • Queue: ${pending} • Last Sync: ${last}`;
       }
     }
 
@@ -2146,12 +2253,19 @@
       if (!ownerUnlocked) return;
       const code = document.getElementById('shared-team-code').value.trim() || 'WALIS-FOOD-CAFE';
       const url = document.getElementById('shared-sync-endpoint').value.trim();
+      const key = (document.getElementById('shared-cafe-access-key')?.value || '').trim();
       appState.syncConfig.groupCode = code;
       appState.syncConfig.endpointUrl = url;
+      appState.syncConfig.accessKey = key;
+      if (key) {
+        sessionStorage.setItem(CAFE_GATE_VERIFIED_KEY, key);
+      } else {
+        sessionStorage.removeItem(CAFE_GATE_VERIFIED_KEY);
+      }
       saveState();
+      enqueueSharedRecord('SYNC_SETTINGS_UPDATED', { groupCode: code, hasAccessKey: Boolean(key) }, true);
       updateNetworkStatusUI();
-      showToast('Shared group sync settings saved!', '☁️');
-      if (navigator.onLine) syncOfflineQueueNow(true);
+      showToast('Sync settings & Cafe Access Key saved & pushed!', '☁️');
     }
 
     window.addEventListener('online', () => {
@@ -2318,8 +2432,9 @@
       appState.ownerPin = oPin;
       appState.managerPin = mPin;
       saveState();
+      enqueueSharedRecord('PINS_UPDATED', { updatedAt: new Date().toISOString() }, true);
       document.getElementById('inline-pin-changer')?.remove();
-      showToast('Owner PIN & Delegated Staff PIN updated!', '🔑');
+      showToast('Owner PIN & Delegated Staff PIN updated & synced!', '🔑');
     }
 
     /* =========================================================================
@@ -3859,9 +3974,9 @@
       document.getElementById('stock-note-input').value = '';
 
       saveState();
-      enqueueSharedRecord('STOCK_PURCHASE_ADDED', purchaseRecord);
+      enqueueSharedRecord('STOCK_PURCHASE_ADDED', purchaseRecord, true);
       renderStockTab();
-      showToast(`Added +${qty} ${ing.unit || ''} ${ing.name} to inventory!`, '📦');
+      showToast(`Added +${qty} ${ing.unit || ''} ${ing.name} to inventory & synced!`, '📦');
     }
 
     function renderFridgeInventorySection(searchQuery = '') {
@@ -3952,7 +4067,7 @@
 
       document.getElementById('fridge-transfer-qty').value = '';
       saveState();
-      enqueueSharedRecord('FRIDGE_RESTOCK_TRANSFER', transferRecord);
+      enqueueSharedRecord('FRIDGE_RESTOCK_TRANSFER', transferRecord, true);
       renderStockTab();
       showToast(`+${qty} ${ing.name} Fridge mein rakhe gaye & Main Stock se minus hue!`, '🧊');
     }
@@ -3975,9 +4090,9 @@
       };
       appState.purchases.unshift(quickRecord);
       saveState();
-      enqueueSharedRecord('STOCK_ADDED', quickRecord);
+      enqueueSharedRecord('STOCK_ADDED', quickRecord, true);
       renderStockTab();
-      showToast(`+${qty} ${ing.unit || ''} ${ing.name} added!`, '✅');
+      showToast(`+${qty} ${ing.unit || ''} ${ing.name} added & synced!`, '✅');
     }
 
     function ownerDeleteInventoryItem(ingId) {
@@ -3987,6 +4102,11 @@
       }
       const ing = appState.ingredients.find(i => i.id === ingId);
       if (!ing) return;
+
+      if (!Array.isArray(appState.deletedIngredientIds)) appState.deletedIngredientIds = [];
+      if (!appState.deletedIngredientIds.includes(ingId)) {
+        appState.deletedIngredientIds.push(ingId);
+      }
 
       appState.ingredients = appState.ingredients.filter(i => i.id !== ingId);
       if (appState.inventory && Object.prototype.hasOwnProperty.call(appState.inventory, ingId)) {
@@ -4002,9 +4122,9 @@
       });
 
       saveState();
-      enqueueSharedRecord('INVENTORY_ITEM_DELETED', { ingId, itemName: ing.name, deletedAt: new Date().toISOString() });
+      enqueueSharedRecord('INVENTORY_ITEM_DELETED', { ingId, itemName: ing.name, deletedAt: new Date().toISOString() }, true);
       renderStockTab();
-      showToast(`Inventory item "${ing.name}" delete kar diya gaya!`, '🗑️');
+      showToast(`Inventory item "${ing.name}" delete kar diya gaya & synced!`, '🗑️');
     }
 
     /* =========================================================================
@@ -4133,6 +4253,7 @@
       const currentFlag = isRecipeRowParcelOnly(item.recipe[idx], ing);
       item.recipe[idx].parcelOnly = !currentFlag;
       saveState();
+      enqueueSharedRecord('RECIPE_UPDATED', { menuId: item.id, name: item.name, recipe: item.recipe }, true);
       renderRecipeModalList();
     }
 
@@ -4160,8 +4281,9 @@
       }
 
       saveState();
+      enqueueSharedRecord('RECIPE_UPDATED', { menuId: item.id, name: item.name, recipe: item.recipe }, true);
       renderRecipeModalList();
-      showToast(parcelOnly ? 'Parcel-only packaging added to recipe!' : (isKg ? `Added ${qty}g (${(qty / 1000).toFixed(3)} Kg) deduction!` : 'Ingredient added to recipe!'), '✅');
+      showToast(parcelOnly ? 'Parcel-only packaging added & synced!' : (isKg ? `Added ${qty}g & synced!` : 'Ingredient added & synced!'), '✅');
     }
 
     function updateRecipeRowQty(idx, newVal) {
@@ -4171,6 +4293,7 @@
       if (!item || !item.recipe[idx]) return;
       item.recipe[idx].qty = Math.max(0.01, Number(newVal) || 1);
       saveState();
+      enqueueSharedRecord('RECIPE_UPDATED', { menuId: item.id, name: item.name, recipe: item.recipe }, true);
       renderRecipeModalList();
     }
 
@@ -4181,8 +4304,9 @@
       if (!item) return;
       item.recipe.splice(idx, 1);
       saveState();
+      enqueueSharedRecord('RECIPE_UPDATED', { menuId: item.id, name: item.name, recipe: item.recipe }, true);
       renderRecipeModalList();
-      showToast('Ingredient removed from recipe', '🗑️');
+      showToast('Ingredient removed & synced', '🗑️');
     }
 
     function renderOwnerMenuTable() {
@@ -4279,10 +4403,11 @@
       const urlVal = (document.getElementById('owner-edit-photo-input')?.value || '').trim();
       item.customImageUrl = urlVal;
       saveState();
+      enqueueSharedRecord('MENU_PHOTO_UPDATED', { id: item.id, name: item.name, customImageUrl: urlVal }, true);
       document.getElementById('owner-photo-url-bar')?.remove();
       renderOwnerMenuTable();
       renderPosMenu();
-      showToast(urlVal ? `Photo updated for "${item.name}"!` : `Auto food icon restored for "${item.name}"!`, '🖼️');
+      showToast(urlVal ? `Photo updated & synced for "${item.name}"!` : `Auto food icon restored for "${item.name}"!`, '🖼️');
     }
 
     function ownerUpdateMenuPrice(id, newPrice) {
@@ -4291,7 +4416,8 @@
       if (!item) return;
       item.price = Math.max(0, Number(newPrice) || 0);
       saveState();
-      showToast(`${item.name} price updated to Rs. ${item.price}`, '✅');
+      enqueueSharedRecord('MENU_PRICE_UPDATED', { id: item.id, name: item.name, price: item.price }, true);
+      showToast(`${item.name} price updated to Rs. ${item.price} & synced!`, '✅');
     }
 
     function ownerAddNewMenuItem(e) {
@@ -4304,21 +4430,23 @@
       const recipeIngId = document.getElementById('new-item-recipe-ing').value;
 
       const newId = 'ITEM_' + Date.now();
-      appState.menu.unshift({
+      const newMenuItem = {
         id: newId,
         name,
         category,
         price,
         customImageUrl,
         recipe: recipeIngId ? [{ ingId: recipeIngId, qty: 1 }] : []
-      });
+      };
+      appState.menu.unshift(newMenuItem);
 
       document.getElementById('new-item-name').value = '';
       document.getElementById('new-item-price').value = '';
       if (document.getElementById('new-item-image-url')) document.getElementById('new-item-image-url').value = '';
       saveState();
+      enqueueSharedRecord('MENU_ITEM_ADDED', newMenuItem, true);
       renderOwnerMenuTable();
-      showToast(`New item "${name}" added! Click Set Ingredients to add more.`, '🎉');
+      showToast(`New item "${name}" added & synced!`, '🎉');
     }
 
     function ownerAddColdDrink(e) {
@@ -4333,32 +4461,35 @@
       const ingId = 'DRK_' + Date.now();
       const menuId = 'ITEM_DRK_' + Date.now();
 
-      appState.ingredients.unshift({
+      const drinkIng = {
         id: ingId,
         name: fullDrinkName,
         category: 'Cold Drinks',
         unit: 'Pcs',
         defaultCost: 0
-      });
+      };
+      appState.ingredients.unshift(drinkIng);
       appState.inventory[ingId] = { added: openingQty, used: 0 };
       if (!appState.fridgeInventory) appState.fridgeInventory = {};
       appState.fridgeInventory[ingId] = { added: 0, used: 0 };
 
-      appState.menu.unshift({
+      const drinkMenuItem = {
         id: menuId,
         name: fullDrinkName,
         category: 'Drinks & Cakes',
         price,
         recipe: [{ ingId, qty: 1 }]
-      });
+      };
+      appState.menu.unshift(drinkMenuItem);
 
       document.getElementById('drink-company-input').value = '';
       document.getElementById('drink-size-input').value = '';
       document.getElementById('drink-price-input').value = '';
       document.getElementById('drink-opening-qty').value = '0';
       saveState();
+      enqueueSharedRecord('COLD_DRINK_ADDED', { drinkIng, drinkMenuItem, openingQty }, true);
       renderMenuOwnerTab();
-      showToast(`Cold Drink "${fullDrinkName}" added to Menu & Stock!`, '🥤');
+      showToast(`Cold Drink "${fullDrinkName}" added & synced!`, '🥤');
     }
 
     function ownerAddRawIngredient(e) {
@@ -4370,28 +4501,36 @@
       const opening = Math.max(0, Number(document.getElementById('new-ing-opening').value) || 0);
 
       const ingId = 'ING_' + Date.now();
-      appState.ingredients.unshift({
+      const newIng = {
         id: ingId,
         name,
         category,
         unit,
         defaultCost: 0
-      });
+      };
+      appState.ingredients.unshift(newIng);
       appState.inventory[ingId] = { added: opening, used: 0 };
 
       document.getElementById('new-ing-name').value = '';
       document.getElementById('new-ing-opening').value = '0';
       saveState();
+      enqueueSharedRecord('RAW_INGREDIENT_ADDED', { newIng, opening }, true);
       renderMenuOwnerTab();
-      showToast(`Raw Ingredient "${name}" added to Inventory!`, '📦');
+      showToast(`Raw Ingredient "${name}" added & synced!`, '📦');
     }
 
     function ownerDeleteMenuItem(id) {
       if (accessLevel !== 'owner' && accessLevel !== 'delegated') return;
+      const removed = appState.menu.find(m => m.id === id);
+      if (!Array.isArray(appState.deletedMenuIds)) appState.deletedMenuIds = [];
+      if (!appState.deletedMenuIds.includes(id)) {
+        appState.deletedMenuIds.push(id);
+      }
       appState.menu = appState.menu.filter(m => m.id !== id);
       saveState();
+      enqueueSharedRecord('MENU_ITEM_DELETED', { id, name: removed?.name || id }, true);
       renderOwnerMenuTable();
-      showToast('Item removed from menu', '🗑️');
+      showToast('Item removed & synced', '🗑️');
     }
 
     /* =========================================================================
@@ -4459,7 +4598,7 @@
       if (!Array.isArray(appState.ownerFixedExpenses)) appState.ownerFixedExpenses = [];
       appState.ownerFixedExpenses.unshift(entry);
       saveState();
-      enqueueSharedRecord('OWNER_FIXED_EXPENSE', entry);
+      enqueueSharedRecord('OWNER_FIXED_EXPENSE', entry, true);
 
       document.getElementById('owner-exp-detail').value = '';
       document.getElementById('owner-exp-amount').value = '';
@@ -4501,7 +4640,7 @@
         settledAmount: pendingVal,
         settleMethod,
         clearedAt: new Date().toISOString()
-      });
+      }, true);
       renderOwnerDashboard();
       showToast(`${orderId} pending Rs. ${pendingVal.toLocaleString()} cleared via ${settleMethod}!`, '✅');
     }
@@ -4517,7 +4656,7 @@
         accountPaid: Number(ord.accountPaid || 0),
         verified: ord.accountVerified,
         updatedAt: new Date().toISOString()
-      });
+      }, true);
       renderOwnerDashboard();
       showToast(
         ord.accountVerified ? `${orderId} Account payment verified!` : `${orderId} Account verification unmarked`,
@@ -4529,8 +4668,10 @@
       if (!ownerUnlocked) return;
       const codeInput = document.getElementById('shared-team-code');
       const urlInput = document.getElementById('shared-sync-endpoint');
+      const keyInput = document.getElementById('shared-cafe-access-key');
       if (codeInput && document.activeElement !== codeInput) codeInput.value = appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE';
       if (urlInput && document.activeElement !== urlInput) urlInput.value = appState.syncConfig?.endpointUrl || '';
+      if (keyInput && document.activeElement !== keyInput) keyInput.value = appState.syncConfig?.accessKey || '';
       updateNetworkStatusUI();
 
       const period = document.getElementById('owner-period-filter').value;
@@ -4760,6 +4901,7 @@
     }
 
     window.addEventListener('DOMContentLoaded', () => {
+      checkCafeAccessGate();
       renderAllTabs();
       if (lastAutoMigratedFromVersion) {
         showToast(`Auto-upgraded from v${lastAutoMigratedFromVersion} to v${CURRENT_APP_VERSION} — all previous data preserved!`, '🛡️');
