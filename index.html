@@ -19,21 +19,6 @@
     }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-
-    @media print {
-      body * { visibility: hidden; }
-      #receipt-modal, #receipt-modal * { visibility: visible; }
-      #receipt-modal {
-        position: fixed;
-        inset: 0;
-        background: #ffffff !important;
-        padding: 0 !important;
-        display: flex !important;
-        align-items: flex-start !important;
-        justify-content: center !important;
-      }
-      .no-print { display: none !important; }
-    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -53,9 +38,9 @@
         </div>
       </div>
 
-      <!-- Offline/Online Sync Status + Owner Lock/Unlock Status -->
+      <!-- Sync Status + Owner Lock/Unlock Status -->
       <div class="flex items-center gap-2 flex-wrap">
-        <button id="network-sync-badge" onclick="syncOfflineQueueNow()"
+        <button id="network-sync-badge" type="button" onclick="syncOfflineQueueNow(false)"
           class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1.5">
           <span id="network-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
           <span id="network-status-text">Online • Synced</span>
@@ -64,7 +49,7 @@
         <span id="owner-status-badge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-zinc-800 text-zinc-300 border border-zinc-700">
           Counter Mode
         </span>
-        <button id="owner-auth-btn" onclick="handleOwnerAuthClick()"
+        <button id="owner-auth-btn" type="button" onclick="handleOwnerAuthClick()"
           class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-zinc-950 transition shadow">
           🔒 Owner Login
         </button>
@@ -74,24 +59,24 @@
     <!-- Main Easy Tabs Bar -->
     <nav class="bg-zinc-900 border-t border-zinc-800">
       <div class="max-w-7xl mx-auto px-2 sm:px-6 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-2">
-        <button onclick="switchTab('pos')" id="tab-btn-pos"
+        <button type="button" onclick="switchTab('pos')" id="tab-btn-pos"
           class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition bg-amber-500 text-zinc-950">
           1. New Order (POS)
         </button>
-        <button onclick="switchTab('cash')" id="tab-btn-cash"
+        <button type="button" onclick="switchTab('cash')" id="tab-btn-cash"
           class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition text-zinc-300 hover:bg-zinc-800">
           2. Daily Cash & Expenses
         </button>
-        <button onclick="switchTab('stock')" id="tab-btn-stock"
+        <button type="button" onclick="switchTab('stock')" id="tab-btn-stock"
           class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition text-zinc-300 hover:bg-zinc-800">
           3. Ingredient Stock & Purchases
         </button>
-        <button onclick="switchTab('menu')" id="tab-btn-menu"
+        <button type="button" onclick="switchTab('menu')" id="tab-btn-menu"
           class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition text-zinc-300 hover:bg-zinc-800 flex items-center gap-1">
           <span>4. Menu, Drinks & Recipes</span>
           <span class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-700 text-amber-300">Owner</span>
         </button>
-        <button onclick="switchTab('owner')" id="tab-btn-owner"
+        <button type="button" onclick="switchTab('owner')" id="tab-btn-owner"
           class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition text-zinc-300 hover:bg-zinc-800 flex items-center gap-1">
           <span>5. Profit & Loss</span>
           <span class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-700 text-amber-300">Owner</span>
@@ -100,27 +85,33 @@
     </nav>
   </header>
 
-  <!-- Private Cafe Access Gate (Blocks Unknown Visitors on Public Link) -->
-  <div id="cafe-access-gate" class="fixed inset-0 bg-zinc-950/95 z-50 hidden items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4 text-center border-t-4 border-amber-500">
+  <!-- Owner Device Approval Lock Modal (Blocks Unapproved Devices / Random Link Visitors) -->
+  <div id="cafe-access-gate" class="fixed inset-0 bg-zinc-950/90 z-40 hidden items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 sm:p-6 shadow-2xl space-y-4 text-center border-t-4 border-amber-500 my-auto">
       <div class="text-3xl">🛡️</div>
       <div>
-        <h2 class="text-lg font-extrabold text-zinc-950">Wali's Food Cafe — Private Access</h2>
+        <h2 class="text-lg font-extrabold text-zinc-950">Wali's Food Cafe — Owner Approval Required</h2>
         <p class="text-xs text-zinc-500 mt-1">
-          Yeh link sirf <strong>Wali's Food Cafe</strong> ke Owner aur Counter Boy ke liye hai. Aage barhne ke liye <strong>Cafe Access Key</strong> darj karein.
+          Yeh device abhi approve nahi hai. Randomly link khol kar koi bhi app access nahi kar sakta — aage barhne ke liye <strong>Owner Approval PIN</strong> ya <strong>Cafe Access Key</strong> darj karein.
         </p>
       </div>
-      <div class="text-left space-y-1">
-        <label class="block text-[11px] font-bold text-zinc-700">Cafe Access Key / Secret Code</label>
-        <input type="password" id="gate-access-key-input" placeholder="Enter Cafe Access Key"
-          onkeydown="if(event.key==='Enter') unlockCafeAccessGate()"
-          class="w-full px-3 py-2.5 rounded-xl border border-zinc-300 text-sm font-extrabold text-zinc-900 text-center tracking-wider" />
+      <div class="text-left space-y-2">
+        <div>
+          <label class="block text-[11px] font-bold text-zinc-700 mb-0.5">Owner PIN / Cafe Access Key</label>
+          <input type="password" id="gate-access-key-input" placeholder="Enter Owner PIN or Access Key"
+            onkeydown="if(event.key==='Enter') unlockCafeAccessGate()"
+            class="w-full px-3 py-2.5 rounded-xl border border-zinc-300 text-sm font-extrabold text-zinc-900 text-center tracking-wider" />
+        </div>
+        <label class="flex items-center gap-2 text-[11px] text-zinc-600 font-semibold pt-0.5">
+          <input type="checkbox" id="gate-approve-device-check" checked class="rounded border-zinc-300" />
+          <span>Approve this browser/device for Wali's Food Cafe</span>
+        </label>
       </div>
       <button type="button" onclick="unlockCafeAccessGate()"
         class="w-full py-2.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-amber-400 font-extrabold text-sm shadow">
-        🔓 Unlock Cafe POS
+        🔓 Approve & Unlock App
       </button>
-      <p id="gate-error-msg" class="text-xs font-bold text-rose-600 hidden">Galat Access Key! Sirf Cafe team ko allow hai.</p>
+      <p id="gate-error-msg" class="text-xs font-bold text-rose-600 hidden">Galat PIN / Access Key! Sirf Owner ki approval se app khulegi.</p>
     </div>
   </div>
 
@@ -171,7 +162,7 @@
               </div>
               <div class="text-right">
                 <span id="current-order-date" class="text-xs text-zinc-300 block"></span>
-                <button onclick="clearCurrentCart()" class="mt-1 text-[11px] text-rose-400 hover:text-rose-300 underline font-semibold">
+                <button type="button" onclick="clearCurrentCart()" class="mt-1 text-[11px] text-rose-400 hover:text-rose-300 underline font-semibold">
                   Clear / Reset Bill
                 </button>
               </div>
@@ -224,7 +215,7 @@
                 class="urdu-input w-full px-2.5 py-1.5 rounded-xl border border-zinc-300 bg-white text-xs font-bold text-zinc-900 focus:outline-none focus:ring-2 focus:ring-amber-500" />
             </div>
 
-            <!-- Today's Saved Bills Quick Bar (Customer Add-On / Edit) -->
+            <!-- Recent Saved Bills Quick Bar (Counter Add-On / Edit) -->
             <div id="recent-counter-bills-bar" class="mb-2.5 p-2.5 rounded-xl bg-zinc-50 border border-zinc-200"></div>
 
             <!-- Active Previous Bill Editing Banner -->
@@ -245,10 +236,10 @@
               <span id="pos-bill-total" class="text-xl sm:text-2xl font-extrabold text-amber-400">Rs. 0</span>
             </div>
 
-            <!-- Customer Payment Split: Cash + Account + Pending -->
+            <!-- Counter Payment Split: Cash + Account + Pending (Internal Counter Record) -->
             <div class="bg-zinc-50 p-3 rounded-2xl border border-zinc-200 space-y-2">
               <div class="flex items-center justify-between flex-wrap gap-1">
-                <span class="text-xs font-extrabold text-zinc-700">Customer Payment (Cash + Account + Pending):</span>
+                <span class="text-xs font-extrabold text-zinc-700">Counter Payment (Cash + Account + Pending):</span>
                 <div class="flex gap-1 flex-wrap">
                   <button type="button" onclick="setFullPayment('Cash')"
                     class="px-2 py-0.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[11px] font-extrabold">
@@ -411,7 +402,7 @@
             </div>
           </div>
 
-          <button onclick="carryForwardClosingCash()"
+          <button type="button" onclick="carryForwardClosingCash()"
             class="w-full py-2.5 px-4 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-800 font-bold text-xs border border-zinc-300 transition">
             📌 Save Today's Closing Cash as Tomorrow's Previous Day Cash
           </button>
@@ -563,7 +554,7 @@
         <p class="text-xs sm:text-sm text-zinc-400 max-w-md mx-auto">
           Naye menu items, deals, Cold Drinks (Company + Size + Price) aur ingredients add/edit karne ke liye Owner PIN darj karein. (Default PIN: <strong class="text-amber-400">1234</strong>)
         </p>
-        <button onclick="promptOwnerPin('menu')" class="px-5 py-2.5 rounded-xl bg-amber-500 text-zinc-950 font-extrabold text-sm">
+        <button type="button" onclick="promptOwnerPin('menu')" class="px-5 py-2.5 rounded-xl bg-amber-500 text-zinc-950 font-extrabold text-sm">
           Unlock Owner Controls
         </button>
       </div>
@@ -690,16 +681,16 @@
     </section>
 
     <!-- =========================================================
-         TAB 5: PROFIT, LOSS, OWNER EXPENSES & ANTI-FRAUD AUDIT (OWNER ONLY)
+         TAB 5: PROFIT, LOSS, DAY-WISE ITEM SALES & ANTI-FRAUD AUDIT (OWNER ONLY)
     ========================================================== -->
     <section id="tab-owner" class="tab-section hidden space-y-5">
       <div id="owner-locked-banner" class="bg-zinc-900 text-white rounded-2xl p-6 text-center space-y-3">
         <div class="text-3xl">🛡️</div>
         <h2 class="text-lg font-extrabold">Confidential Owner Profit & Loss</h2>
         <p class="text-xs sm:text-sm text-zinc-400 max-w-md mx-auto">
-          Total Sale, Staff Salaries, Bijli Bill, Rent, aur Anti-Fraud Audit Log sirf Owner ke liye hai. (Default PIN: <strong class="text-amber-400">1234</strong>)
+          Total Sale, Day-Wise Item Sales, Staff Salaries, Bijli Bill, Rent, aur Anti-Fraud Audit Log sirf Owner ke liye hai. (Default PIN: <strong class="text-amber-400">1234</strong>)
         </p>
-        <button onclick="promptOwnerPin('owner')" class="px-5 py-2.5 rounded-xl bg-amber-500 text-zinc-950 font-extrabold text-sm">
+        <button type="button" onclick="promptOwnerPin('owner')" class="px-5 py-2.5 rounded-xl bg-amber-500 text-zinc-950 font-extrabold text-sm">
           View Profit & Loss
         </button>
       </div>
@@ -709,18 +700,18 @@
         <div class="bg-zinc-900 text-white rounded-2xl p-4 sm:p-5 border border-zinc-800 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 class="text-sm sm:text-base font-extrabold text-amber-400">☁️ Offline-First Shared Sync • Automatic Data Upgrade</h3>
-              <p class="text-xs text-zinc-400">Har naye update par pichlay version ka tamam data, bills, stock aur settings khud-ba-khud merge aur upgrade ho jate hain.</p>
+              <h3 class="text-sm sm:text-base font-extrabold text-amber-400">☁️ Live Google Sheets / Multi-Device Sync • Owner Security</h3>
+              <p class="text-xs text-zinc-400">Orders, stock, menu aur settings multiple devices ke darmiyan sync hotay hain; sirf Owner ke approve kiye hue devices access kar sakte hain.</p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
               <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">
                 🛡️ Auto-Migrated & Safe
               </span>
-              <button onclick="pullLatestFromCloudNow()"
+              <button type="button" onclick="pullLatestFromCloudNow(false)"
                 class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">
                 ⬇️ Pull Latest Data
               </button>
-              <button onclick="syncOfflineQueueNow()"
+              <button type="button" onclick="syncOfflineQueueNow(false)"
                 class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">
                 🔄 Push / Sync Now
               </button>
@@ -734,7 +725,7 @@
                 class="w-full px-3 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 text-xs font-bold text-white" />
             </div>
             <div class="sm:col-span-5">
-              <label class="block text-[11px] text-zinc-400 mb-1">Cloud Sync Webhook / Google Apps Script URL (Optional)</label>
+              <label class="block text-[11px] text-zinc-400 mb-1">Google Sheets Apps Script Web App URL</label>
               <input type="url" id="shared-sync-endpoint" placeholder="https://script.google.com/macros/s/.../exec"
                 class="w-full px-3 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 text-xs text-zinc-200" />
             </div>
@@ -744,7 +735,7 @@
                 class="w-full px-3 py-1.5 rounded-xl bg-zinc-800 border border-amber-500/50 text-xs font-bold text-amber-200" />
             </div>
             <div class="sm:col-span-2 flex items-end">
-              <button onclick="saveSyncSettings()"
+              <button type="button" onclick="saveSyncSettings()"
                 class="w-full py-1.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-extrabold text-xs">
                 Save Sync
               </button>
@@ -767,10 +758,10 @@
           </div>
 
           <div class="flex items-center gap-2">
-            <button onclick="changeOwnerPin()" class="px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-xs font-bold text-zinc-800">
+            <button type="button" onclick="changeOwnerPin()" class="px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-xs font-bold text-zinc-800">
               🔑 Change Owner / Manager PIN
             </button>
-            <button onclick="lockOwnerMode()" class="px-3 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-xs font-bold text-rose-800">
+            <button type="button" onclick="lockOwnerMode()" class="px-3 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-xs font-bold text-rose-800">
               🔒 Lock Now
             </button>
           </div>
@@ -812,6 +803,40 @@
                 <strong id="kpi-net-acct-bal" class="text-sky-400">Rs. 0</strong>
               </div>
             </div>
+          </div>
+        </div>
+
+        <!-- DAY-WISE ITEM & DEAL SALES BREAKDOWN -->
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-zinc-200 shadow-sm space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base font-extrabold text-zinc-900">📊 Day-Wise Item & Deal Sales Breakdown</h3>
+              <p class="text-xs text-zinc-500">Select koi bhi date — us din kaun si cheez ya deal kitni-kitni sale hui aur us se kitni sale bani, poori detail yahan aayegi</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <label for="owner-daywise-date" class="text-xs font-extrabold text-zinc-600">Date:</label>
+              <input type="date" id="owner-daywise-date" onchange="renderDaywiseItemSales()"
+                class="px-3 py-1.5 rounded-xl border border-zinc-300 text-xs font-bold bg-zinc-50" />
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-zinc-50 px-3.5 py-2.5 rounded-xl border border-zinc-200 text-xs">
+            <span id="daywise-summary-label" class="font-bold text-zinc-700">Selected Date Summary</span>
+            <span id="daywise-grand-total-badge" class="font-extrabold text-zinc-950">Total Qty: 0 • Total Sales: Rs. 0</span>
+          </div>
+
+          <div class="overflow-x-auto max-h-[38vh] overflow-y-auto border border-zinc-100 rounded-xl">
+            <table class="w-full text-sm">
+              <thead class="bg-zinc-100 sticky top-0 text-zinc-600 text-xs uppercase">
+                <tr>
+                  <th class="py-2.5 px-3 text-left">Item / Deal Name</th>
+                  <th class="py-2.5 px-3 text-left">Category</th>
+                  <th class="py-2.5 px-3 text-center">Qty Sold</th>
+                  <th class="py-2.5 px-3 text-right">Item Sales Total (Rs.)</th>
+                </tr>
+              </thead>
+              <tbody id="owner-daywise-items-tbody" class="divide-y divide-zinc-100"></tbody>
+            </table>
           </div>
         </div>
 
@@ -942,10 +967,10 @@
       </div>
 
       <div class="flex gap-2 pt-2">
-        <button onclick="closePriceModal()" class="flex-1 py-2.5 rounded-xl bg-zinc-100 text-zinc-700 font-bold text-xs">
+        <button type="button" onclick="closePriceModal()" class="flex-1 py-2.5 rounded-xl bg-zinc-100 text-zinc-700 font-bold text-xs">
           Cancel
         </button>
-        <button onclick="saveAdjustedPrice()" class="flex-1 py-2.5 rounded-xl bg-zinc-900 text-amber-400 font-extrabold text-xs">
+        <button type="button" onclick="saveAdjustedPrice()" class="flex-1 py-2.5 rounded-xl bg-zinc-900 text-amber-400 font-extrabold text-xs">
           Save Price
         </button>
       </div>
@@ -1041,10 +1066,10 @@
         onkeydown="if(event.key==='Enter') verifyOwnerPin()"
         class="w-full text-center tracking-widest px-3 py-2.5 rounded-xl border border-zinc-300 text-lg font-extrabold" />
       <div class="flex gap-2">
-        <button onclick="closePinModal()" class="flex-1 py-2.5 rounded-xl bg-zinc-100 text-zinc-700 font-bold text-xs">
+        <button type="button" onclick="closePinModal()" class="flex-1 py-2.5 rounded-xl bg-zinc-100 text-zinc-700 font-bold text-xs">
           Cancel
         </button>
-        <button onclick="verifyOwnerPin()" class="flex-1 py-2.5 rounded-xl bg-amber-500 text-zinc-950 font-extrabold text-xs">
+        <button type="button" onclick="verifyOwnerPin()" class="flex-1 py-2.5 rounded-xl bg-amber-500 text-zinc-950 font-extrabold text-xs">
           Unlock
         </button>
       </div>
@@ -1052,7 +1077,7 @@
   </div>
 
   <!-- =========================================================
-       MODAL 3: PRINTABLE RECEIPT MODAL
+       MODAL 3: PRINTABLE CUSTOMER RECEIPT MODAL (NO CASH/ACCOUNT/PENDING + CANCEL PRINT)
   ========================================================== -->
   <div id="receipt-modal" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-3 border-t-4 border-amber-500">
@@ -1062,15 +1087,15 @@
         <p class="text-[11px] text-zinc-500 font-semibold">0317-6599530 • 0303-6599333</p>
       </div>
       <div id="receipt-body-content" class="text-xs space-y-1.5"></div>
-      <div class="no-print flex flex-wrap gap-2 pt-2">
+      <div class="flex flex-wrap gap-2 pt-2">
+        <button type="button" onclick="cancelPrintStage()" class="w-full py-2 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-700 font-extrabold text-xs">
+          ✕ Cancel Print (Add / Change Bill)
+        </button>
         <button type="button" onclick="printThermalReceipt()" class="flex-1 py-2.5 px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-amber-400 font-extrabold text-xs">
           🖨️ Print Receipt (80mm)
         </button>
-        <button type="button" onclick="copyReceiptTextForMobile()" class="py-2.5 px-3 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-900 font-extrabold text-xs" title="Copy text for RawBT / Thermer app">
-          📋 Copy Text
-        </button>
-        <button type="button" onclick="closeReceiptModal()" class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs">
-          Done / Close
+        <button type="button" onclick="copyReceiptTextForMobile()" class="py-2.5 px-3 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-900 font-extrabold text-xs" title="Copy clean customer bill text">
+          📋 Copy Bill
         </button>
       </div>
     </div>
@@ -1087,7 +1112,7 @@
           <h3 id="recipe-modal-title" class="text-base font-extrabold text-zinc-950">Item / Deal Recipe</h3>
           <p class="text-xs text-zinc-500">Jab yeh item ya deal sale hogi to neeche di gayi tamam cheezain utni quantity/grams mein inventory se minus hongi</p>
         </div>
-        <button onclick="closeRecipeModal()" class="text-zinc-400 hover:text-zinc-700 font-extrabold text-base px-2">✕</button>
+        <button type="button" onclick="closeRecipeModal()" class="text-zinc-400 hover:text-zinc-700 font-extrabold text-base px-2">✕</button>
       </div>
 
       <form onsubmit="addIngredientToCurrentRecipe(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-2 bg-zinc-50 p-3 rounded-2xl border border-zinc-200">
@@ -1120,7 +1145,7 @@
       <div class="space-y-2 max-h-60 overflow-y-auto pr-1" id="recipe-modal-list"></div>
 
       <div class="flex justify-end pt-2 border-t border-zinc-100">
-        <button onclick="closeRecipeModal()" class="px-5 py-2.5 rounded-xl bg-zinc-900 text-amber-400 font-extrabold text-xs">
+        <button type="button" onclick="closeRecipeModal()" class="px-5 py-2.5 rounded-xl bg-zinc-900 text-amber-400 font-extrabold text-xs">
           Done & Save Recipe
         </button>
       </div>
@@ -1128,7 +1153,7 @@
   </div>
 
   <!-- =========================================================
-       JAVASCRIPT APPLICATION LOGIC (AUTO-MIGRATION + COMPLETE POS)
+       JAVASCRIPT APPLICATION LOGIC
   ========================================================== -->
   <script>
     /* =========================================================================
@@ -1972,9 +1997,7 @@
             scannedKeys.add(k);
           }
         }
-      } catch (e) {
-        // ignore storage enumeration issues
-      }
+      } catch (e) {}
 
       scannedKeys.forEach(key => {
         if (key === OFFLINE_QUEUE_KEY) return;
@@ -1985,9 +2008,7 @@
           if (parsed && typeof parsed === 'object' && (parsed.orders || parsed.menu || parsed.inventory || parsed.ownerPin)) {
             found.push({ key, data: parsed });
           }
-        } catch (e) {
-          // ignore invalid JSON
-        }
+        } catch (e) {}
       });
 
       return found;
@@ -2059,27 +2080,54 @@
     let editingSavedOrderOriginal = null;
     let customizingDealCartIdx = null;
     let lastShownReceiptOrder = null;
+    let toastTimer = null;
+
+    function getTodayStr() {
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = String(now.getMonth() + 1).padStart(2, '0');
+      const day = String(now.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    }
+
+    function showToast(message, icon = '✅') {
+      try {
+        const box = document.getElementById('toast-box');
+        const iconEl = document.getElementById('toast-icon');
+        const msgEl = document.getElementById('toast-msg');
+        if (!box || !msgEl) return;
+        if (iconEl) iconEl.textContent = icon;
+        msgEl.textContent = String(message || '');
+        box.classList.remove('hidden');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          try {
+            box.classList.add('hidden');
+          } catch (e) {}
+        }, 3200);
+      } catch (e) {}
+    }
 
     function saveState() {
       persistAllMirrors(appState);
     }
 
     /* =========================================================================
-       3A. PRIVATE CAFE ACCESS GATE (BLOCKS RANDOM PUBLIC LINK VISITORS)
+       3A. OWNER DEVICE APPROVAL GATE (BLOCKS UNAPPROVED DEVICES / RANDOM VISITORS)
     ========================================================================= */
-    function checkCafeAccessGate() {
+    function isDeviceOwnerApproved() {
       const configuredKey = String(appState.syncConfig?.accessKey || '').trim();
+      const verifiedKey = localStorage.getItem(CAFE_GATE_VERIFIED_KEY) || '';
+      if (!configuredKey) {
+        return verifiedKey === 'OWNER_APPROVED_DEVICE';
+      }
+      return verifiedKey === configuredKey || verifiedKey === 'OWNER_APPROVED_DEVICE';
+    }
+
+    function checkCafeAccessGate() {
       const gate = document.getElementById('cafe-access-gate');
       if (!gate) return;
-
-      if (!configuredKey) {
-        gate.classList.add('hidden');
-        gate.classList.remove('flex');
-        return;
-      }
-
-      const verifiedKey = sessionStorage.getItem(CAFE_GATE_VERIFIED_KEY) || '';
-      if (verifiedKey === configuredKey) {
+      if (isDeviceOwnerApproved()) {
         gate.classList.add('hidden');
         gate.classList.remove('flex');
       } else {
@@ -2092,22 +2140,41 @@
     function unlockCafeAccessGate() {
       const configuredKey = String(appState.syncConfig?.accessKey || '').trim();
       const entered = String(document.getElementById('gate-access-key-input')?.value || '').trim();
+      const approveDevice = document.getElementById('gate-approve-device-check')?.checked !== false;
       const errEl = document.getElementById('gate-error-msg');
 
-      if (!configuredKey || entered === configuredKey) {
-        sessionStorage.setItem(CAFE_GATE_VERIFIED_KEY, configuredKey);
+      const matchesOwnerPin = entered === String(appState.ownerPin || '1234');
+      const matchesManagerPin = entered === String(appState.managerPin || '5678');
+      const matchesAccessKey = configuredKey && entered === configuredKey;
+
+      if (matchesOwnerPin || matchesManagerPin || matchesAccessKey) {
+        if (matchesOwnerPin) {
+          accessLevel = 'owner';
+          ownerUnlocked = true;
+          updateOwnerBadgeUI();
+        } else if (matchesManagerPin) {
+          accessLevel = 'delegated';
+          ownerUnlocked = false;
+          updateOwnerBadgeUI();
+        }
+        if (approveDevice) {
+          localStorage.setItem(CAFE_GATE_VERIFIED_KEY, matchesAccessKey ? configuredKey : 'OWNER_APPROVED_DEVICE');
+        }
         if (errEl) errEl.classList.add('hidden');
         const gate = document.getElementById('cafe-access-gate');
         gate.classList.add('hidden');
         gate.classList.remove('flex');
-        showToast('Cafe POS unlocked!', '🔓');
+        showToast('Device approved & POS unlocked!', '🔓');
+        if (navigator.onLine && (appState.syncConfig?.endpointUrl || '').trim()) {
+          pullLatestFromCloudNow(true);
+        }
       } else if (errEl) {
         errEl.classList.remove('hidden');
       }
     }
 
     /* =========================================================================
-       3B. OFFLINE-TO-ONLINE QUEUE & SHARED MEMBERS TWO-WAY SYNC ENGINE
+       3B. OFFLINE-TO-ONLINE QUEUE & LIVE SHARED SYNC ENGINE
     ========================================================================= */
     function loadOfflineQueue() {
       try {
@@ -2168,7 +2235,7 @@
           renderAllTabs();
           if (accessLevel === 'owner' || accessLevel === 'delegated') renderMenuOwnerTab();
           if (ownerUnlocked) renderOwnerDashboard();
-          if (!silent) showToast('Latest menu, settings & data pulled to this device!', '⬇️');
+          if (!silent) showToast('Latest orders, stock & settings synced to this device!', '⬇️');
         }
       } catch (err) {
         if (!silent) showToast('Pull retry scheduled — local data safe hai', '⏳');
@@ -2193,7 +2260,7 @@
         try {
           const res = await fetch(endpoint, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify({
               groupCode: appState.syncConfig.groupCode,
               appVersion: CURRENT_APP_VERSION,
@@ -2244,8 +2311,8 @@
 
       if (detailLine) {
         const last = appState.syncConfig?.lastSyncedAt || 'Ready';
-        const lockState = (appState.syncConfig?.accessKey || '').trim() ? 'Protected' : 'Open Link';
-        detailLine.textContent = `Version: v${CURRENT_APP_VERSION} • Access: ${lockState} • Group: ${appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE'} • Queue: ${pending} • Last Sync: ${last}`;
+        const lockState = isDeviceOwnerApproved() ? 'Approved Device' : 'Locked';
+        detailLine.textContent = `Version: v${CURRENT_APP_VERSION} • Device: ${lockState} • Group: ${appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE'} • Queue: ${pending} • Last Sync: ${last}`;
       }
     }
 
@@ -2257,11 +2324,7 @@
       appState.syncConfig.groupCode = code;
       appState.syncConfig.endpointUrl = url;
       appState.syncConfig.accessKey = key;
-      if (key) {
-        sessionStorage.setItem(CAFE_GATE_VERIFIED_KEY, key);
-      } else {
-        sessionStorage.removeItem(CAFE_GATE_VERIFIED_KEY);
-      }
+      localStorage.setItem(CAFE_GATE_VERIFIED_KEY, key || 'OWNER_APPROVED_DEVICE');
       saveState();
       enqueueSharedRecord('SYNC_SETTINGS_UPDATED', { groupCode: code, hasAccessKey: Boolean(key) }, true);
       updateNetworkStatusUI();
@@ -2270,8 +2333,10 @@
 
     window.addEventListener('online', () => {
       updateNetworkStatusUI();
-      showToast('Internet connected! Syncing offline records...', '🌐');
-      syncOfflineQueueNow(false);
+      if (isDeviceOwnerApproved()) {
+        showToast('Internet connected! Syncing offline records...', '🌐');
+        syncOfflineQueueNow(false);
+      }
     });
 
     window.addEventListener('offline', () => {
@@ -2279,25 +2344,32 @@
       showToast('Internet disconnected — working safely in Offline Mode!', '📴');
     });
 
-    /* =========================================================================
-       4. NAVIGATION, HELPERS & OWNER PIN SECURITY
-    ========================================================================= */
-    function getTodayStr() {
-      const d = new Date();
-      return d.toISOString().split('T')[0];
-    }
+    window.addEventListener('focus', () => {
+      try {
+        if (navigator.onLine && isDeviceOwnerApproved() && (appState.syncConfig?.endpointUrl || '').trim()) {
+          if (offlineQueue.length > 0) {
+            syncOfflineQueueNow(true);
+          } else {
+            pullLatestFromCloudNow(true);
+          }
+        }
+      } catch (e) {}
+    });
 
-    function showToast(msg, icon = '✅') {
-      const box = document.getElementById('toast-box');
-      document.getElementById('toast-msg').textContent = msg;
-      document.getElementById('toast-icon').textContent = icon;
-      box.classList.remove('hidden');
-      clearTimeout(window._toastTimer);
-      window._toastTimer = setTimeout(() => box.classList.add('hidden'), 3400);
-    }
+    document.addEventListener('visibilitychange', () => {
+      try {
+        if (!document.hidden && navigator.onLine && isDeviceOwnerApproved() && (appState.syncConfig?.endpointUrl || '').trim()) {
+          if (offlineQueue.length > 0) {
+            syncOfflineQueueNow(true);
+          } else {
+            pullLatestFromCloudNow(true);
+          }
+        }
+      } catch (e) {}
+    });
 
     function switchTab(tabName) {
-      document.querySelectorAll('.tab-section').forEach(el => el.classList.add('hidden'));
+      document.querySelectorAll('.tab-section').forEach(sec => sec.classList.add('hidden'));
       document.querySelectorAll('.tab-btn').forEach(btn => {
         btn.classList.remove('bg-amber-500', 'text-zinc-950');
         btn.classList.add('text-zinc-300', 'hover:bg-zinc-800');
@@ -2344,6 +2416,8 @@
       if (entered === appState.ownerPin) {
         accessLevel = 'owner';
         ownerUnlocked = true;
+        localStorage.setItem(CAFE_GATE_VERIFIED_KEY, (appState.syncConfig?.accessKey || '').trim() || 'OWNER_APPROVED_DEVICE');
+        checkCafeAccessGate();
         closePinModal();
         updateOwnerBadgeUI();
         showToast('Full Owner Mode Unlocked!', '🔓');
@@ -2351,6 +2425,8 @@
       } else if (entered === (appState.managerPin || '5678')) {
         accessLevel = 'delegated';
         ownerUnlocked = false;
+        localStorage.setItem(CAFE_GATE_VERIFIED_KEY, (appState.syncConfig?.accessKey || '').trim() || 'OWNER_APPROVED_DEVICE');
+        checkCafeAccessGate();
         closePinModal();
         updateOwnerBadgeUI();
         showToast('Delegated Staff PIN Unlocked (Profit & Loss remains Private)', '🛡️');
@@ -2681,7 +2757,7 @@
       container.innerHTML = cats.map(cat => {
         const active = cat === activeCategory;
         return `
-          <button onclick="activeCategory='${cat}'; renderCategoryPills(); renderPosMenu();"
+          <button type="button" onclick="activeCategory='${cat}'; renderCategoryPills(); renderPosMenu();"
             class="px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition ${
               active ? 'bg-zinc-900 text-amber-400 shadow' : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
             }">
@@ -2848,7 +2924,7 @@
       grid.innerHTML = filtered.map(item => {
         const hint = getItemStockHint(item);
         return `
-          <button onclick="addItemToCart('${item.id}')"
+          <button type="button" onclick="addItemToCart('${item.id}')"
             class="text-left p-2.5 rounded-2xl border border-zinc-200 hover:border-amber-500 hover:bg-amber-50/50 transition flex flex-col justify-between shadow-2xs active:scale-95">
             <div class="flex items-start gap-2">
               ${renderMenuGraphicBadge(item, 'w-10 h-10')}
@@ -3335,6 +3411,7 @@
       showToast('Bill item price updated!', '✏️');
     }
 
+    /* Clean Customer Receipt — Only Items & Grand Total (No Cash/Account/Pending) */
     function buildReceiptHtml(orderObj) {
       const customerBlock = (orderObj.customerName || orderObj.customerPhone || orderObj.customerAddress)
         ? `
@@ -3348,7 +3425,7 @@
 
       const rowsHtml = orderObj.items.map(i => `
         <div class="flex justify-between py-1 border-b border-zinc-100">
-          <span>${i.qty}x ${i.name} ${i.unitPrice !== i.stdPrice ? `<em class="text-[10px] text-amber-700">(${i.changedBy})</em>` : ''}</span>
+          <span>${i.qty}x ${i.name}</span>
           <span class="font-bold">Rs. ${(i.unitPrice * i.qty).toLocaleString()}</span>
         </div>
       `).join('');
@@ -3365,20 +3442,6 @@
             <span>GRAND TOTAL:</span>
             <span>Rs. ${orderObj.totalAmount.toLocaleString()}</span>
           </div>
-          <div class="flex justify-between text-[11px] text-zinc-600">
-            <span>Cash Paid:</span>
-            <span>Rs. ${Number(orderObj.cashPaid || 0).toLocaleString()}</span>
-          </div>
-          <div class="flex justify-between text-[11px] text-zinc-600">
-            <span>Account Paid:</span>
-            <span>Rs. ${Number(orderObj.accountPaid || 0).toLocaleString()}</span>
-          </div>
-          ${Number(orderObj.pendingAmount || 0) > 0 ? `
-            <div class="flex justify-between text-[11px] font-extrabold text-rose-700">
-              <span>Pending Amount:</span>
-              <span>Rs. ${Number(orderObj.pendingAmount || 0).toLocaleString()}</span>
-            </div>
-          ` : ''}
           <div class="text-center text-[11px] font-bold text-zinc-500 pt-2">
             Thank you for visiting Wali's Food Cafe!
           </div>
@@ -3391,7 +3454,6 @@
         showToast('Bill is empty — add items first!', '⚠️');
         return;
       }
-      updateSplitPaymentSummary();
       const total = currentCart.reduce((sum, c) => sum + (c.unitPrice * c.qty), 0);
       const previewOrder = {
         orderId: editingSavedOrderOriginal ? editingSavedOrderOriginal.orderId : `WFC-${appState.nextOrderNumber}`,
@@ -3402,8 +3464,6 @@
         customerPhone: (document.getElementById('customer-phone-input')?.value || '').trim(),
         customerAddress: (document.getElementById('customer-address-input')?.value || '').trim(),
         totalAmount: total,
-        cashPaid: (cashPaidAmount === 0 && accountPaidAmount === 0) ? total : cashPaidAmount,
-        accountPaid: accountPaidAmount,
         items: currentCart
       };
       showOrderReceipt(previewOrder);
@@ -3414,6 +3474,11 @@
       document.getElementById('receipt-body-content').innerHTML = buildReceiptHtml(orderObj);
       document.getElementById('receipt-modal').classList.remove('hidden');
       document.getElementById('receipt-modal').classList.add('flex');
+    }
+
+    function cancelPrintStage() {
+      closeReceiptModal();
+      showToast('Print cancelled — bill mein items add ya change kar sakte hain!', '↩️');
     }
 
     function printThermalReceipt() {
@@ -3482,30 +3547,7 @@
         `);
         printWin.document.close();
       } else {
-        let frame = document.getElementById('hidden-print-frame');
-        if (!frame) {
-          frame = document.createElement('iframe');
-          frame.id = 'hidden-print-frame';
-          frame.style.position = 'fixed';
-          frame.style.width = '0';
-          frame.style.height = '0';
-          frame.style.border = '0';
-          document.body.appendChild(frame);
-        }
-        const doc = frame.contentWindow.document;
-        doc.open();
-        doc.write(`
-          <html><body style="font-family:Arial,sans-serif;width:72mm;font-size:12px;">
-            <div style="text-align:center;border-bottom:1px dashed #000;padding-bottom:6px;">
-              <h3 style="margin:0;">WALI'S FOOD CAFE</h3>
-              <p style="margin:2px 0;font-size:10px;">0317-6599530 • 0303-6599333</p>
-            </div>
-            ${receiptHtml}
-          </body></html>
-        `);
-        doc.close();
-        frame.contentWindow.focus();
-        frame.contentWindow.print();
+        showToast('Popup blocked — browser mein print popups allow karein', '⚠️');
       }
     }
 
@@ -3524,15 +3566,13 @@
         "--------------------------------",
         ...(o.items || []).map(i => `${i.qty}x ${i.name} = Rs. ${i.unitPrice * i.qty}`),
         "--------------------------------",
-        `TOTAL: Rs. ${o.totalAmount}`,
-        `Cash: Rs. ${o.cashPaid || 0} | Acct: Rs. ${o.accountPaid || 0}`,
-        ...(Number(o.pendingAmount || 0) > 0 ? [`Pending: Rs. ${o.pendingAmount}`] : []),
+        `GRAND TOTAL: Rs. ${o.totalAmount}`,
         "Thank you for visiting Wali's Food Cafe!"
       ].join('\n');
 
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(lines)
-          .then(() => showToast('Receipt text copied! Paste in RawBT / Thermer to print', '📋'))
+          .then(() => showToast('Clean customer bill copied!', '📋'))
           .catch(() => showToast('Copy blocked — use Print Receipt button', '⚠️'));
       } else {
         showToast('Clipboard not available on this browser', '⚠️');
@@ -3683,14 +3723,14 @@
           editedBy: ownerUnlocked ? 'Owner' : 'Counter Boy'
         };
         appState.billEditLogs.unshift(editAudit);
-        enqueueSharedRecord(isCancelledOrder ? 'ORDER_CANCELLED_AUDIT' : 'SAVED_BILL_EDITED_AUDIT', editAudit);
+        enqueueSharedRecord(isCancelledOrder ? 'ORDER_CANCELLED_AUDIT' : 'SAVED_BILL_EDITED_AUDIT', editAudit, true);
       } else {
         appState.orders.unshift(orderRecord);
         appState.nextOrderNumber += 1;
       }
 
       saveState();
-      enqueueSharedRecord(isCancelledOrder ? 'ORDER_CANCELLED' : (isEditingExisting ? 'ORDER_UPDATED' : 'ORDER_COMPLETED'), orderRecord);
+      enqueueSharedRecord(isCancelledOrder ? 'ORDER_CANCELLED' : (isEditingExisting ? 'ORDER_UPDATED' : 'ORDER_COMPLETED'), orderRecord, true);
 
       if (!isCancelledOrder) {
         showOrderReceipt(orderRecord);
@@ -3731,7 +3771,7 @@
       document.getElementById('prev-day-cash-input').value = meta.prevCash || '';
 
       const cashSales = appState.orders
-        .filter(o => o.date === dateStr)
+        .filter(o => o.date === dateStr && o.status !== 'Cancelled')
         .reduce((sum, o) => {
           if (typeof o.cashPaid === 'number') return sum + o.cashPaid;
           return sum + (o.paymentMode === 'Cash' ? o.totalAmount : 0);
@@ -3772,7 +3812,7 @@
             </div>
             <div class="flex items-center gap-2">
               <span class="font-extrabold text-rose-600">- Rs. ${e.amount.toLocaleString()}</span>
-              <button onclick="deleteExpense('${e.id}')" class="text-zinc-400 hover:text-rose-600 text-xs font-bold">✕</button>
+              <button type="button" onclick="deleteExpense('${e.id}')" class="text-zinc-400 hover:text-rose-600 text-xs font-bold">✕</button>
             </div>
           </div>
         `).join('');
@@ -3819,6 +3859,7 @@
       const meta = getCashMetaForDate(dateStr);
       meta.prevCash = Math.max(0, Number(document.getElementById('prev-day-cash-input').value) || 0);
       saveState();
+      enqueueSharedRecord('PREV_DAY_CASH_UPDATED', { dateStr, prevCash: meta.prevCash }, true);
       renderCashTab();
     }
 
@@ -3847,7 +3888,7 @@
       document.getElementById('exp-desc').value = '';
       document.getElementById('exp-amount').value = '';
       saveState();
-      enqueueSharedRecord('DAILY_EXPENSE_ADDED', expRecord);
+      enqueueSharedRecord('DAILY_EXPENSE_ADDED', expRecord, true);
       renderCashTab();
       showToast('Daily expense added & deducted!', '💸');
     }
@@ -3872,6 +3913,7 @@
       const tomorrowMeta = getCashMetaForDate(tomorrowStr);
       tomorrowMeta.prevCash = notesTotal;
       saveState();
+      enqueueSharedRecord('CARRY_FORWARD_CASH', { fromDate: dateStr, toDate: tomorrowStr, prevCash: notesTotal }, true);
       showToast(`Rs. ${notesTotal.toLocaleString()} set as Previous Day Cash for ${tomorrowStr}!`, '📌');
     }
 
@@ -3913,33 +3955,118 @@
             </td>
             <td class="py-2.5 px-3 text-right">
               <div class="inline-flex items-center gap-1">
-                <button onclick="quickAddStock('${ing.id}', 1)" class="px-2 py-1 rounded-lg bg-zinc-100 hover:bg-emerald-100 text-xs font-bold">+1 ${ing.unit || ''}</button>
-                <button onclick="quickAddStock('${ing.id}', 5)" class="px-2 py-1 rounded-lg bg-zinc-100 hover:bg-emerald-100 text-xs font-bold">+5</button>
-                ${ownerUnlocked ? `<button onclick="ownerDeleteInventoryItem('${ing.id}')" title="Delete Inventory Item" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 hover:text-rose-800 border border-rose-200 text-xs font-extrabold">Delete</button>` : ''}
+                <button type="button" onclick="quickAddStock('${ing.id}', 1)" class="px-2 py-1 rounded-lg bg-zinc-100 hover:bg-emerald-100 text-xs font-bold">+1 ${ing.unit || ''}</button>
+                <button type="button" onclick="quickAddStock('${ing.id}', 5)" class="px-2 py-1 rounded-lg bg-zinc-100 hover:bg-emerald-100 text-xs font-bold">+5</button>
+                ${ownerUnlocked ? `<button type="button" onclick="ownerDeleteInventoryItem('${ing.id}')" title="Delete Inventory Item" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-extrabold">🗑️</button>` : ''}
               </div>
             </td>
           </tr>
         `;
       }).join('');
 
-      renderFridgeInventorySection(q);
-
-      const recentBox = document.getElementById('recent-purchases-list');
+      const pList = document.getElementById('recent-purchases-list');
       if (appState.purchases.length === 0) {
-        recentBox.innerHTML = `<div class="text-xs text-zinc-400 py-2">No stock purchases recorded yet.</div>`;
+        pList.innerHTML = `<div class="text-xs text-zinc-400 text-center py-4">No stock additions recorded yet.</div>`;
       } else {
-        recentBox.innerHTML = appState.purchases.slice(0, 15).map(p => `
-          <div class="p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center justify-between text-xs">
-            <div>
-              <div class="font-extrabold text-zinc-900">+${p.qty} ${p.unit || ''} ${p.itemName}</div>
-              <div class="text-[11px] text-zinc-500">${p.date} • ${p.payMode} ${p.note ? `(${p.note})` : ''}</div>
+        pList.innerHTML = appState.purchases.slice(0, 12).map(p => {
+          const pUnit = p.unit || 'Pcs';
+          return `
+            <div class="p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center justify-between text-xs">
+              <div>
+                <strong class="text-zinc-900">${p.ingName}</strong>
+                <span class="text-emerald-700 font-extrabold ml-1">+${formatStockAmount(p.qty, pUnit)}</span>
+                <span class="text-zinc-400 block">${p.date} • ${p.payMode}${p.note ? ' • ' + p.note : ''}</span>
+              </div>
+              <span class="font-extrabold text-zinc-800">${p.cost > 0 ? 'Rs. ' + p.cost.toLocaleString() : 'Stock Only'}</span>
             </div>
-            <div class="font-extrabold text-rose-600">
-              ${p.cost > 0 ? `Rs. ${p.cost.toLocaleString()}` : 'Manual +'}
-            </div>
-          </div>
-        `).join('');
+          `;
+        }).join('');
       }
+
+      renderFridgeInventorySection();
+    }
+
+    function renderFridgeInventorySection() {
+      const drinkSelect = document.getElementById('fridge-drink-select');
+      const fridgeTbody = document.getElementById('fridge-inventory-tbody');
+      const fridgeBadge = document.getElementById('fridge-total-badge');
+      if (!drinkSelect || !fridgeTbody) return;
+
+      const coldDrinks = appState.ingredients.filter(ing => isColdDrinkIngredient(ing));
+      if (!appState.fridgeInventory) appState.fridgeInventory = {};
+      coldDrinks.forEach(d => {
+        if (!appState.fridgeInventory[d.id]) appState.fridgeInventory[d.id] = { added: 0, used: 0 };
+      });
+
+      const prevSel = drinkSelect.value;
+      drinkSelect.innerHTML = coldDrinks.map(d => {
+        const mainRem = getRemainingIngredientStock(d.id);
+        return `<option value="${d.id}">${d.name} (Main Stock: ${mainRem})</option>`;
+      }).join('');
+      if (prevSel && coldDrinks.some(d => d.id === prevSel)) {
+        drinkSelect.value = prevSel;
+      }
+
+      let totalFridgeQty = 0;
+      fridgeTbody.innerHTML = coldDrinks.map(d => {
+        const mainRem = getRemainingIngredientStock(d.id);
+        const fRec = appState.fridgeInventory[d.id] || { added: 0, used: 0 };
+        const inFridge = Number((fRec.added - fRec.used).toFixed(3));
+        totalFridgeQty += Math.max(0, inFridge);
+        const fBadge = inFridge <= 0
+          ? 'bg-rose-100 text-rose-800'
+          : (inFridge <= 6 ? 'bg-amber-100 text-amber-900' : 'bg-sky-100 text-sky-900');
+
+        return `
+          <tr>
+            <td class="py-2 px-3 font-bold text-zinc-900">${d.name}</td>
+            <td class="py-2 px-3 text-center font-bold text-zinc-700">${mainRem}</td>
+            <td class="py-2 px-3 text-center font-bold text-rose-600">-${fRec.used || 0}</td>
+            <td class="py-2 px-3 text-center">
+              <span class="px-2.5 py-0.5 rounded-lg text-xs font-extrabold ${fBadge}">${inFridge}</span>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      if (fridgeBadge) {
+        fridgeBadge.textContent = `Total in Fridge: ${totalFridgeQty}`;
+      }
+    }
+
+    function transferDrinksToFridge(e) {
+      e.preventDefault();
+      const drinkId = document.getElementById('fridge-drink-select').value;
+      const qty = Math.max(1, Math.floor(Number(document.getElementById('fridge-transfer-qty').value) || 0));
+      const ing = appState.ingredients.find(i => i.id === drinkId);
+      if (!ing) return;
+
+      const mainRem = getRemainingIngredientStock(drinkId);
+      if (qty > mainRem) {
+        showToast(`Main stock mein sirf ${mainRem} ${ing.name} maujood hain — pehle stock add karein!`, '⚠️');
+        return;
+      }
+
+      if (!appState.inventory[drinkId]) appState.inventory[drinkId] = { added: 0, used: 0 };
+      appState.inventory[drinkId].used = Number((appState.inventory[drinkId].used + qty).toFixed(4));
+
+      if (!appState.fridgeInventory) appState.fridgeInventory = {};
+      if (!appState.fridgeInventory[drinkId]) appState.fridgeInventory[drinkId] = { added: 0, used: 0 };
+      appState.fridgeInventory[drinkId].added = Number((appState.fridgeInventory[drinkId].added + qty).toFixed(4));
+
+      const transferRecord = {
+        id: 'FRIDGE-' + Date.now(),
+        date: getTodayStr(),
+        drinkId,
+        drinkName: ing.name,
+        qty
+      };
+      appState.fridgeTransfers.unshift(transferRecord);
+      document.getElementById('fridge-transfer-qty').value = '';
+      saveState();
+      enqueueSharedRecord('FRIDGE_DRINKS_TRANSFERRED', transferRecord, true);
+      renderStockTab();
+      showToast(`${qty}x ${ing.name} Fridge mein transfer ho gayi!`, '🧊');
     }
 
     function addStockPurchase(e) {
@@ -3954,470 +4081,97 @@
       if (!ing) return;
 
       if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
-      appState.inventory[ingId].added = Number((appState.inventory[ingId].added + qty).toFixed(3));
+      appState.inventory[ingId].added = Number((appState.inventory[ingId].added + qty).toFixed(4));
 
-      const purchaseRecord = {
+      const pRecord = {
         id: 'PUR-' + Date.now(),
         date: getTodayStr(),
         ingId,
-        itemName: ing.name,
+        ingName: ing.name,
         unit: ing.unit || 'Pcs',
         qty,
         cost,
         payMode,
         note
       };
-      appState.purchases.unshift(purchaseRecord);
+      appState.purchases.unshift(pRecord);
 
       document.getElementById('stock-qty-input').value = '';
       document.getElementById('stock-cost-input').value = '0';
       document.getElementById('stock-note-input').value = '';
-
       saveState();
-      enqueueSharedRecord('STOCK_PURCHASE_ADDED', purchaseRecord, true);
+      enqueueSharedRecord('STOCK_PURCHASE_ADDED', pRecord, true);
       renderStockTab();
-      showToast(`Added +${qty} ${ing.unit || ''} ${ing.name} to inventory & synced!`, '📦');
-    }
-
-    function renderFridgeInventorySection(searchQuery = '') {
-      const drinkSelect = document.getElementById('fridge-drink-select');
-      const fridgeTbody = document.getElementById('fridge-inventory-tbody');
-      const totalBadge = document.getElementById('fridge-total-badge');
-      if (!drinkSelect || !fridgeTbody) return;
-
-      const coldDrinks = appState.ingredients.filter(ing => isColdDrinkIngredient(ing));
-      const prevSelected = drinkSelect.value;
-      drinkSelect.innerHTML = coldDrinks.map(d => {
-        const mainRem = getRemainingIngredientStock(d.id);
-        const fridgeRem = getRemainingFridgeStock(d.id);
-        return `<option value="${d.id}">${d.name} (Main: ${mainRem} | Fridge: ${fridgeRem})</option>`;
-      }).join('');
-      if (prevSelected && coldDrinks.some(d => d.id === prevSelected)) {
-        drinkSelect.value = prevSelected;
-      }
-
-      let totalInFridgeAll = 0;
-      coldDrinks.forEach(d => {
-        totalInFridgeAll += Math.max(0, getRemainingFridgeStock(d.id));
-      });
-      if (totalBadge) {
-        totalBadge.textContent = `Total in Fridge: ${totalInFridgeAll}`;
-      }
-
-      const filteredDrinks = coldDrinks.filter(d =>
-        !searchQuery || d.name.toLowerCase().includes(searchQuery) || d.category.toLowerCase().includes(searchQuery)
-      );
-
-      if (filteredDrinks.length === 0) {
-        fridgeTbody.innerHTML = `<tr><td colspan="4" class="py-4 text-center text-xs text-zinc-400">No cold drinks match filter.</td></tr>`;
-        return;
-      }
-
-      fridgeTbody.innerHTML = filteredDrinks.map(d => {
-        const mainRem = getRemainingIngredientStock(d.id);
-        const fRec = (appState.fridgeInventory && appState.fridgeInventory[d.id]) || { added: 0, used: 0 };
-        const fridgeRem = Number((fRec.added - fRec.used).toFixed(3));
-        const fBadge = fridgeRem <= 0
-          ? 'bg-rose-100 text-rose-800'
-          : (fridgeRem <= 6 ? 'bg-amber-100 text-amber-900' : 'bg-sky-100 text-sky-900');
-
-        return `
-          <tr>
-            <td class="py-2 px-3 font-extrabold text-zinc-900">${d.name}</td>
-            <td class="py-2 px-3 text-center font-bold text-zinc-700">${mainRem} ${d.unit || 'Pcs'}</td>
-            <td class="py-2 px-3 text-center font-bold text-rose-600">-${fRec.used}</td>
-            <td class="py-2 px-3 text-center">
-              <span class="px-2.5 py-1 rounded-xl text-xs font-extrabold ${fBadge}">${fridgeRem}</span>
-            </td>
-          </tr>
-        `;
-      }).join('');
-    }
-
-    function transferDrinksToFridge(e) {
-      e.preventDefault();
-      const ingId = document.getElementById('fridge-drink-select').value;
-      const qty = Math.max(1, Math.floor(Number(document.getElementById('fridge-transfer-qty').value) || 0));
-      const ing = appState.ingredients.find(i => i.id === ingId);
-      if (!ing) return;
-
-      const mainRem = getRemainingIngredientStock(ingId);
-      if (qty > mainRem) {
-        showToast(`Main stock mein sirf ${mainRem} ${ing.name} baqi hain!`, '⚠️');
-        return;
-      }
-
-      if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
-      appState.inventory[ingId].used = Number((appState.inventory[ingId].used + qty).toFixed(3));
-
-      if (!appState.fridgeInventory) appState.fridgeInventory = {};
-      if (!appState.fridgeInventory[ingId]) appState.fridgeInventory[ingId] = { added: 0, used: 0 };
-      appState.fridgeInventory[ingId].added = Number((appState.fridgeInventory[ingId].added + qty).toFixed(3));
-
-      if (!Array.isArray(appState.fridgeTransfers)) appState.fridgeTransfers = [];
-      const transferRecord = {
-        id: 'FRD-' + Date.now(),
-        date: getTodayStr(),
-        time: new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' }),
-        ingId,
-        drinkName: ing.name,
-        qty
-      };
-      appState.fridgeTransfers.unshift(transferRecord);
-
-      document.getElementById('fridge-transfer-qty').value = '';
-      saveState();
-      enqueueSharedRecord('FRIDGE_RESTOCK_TRANSFER', transferRecord, true);
-      renderStockTab();
-      showToast(`+${qty} ${ing.name} Fridge mein rakhe gaye & Main Stock se minus hue!`, '🧊');
+      renderPosMenu();
+      showToast(`Added +${formatStockAmount(qty, ing.unit)} ${ing.name} to inventory!`, '📦');
     }
 
     function quickAddStock(ingId, qty) {
       const ing = appState.ingredients.find(i => i.id === ingId);
       if (!ing) return;
       if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
-      appState.inventory[ingId].added = Number((appState.inventory[ingId].added + qty).toFixed(3));
-      const quickRecord = {
+      appState.inventory[ingId].added = Number((appState.inventory[ingId].added + qty).toFixed(4));
+      const pRecord = {
         id: 'PUR-' + Date.now(),
         date: getTodayStr(),
         ingId,
-        itemName: ing.name,
+        ingName: ing.name,
         unit: ing.unit || 'Pcs',
         qty,
         cost: 0,
         payMode: 'Manual Only',
-        note: 'Quick Add'
+        note: 'Quick + adjustment'
       };
-      appState.purchases.unshift(quickRecord);
+      appState.purchases.unshift(pRecord);
       saveState();
-      enqueueSharedRecord('STOCK_ADDED', quickRecord, true);
+      enqueueSharedRecord('STOCK_QUICK_ADDED', pRecord, true);
       renderStockTab();
-      showToast(`+${qty} ${ing.unit || ''} ${ing.name} added & synced!`, '✅');
+      renderPosMenu();
+      showToast(`+${formatStockAmount(qty, ing.unit)} ${ing.name} added!`, '➕');
     }
 
     function ownerDeleteInventoryItem(ingId) {
       if (!ownerUnlocked) {
-        showToast('Sirf Owner PIN unlock hone par inventory item delete ho sakta hai!', '🔒');
+        showToast('Sirf Owner inventory item delete kar sakta hai!', '🔒');
         return;
       }
       const ing = appState.ingredients.find(i => i.id === ingId);
       if (!ing) return;
 
-      if (!Array.isArray(appState.deletedIngredientIds)) appState.deletedIngredientIds = [];
-      if (!appState.deletedIngredientIds.includes(ingId)) {
-        appState.deletedIngredientIds.push(ingId);
-      }
-
       appState.ingredients = appState.ingredients.filter(i => i.id !== ingId);
-      if (appState.inventory && Object.prototype.hasOwnProperty.call(appState.inventory, ingId)) {
-        delete appState.inventory[ingId];
-      }
-      if (appState.fridgeInventory && Object.prototype.hasOwnProperty.call(appState.fridgeInventory, ingId)) {
-        delete appState.fridgeInventory[ingId];
-      }
-      (appState.menu || []).forEach(m => {
+      delete appState.inventory[ingId];
+      if (appState.fridgeInventory) delete appState.fridgeInventory[ingId];
+      appState.menu.forEach(m => {
         if (Array.isArray(m.recipe)) {
           m.recipe = m.recipe.filter(r => r.ingId !== ingId);
         }
       });
+      if (!Array.isArray(appState.deletedIngredientIds)) appState.deletedIngredientIds = [];
+      if (!appState.deletedIngredientIds.includes(ingId)) appState.deletedIngredientIds.push(ingId);
 
       saveState();
-      enqueueSharedRecord('INVENTORY_ITEM_DELETED', { ingId, itemName: ing.name, deletedAt: new Date().toISOString() }, true);
+      enqueueSharedRecord('INVENTORY_ITEM_DELETED', { ingId, name: ing.name }, true);
       renderStockTab();
-      showToast(`Inventory item "${ing.name}" delete kar diya gaya & synced!`, '🗑️');
+      renderOwnerMenuTable();
+      renderPosMenu();
+      showToast(`${ing.name} inventory se delete kar diya gaya!`, '🗑️');
     }
 
     /* =========================================================================
-       8. TAB 4: MENU, COLD DRINKS & RECIPE CONTROL
+       8. TAB 4: MENU, COLD DRINKS & MULTI-INGREDIENT RECIPE CONTROL
     ========================================================================= */
     function renderMenuOwnerTab() {
-      const locked = document.getElementById('menu-locked-banner');
-      const content = document.getElementById('menu-owner-content');
-      const canManageMenu = accessLevel === 'owner' || accessLevel === 'delegated';
-      if (!canManageMenu) {
-        locked.classList.remove('hidden');
-        content.classList.add('hidden');
-        return;
-      }
-      locked.classList.add('hidden');
-      content.classList.remove('hidden');
+      const canEditMenuStock = accessLevel === 'owner' || accessLevel === 'delegated';
+      document.getElementById('menu-locked-banner').classList.toggle('hidden', canEditMenuStock);
+      document.getElementById('menu-owner-content').classList.toggle('hidden', !canEditMenuStock);
+      if (!canEditMenuStock) return;
 
-      const ingSelect = document.getElementById('new-item-recipe-ing');
-      ingSelect.innerHTML = appState.ingredients.map(i =>
+      const recSel = document.getElementById('new-item-recipe-ing');
+      recSel.innerHTML = appState.ingredients.map(i =>
         `<option value="${i.id}">${i.name} (${i.unit || 'Pcs'})</option>`
       ).join('');
 
       renderOwnerMenuTable();
-    }
-
-    function openRecipeModal(menuId) {
-      if (accessLevel !== 'owner' && accessLevel !== 'delegated') return;
-      const item = appState.menu.find(m => m.id === menuId);
-      if (!item) return;
-      editingRecipeMenuId = menuId;
-      document.getElementById('recipe-modal-title').textContent = `${item.name} (${item.category})`;
-
-      const sel = document.getElementById('recipe-modal-ing-select');
-      sel.innerHTML = appState.ingredients.map(i =>
-        `<option value="${i.id}">${i.name} (${i.unit || 'Pcs'})</option>`
-      ).join('');
-      document.getElementById('recipe-modal-ing-qty').value = '1';
-      updateRecipeModalUnitHint();
-
-      renderRecipeModalList();
-      document.getElementById('recipe-modal').classList.remove('hidden');
-      document.getElementById('recipe-modal').classList.add('flex');
-    }
-
-    function updateRecipeModalUnitHint() {
-      const sel = document.getElementById('recipe-modal-ing-select');
-      const label = document.getElementById('recipe-modal-qty-label');
-      const qtyInput = document.getElementById('recipe-modal-ing-qty');
-      const parcelSelect = document.getElementById('recipe-modal-parcel-only');
-      if (!sel || !label) return;
-      const ing = appState.ingredients.find(i => i.id === sel.value);
-      if (parcelSelect && ing) {
-        parcelSelect.value = ing.category === 'Packaging' ? 'true' : 'false';
-      }
-      if (ing && (ing.unit || '').toLowerCase() === 'kg') {
-        label.textContent = 'Deduct Grams (g) per item';
-        qtyInput.placeholder = 'e.g. 150 (grams)';
-        if (Number(qtyInput.value) === 1) qtyInput.value = '150';
-      } else {
-        label.textContent = `Deduct Qty (${ing ? ing.unit : 'Pcs'})`;
-        qtyInput.placeholder = 'e.g. 1';
-        if (Number(qtyInput.value) === 150) qtyInput.value = '1';
-      }
-    }
-
-    function closeRecipeModal() {
-      editingRecipeMenuId = null;
-      document.getElementById('recipe-modal').classList.add('hidden');
-      document.getElementById('recipe-modal').classList.remove('flex');
-      renderOwnerMenuTable();
-    }
-
-    function renderRecipeModalList() {
-      const box = document.getElementById('recipe-modal-list');
-      const item = appState.menu.find(m => m.id === editingRecipeMenuId);
-      if (!item) return;
-      if (!Array.isArray(item.recipe)) item.recipe = [];
-
-      if (item.recipe.length === 0) {
-        box.innerHTML = `<div class="text-center py-6 text-xs text-zinc-400 border-2 border-dashed border-zinc-200 rounded-xl">Abhi koi ingredient select nahi — ooper se ingredients aur unki quantity/grams add karein.</div>`;
-        return;
-      }
-
-      box.innerHTML = item.recipe.map((r, idx) => {
-        const ing = appState.ingredients.find(i => i.id === r.ingId);
-        const ingName = ing ? ing.name : r.ingId;
-        const isKg = ing && (ing.unit || '').toLowerCase() === 'kg';
-        const unitLabel = isKg && r.inGrams ? `Grams (${(r.qty / 1000).toFixed(3)} Kg)` : (ing ? (ing.unit || 'Pcs') : 'Pcs');
-        const parcelOnly = isRecipeRowParcelOnly(r, ing);
-        return `
-          <div class="p-2.5 rounded-xl border ${parcelOnly ? 'border-amber-300 bg-amber-50/60' : 'border-zinc-200 bg-zinc-50'} flex items-center justify-between gap-2">
-            <div>
-              <div class="text-xs font-extrabold text-zinc-900">
-                ${ingName}
-                <span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded font-bold ${parcelOnly ? 'bg-amber-200 text-amber-950' : 'bg-emerald-100 text-emerald-800'}">
-                  ${parcelOnly ? '🛍️ Parcel Only' : '🍽️ All Orders'}
-                </span>
-              </div>
-              <div class="text-[11px] text-zinc-500">Unit: ${unitLabel}</div>
-            </div>
-            <div class="flex items-center gap-1.5">
-              <button type="button" onclick="toggleRecipeRowParcelOnly(${idx})" title="Switch All Orders vs Parcel Only"
-                class="px-2 py-1 rounded-lg border border-zinc-300 bg-white hover:bg-amber-50 text-[10px] font-extrabold text-zinc-800">
-                ${parcelOnly ? 'Parcel' : 'All'} ⇄
-              </button>
-              <label class="text-[11px] font-bold text-zinc-500">${isKg && r.inGrams ? 'g:' : 'Qty:'}</label>
-              <input type="number" min="0.01" step="0.01" value="${r.qty}"
-                onchange="updateRecipeRowQty(${idx}, this.value)"
-                class="w-16 text-center px-2 py-1 rounded-lg border border-zinc-300 bg-white text-xs font-extrabold text-zinc-900" />
-              <button type="button" onclick="removeRecipeRow(${idx})"
-                class="px-2 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 text-xs font-extrabold">
-                ✕
-              </button>
-            </div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    function toggleRecipeRowParcelOnly(idx) {
-      if (accessLevel !== 'owner' && accessLevel !== 'delegated') return;
-      if (!editingRecipeMenuId) return;
-      const item = appState.menu.find(m => m.id === editingRecipeMenuId);
-      if (!item || !item.recipe[idx]) return;
-      const ing = appState.ingredients.find(i => i.id === item.recipe[idx].ingId);
-      const currentFlag = isRecipeRowParcelOnly(item.recipe[idx], ing);
-      item.recipe[idx].parcelOnly = !currentFlag;
-      saveState();
-      enqueueSharedRecord('RECIPE_UPDATED', { menuId: item.id, name: item.name, recipe: item.recipe }, true);
-      renderRecipeModalList();
-    }
-
-    function addIngredientToCurrentRecipe(e) {
-      e.preventDefault();
-      if (accessLevel !== 'owner' && accessLevel !== 'delegated') return;
-      if (!editingRecipeMenuId) return;
-      const item = appState.menu.find(m => m.id === editingRecipeMenuId);
-      if (!item) return;
-      if (!Array.isArray(item.recipe)) item.recipe = [];
-
-      const ingId = document.getElementById('recipe-modal-ing-select').value;
-      const ing = appState.ingredients.find(i => i.id === ingId);
-      const isKg = ing && (ing.unit || '').toLowerCase() === 'kg';
-      const qty = Math.max(0.01, Number(document.getElementById('recipe-modal-ing-qty').value) || 1);
-      const parcelOnly = document.getElementById('recipe-modal-parcel-only')?.value === 'true';
-
-      const existing = item.recipe.find(r => r.ingId === ingId);
-      if (existing) {
-        existing.qty = Number((existing.qty + qty).toFixed(2));
-        existing.parcelOnly = parcelOnly;
-        if (isKg) existing.inGrams = true;
-      } else {
-        item.recipe.push({ ingId, qty, inGrams: isKg, parcelOnly });
-      }
-
-      saveState();
-      enqueueSharedRecord('RECIPE_UPDATED', { menuId: item.id, name: item.name, recipe: item.recipe }, true);
-      renderRecipeModalList();
-      showToast(parcelOnly ? 'Parcel-only packaging added & synced!' : (isKg ? `Added ${qty}g & synced!` : 'Ingredient added & synced!'), '✅');
-    }
-
-    function updateRecipeRowQty(idx, newVal) {
-      if (accessLevel !== 'owner' && accessLevel !== 'delegated') return;
-      if (!editingRecipeMenuId) return;
-      const item = appState.menu.find(m => m.id === editingRecipeMenuId);
-      if (!item || !item.recipe[idx]) return;
-      item.recipe[idx].qty = Math.max(0.01, Number(newVal) || 1);
-      saveState();
-      enqueueSharedRecord('RECIPE_UPDATED', { menuId: item.id, name: item.name, recipe: item.recipe }, true);
-      renderRecipeModalList();
-    }
-
-    function removeRecipeRow(idx) {
-      if (accessLevel !== 'owner' && accessLevel !== 'delegated') return;
-      if (!editingRecipeMenuId) return;
-      const item = appState.menu.find(m => m.id === editingRecipeMenuId);
-      if (!item) return;
-      item.recipe.splice(idx, 1);
-      saveState();
-      enqueueSharedRecord('RECIPE_UPDATED', { menuId: item.id, name: item.name, recipe: item.recipe }, true);
-      renderRecipeModalList();
-      showToast('Ingredient removed & synced', '🗑️');
-    }
-
-    function renderOwnerMenuTable() {
-      const q = (document.getElementById('owner-menu-search').value || '').toLowerCase().trim();
-      const list = appState.menu.filter(m =>
-        m.name.toLowerCase().includes(q) || m.category.toLowerCase().includes(q)
-      );
-
-      const tbody = document.getElementById('owner-menu-tbody');
-      tbody.innerHTML = list.map(m => {
-        const recipeList = Array.isArray(m.recipe) ? m.recipe : [];
-        const badgesHtml = recipeList.length > 0
-          ? recipeList.map(r => {
-              const ing = appState.ingredients.find(i => i.id === r.ingId);
-              const label = ing ? ing.name : r.ingId;
-              const isKgGrams = ing && (ing.unit || '').toLowerCase() === 'kg' && r.inGrams;
-              const qtyText = isKgGrams ? `-${r.qty}g` : `-${r.qty}`;
-              const pOnly = isRecipeRowParcelOnly(r, ing);
-              const badgeStyle = pOnly
-                ? 'bg-amber-50 border-amber-300 text-amber-950'
-                : 'bg-emerald-50 border-emerald-200 text-emerald-900';
-              return `<span class="inline-block px-2 py-0.5 rounded-md border ${badgeStyle} text-[11px] font-bold mr-1 mb-1">${pOnly ? '🛍️ ' : ''}${qtyText} ${label}</span>`;
-            }).join('')
-          : `<span class="text-[11px] text-zinc-400 italic">No stock linked</span>`;
-
-        return `
-          <tr>
-            <td class="py-2 px-3 font-bold text-zinc-900">
-              <div class="flex items-center gap-2">
-                ${renderMenuGraphicBadge(m, 'w-8 h-8')}
-                <span>${m.name}</span>
-              </div>
-            </td>
-            <td class="py-2 px-3 text-xs text-zinc-500">${m.category}</td>
-            <td class="py-2 px-3">
-              <div class="flex flex-wrap items-center">
-                ${badgesHtml}
-                <button type="button" onclick="openRecipeModal('${m.id}')"
-                  class="px-2 py-0.5 rounded-lg bg-zinc-900 hover:bg-zinc-700 text-amber-400 text-[11px] font-extrabold ml-1">
-                  ⚙️ Set Ingredients (${recipeList.length})
-                </button>
-              </div>
-            </td>
-            <td class="py-2 px-3 text-right">
-              <input type="number" min="0" value="${m.price}"
-                onchange="ownerUpdateMenuPrice('${m.id}', this.value)"
-                class="w-24 text-right px-2 py-1 rounded-lg border border-zinc-300 font-extrabold text-zinc-900" />
-            </td>
-            <td class="py-2 px-3 text-center">
-              <div class="inline-flex items-center gap-1.5">
-                <button type="button" onclick="ownerSetMenuImageUrl('${m.id}')" title="Set Custom Photo URL"
-                  class="px-2 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 font-bold text-[11px]">
-                  🖼️ Photo
-                </button>
-                <button onclick="ownerDeleteMenuItem('${m.id}')" class="text-rose-500 hover:text-rose-700 font-bold text-xs">Delete</button>
-              </div>
-            </td>
-          </tr>
-        `;
-      }).join('');
-    }
-
-    function ownerSetMenuImageUrl(id) {
-      if (accessLevel !== 'owner' && accessLevel !== 'delegated') return;
-      const item = appState.menu.find(m => m.id === id);
-      if (!item) return;
-
-      let bar = document.getElementById('owner-photo-url-bar');
-      if (!bar) {
-        bar = document.createElement('div');
-        bar.id = 'owner-photo-url-bar';
-        bar.className = 'bg-sky-50 border border-sky-300 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2';
-        const ownerContent = document.getElementById('menu-owner-content');
-        ownerContent.insertBefore(bar, ownerContent.children[1]);
-      }
-
-      bar.innerHTML = `
-        <div class="text-xs font-extrabold text-sky-950">🖼️ Photo URL for "${item.name}" (khali save karein to default auto-icon wapas aa jayega):</div>
-        <div class="flex items-center gap-2 flex-1 min-w-[240px]">
-          <input type="url" id="owner-edit-photo-input" value="${item.customImageUrl || ''}" placeholder="https://example.com/zinger.jpg"
-            class="flex-1 px-3 py-1.5 rounded-xl border border-sky-300 bg-white text-xs font-semibold" />
-          <button type="button" onclick="saveMenuCustomImageUrl('${item.id}')"
-            class="px-3 py-1.5 rounded-xl bg-sky-700 text-white font-extrabold text-xs">Save Photo</button>
-          <button type="button" onclick="document.getElementById('owner-photo-url-bar').remove()"
-            class="px-2 py-1.5 text-xs font-bold text-zinc-500">✕</button>
-        </div>
-      `;
-      document.getElementById('owner-edit-photo-input')?.focus();
-    }
-
-    function saveMenuCustomImageUrl(id) {
-      const item = appState.menu.find(m => m.id === id);
-      if (!item) return;
-      const urlVal = (document.getElementById('owner-edit-photo-input')?.value || '').trim();
-      item.customImageUrl = urlVal;
-      saveState();
-      enqueueSharedRecord('MENU_PHOTO_UPDATED', { id: item.id, name: item.name, customImageUrl: urlVal }, true);
-      document.getElementById('owner-photo-url-bar')?.remove();
-      renderOwnerMenuTable();
-      renderPosMenu();
-      showToast(urlVal ? `Photo updated & synced for "${item.name}"!` : `Auto food icon restored for "${item.name}"!`, '🖼️');
-    }
-
-    function ownerUpdateMenuPrice(id, newPrice) {
-      if (accessLevel !== 'owner' && accessLevel !== 'delegated') return;
-      const item = appState.menu.find(m => m.id === id);
-      if (!item) return;
-      item.price = Math.max(0, Number(newPrice) || 0);
-      saveState();
-      enqueueSharedRecord('MENU_PRICE_UPDATED', { id: item.id, name: item.name, price: item.price }, true);
-      showToast(`${item.name} price updated to Rs. ${item.price} & synced!`, '✅');
     }
 
     function ownerAddNewMenuItem(e) {
@@ -4427,26 +4181,27 @@
       const category = document.getElementById('new-item-cat').value;
       const price = Math.max(1, Number(document.getElementById('new-item-price').value) || 0);
       const customImageUrl = (document.getElementById('new-item-image-url')?.value || '').trim();
-      const recipeIngId = document.getElementById('new-item-recipe-ing').value;
+      const ingId = document.getElementById('new-item-recipe-ing').value;
+      const ingObj = appState.ingredients.find(i => i.id === ingId);
 
-      const newId = 'ITEM_' + Date.now();
-      const newMenuItem = {
-        id: newId,
+      const newItem = {
+        id: 'ITEM_' + Date.now(),
         name,
         category,
         price,
         customImageUrl,
-        recipe: recipeIngId ? [{ ingId: recipeIngId, qty: 1 }] : []
+        recipe: [{ ingId, qty: 1, inGrams: ingObj && (ingObj.unit || '').toLowerCase() === 'kg' }]
       };
-      appState.menu.unshift(newMenuItem);
+      appState.menu.unshift(newItem);
 
       document.getElementById('new-item-name').value = '';
       document.getElementById('new-item-price').value = '';
       if (document.getElementById('new-item-image-url')) document.getElementById('new-item-image-url').value = '';
       saveState();
-      enqueueSharedRecord('MENU_ITEM_ADDED', newMenuItem, true);
+      enqueueSharedRecord('MENU_ITEM_ADDED', newItem, true);
       renderOwnerMenuTable();
-      showToast(`New item "${name}" added & synced!`, '🎉');
+      renderPosMenu();
+      showToast(`"${name}" added to Menu!`, '🍔');
     }
 
     function ownerAddColdDrink(e) {
@@ -4457,39 +4212,40 @@
       const price = Math.max(1, Number(document.getElementById('drink-price-input').value) || 0);
       const openingQty = Math.max(0, Number(document.getElementById('drink-opening-qty').value) || 0);
 
-      const fullDrinkName = `${company} ${size}`;
-      const ingId = 'DRK_' + Date.now();
-      const menuId = 'ITEM_DRK_' + Date.now();
+      const fullDrinkName = `${company} ${size}`.trim();
+      const slugId = 'DRK_' + fullDrinkName.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '') + '_' + Date.now().toString().slice(-4);
 
-      const drinkIng = {
-        id: ingId,
+      const newIng = {
+        id: slugId,
         name: fullDrinkName,
         category: 'Cold Drinks',
         unit: 'Pcs',
         defaultCost: 0
       };
-      appState.ingredients.unshift(drinkIng);
-      appState.inventory[ingId] = { added: openingQty, used: 0 };
+      appState.ingredients.unshift(newIng);
+      appState.inventory[slugId] = { added: openingQty, used: 0 };
       if (!appState.fridgeInventory) appState.fridgeInventory = {};
-      appState.fridgeInventory[ingId] = { added: 0, used: 0 };
+      appState.fridgeInventory[slugId] = { added: 0, used: 0 };
 
-      const drinkMenuItem = {
-        id: menuId,
+      const newMenuItem = {
+        id: 'ITEM_' + Date.now(),
         name: fullDrinkName,
         category: 'Drinks & Cakes',
         price,
-        recipe: [{ ingId, qty: 1 }]
+        recipe: [{ ingId: slugId, qty: 1 }]
       };
-      appState.menu.unshift(drinkMenuItem);
+      appState.menu.unshift(newMenuItem);
 
       document.getElementById('drink-company-input').value = '';
       document.getElementById('drink-size-input').value = '';
       document.getElementById('drink-price-input').value = '';
       document.getElementById('drink-opening-qty').value = '0';
       saveState();
-      enqueueSharedRecord('COLD_DRINK_ADDED', { drinkIng, drinkMenuItem, openingQty }, true);
-      renderMenuOwnerTab();
-      showToast(`Cold Drink "${fullDrinkName}" added & synced!`, '🥤');
+      enqueueSharedRecord('COLD_DRINK_ADDED', { newIng, newMenuItem }, true);
+      renderOwnerMenuTable();
+      renderStockTab();
+      renderPosMenu();
+      showToast(`Cold Drink "${fullDrinkName}" (Rs. ${price}) added to Menu & Stock!`, '🥤');
     }
 
     function ownerAddRawIngredient(e) {
@@ -4497,421 +4253,708 @@
       if (accessLevel !== 'owner' && accessLevel !== 'delegated') return;
       const name = document.getElementById('new-ing-name').value.trim();
       const category = document.getElementById('new-ing-cat').value;
-      const unit = document.getElementById('new-ing-unit').value;
+      const unit = document.getElementById('new-ing-unit').value || 'Pcs';
       const opening = Math.max(0, Number(document.getElementById('new-ing-opening').value) || 0);
 
-      const ingId = 'ING_' + Date.now();
-      const newIng = {
-        id: ingId,
-        name,
-        category,
-        unit,
-        defaultCost: 0
-      };
+      const id = 'ING_' + name.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '') + '_' + Date.now().toString().slice(-4);
+      const newIng = { id, name, category, unit, defaultCost: 0 };
       appState.ingredients.unshift(newIng);
-      appState.inventory[ingId] = { added: opening, used: 0 };
+      appState.inventory[id] = { added: opening, used: 0 };
+      if (category === 'Cold Drinks') {
+        if (!appState.fridgeInventory) appState.fridgeInventory = {};
+        appState.fridgeInventory[id] = { added: 0, used: 0 };
+      }
 
       document.getElementById('new-ing-name').value = '';
       document.getElementById('new-ing-opening').value = '0';
       saveState();
-      enqueueSharedRecord('RAW_INGREDIENT_ADDED', { newIng, opening }, true);
+      enqueueSharedRecord('INGREDIENT_ADDED', { newIng, opening }, true);
       renderMenuOwnerTab();
-      showToast(`Raw Ingredient "${name}" added & synced!`, '📦');
+      renderStockTab();
+      showToast(`Ingredient "${name}" (${unit}) added!`, '📦');
+    }
+
+    function formatRecipeSummary(item) {
+      const recipe = Array.isArray(item.recipe) ? item.recipe : [];
+      if (recipe.length === 0) return `<span class="text-xs text-zinc-400">No recipe linked</span>`;
+      return recipe.map(r => {
+        const ing = appState.ingredients.find(i => i.id === r.ingId);
+        const label = ing ? ing.name : r.ingId;
+        const unitStr = (ing && (ing.unit || '').toLowerCase() === 'kg' && r.inGrams)
+          ? `${r.qty}g`
+          : `${r.qty} ${ing ? (ing.unit || 'Pcs') : 'Pcs'}`;
+        const parcelTag = isRecipeRowParcelOnly(r, ing) ? ' [🛍️ Parcel]' : '';
+        return `<span class="inline-block px-2 py-0.5 rounded-lg bg-zinc-100 text-zinc-800 text-[11px] font-bold mr-1 mb-1">${label}: ${unitStr}${parcelTag}</span>`;
+      }).join('');
+    }
+
+    function renderOwnerMenuTable() {
+      const q = (document.getElementById('owner-menu-search')?.value || '').toLowerCase().trim();
+      const tbody = document.getElementById('owner-menu-tbody');
+      const filtered = appState.menu.filter(m =>
+        m.name.toLowerCase().includes(q) || m.category.toLowerCase().includes(q)
+      );
+
+      tbody.innerHTML = filtered.map(item => `
+        <tr>
+          <td class="py-2.5 px-3">
+            <div class="flex items-center gap-2.5">
+              ${renderMenuGraphicBadge(item, 'w-9 h-9')}
+              <div>
+                <div class="font-bold text-zinc-900">${item.name}</div>
+                <div class="text-[10px] text-zinc-400">${item.customImageUrl ? 'Custom Photo URL Set' : 'Auto Food Graphic'}</div>
+              </div>
+            </div>
+          </td>
+          <td class="py-2.5 px-3 text-xs text-zinc-500">${item.category}</td>
+          <td class="py-2.5 px-3">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div class="flex-1">${formatRecipeSummary(item)}</div>
+              <button type="button" onclick="openRecipeModal('${item.id}')"
+                class="px-2.5 py-1 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-extrabold whitespace-nowrap">
+                ⚙️ Set Ingredients
+              </button>
+            </div>
+          </td>
+          <td class="py-2.5 px-3 text-right">
+            <input type="number" value="${item.price}" min="0"
+              onchange="ownerUpdateMenuPrice('${item.id}', this.value)"
+              class="w-24 text-right px-2.5 py-1 rounded-xl border border-zinc-300 font-extrabold text-zinc-900" />
+          </td>
+          <td class="py-2.5 px-3 text-center">
+            <div class="inline-flex items-center gap-1">
+              <button type="button" onclick="ownerSetItemImageUrl('${item.id}')" title="Set Custom Image URL"
+                class="px-2 py-1 rounded-lg bg-zinc-100 hover:bg-amber-100 text-xs font-extrabold">🖼️ Photo</button>
+              <button type="button" onclick="ownerDeleteMenuItem('${item.id}')" title="Delete Item"
+                class="px-2 py-1 rounded-lg text-rose-600 hover:bg-rose-50 font-bold text-xs">🗑️</button>
+            </div>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function ownerSetItemImageUrl(itemId) {
+      if (accessLevel !== 'owner' && accessLevel !== 'delegated') return;
+      const item = appState.menu.find(m => m.id === itemId);
+      if (!item) return;
+
+      const existingRow = document.getElementById('inline-img-url-row');
+      if (existingRow) existingRow.remove();
+
+      const tbody = document.getElementById('owner-menu-tbody');
+      const tr = document.createElement('tr');
+      tr.id = 'inline-img-url-row';
+      tr.innerHTML = `
+        <td colspan="5" class="py-2.5 px-3 bg-amber-50 border-y border-amber-200">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-extrabold text-amber-950">Photo URL for "${item.name}" (khali chorein to auto graphic chalega):</span>
+            <div class="flex items-center gap-2 flex-1 max-w-xl">
+              <input type="url" id="inline-item-img-input" value="${item.customImageUrl || ''}" placeholder="https://example.com/photo.jpg"
+                class="flex-1 px-3 py-1.5 rounded-xl border border-amber-400 bg-white text-xs font-semibold" />
+              <button type="button" onclick="applyItemImageUrl('${item.id}')" class="px-3 py-1.5 rounded-xl bg-zinc-900 text-amber-400 text-xs font-extrabold">Save Photo</button>
+              <button type="button" onclick="document.getElementById('inline-img-url-row')?.remove()" class="px-2 py-1 text-xs font-bold text-zinc-500">✕</button>
+            </div>
+          </div>
+        </td>
+      `;
+      tbody.prepend(tr);
+    }
+
+    function applyItemImageUrl(itemId) {
+      const item = appState.menu.find(m => m.id === itemId);
+      const input = document.getElementById('inline-item-img-input');
+      if (!item || !input) return;
+      item.customImageUrl = input.value.trim();
+      saveState();
+      enqueueSharedRecord('MENU_IMAGE_UPDATED', { itemId, name: item.name, customImageUrl: item.customImageUrl }, true);
+      document.getElementById('inline-img-url-row')?.remove();
+      renderOwnerMenuTable();
+      renderPosMenu();
+      showToast(`Photo updated for "${item.name}"!`, '🖼️');
+    }
+
+    function openRecipeModal(menuId) {
+      if (accessLevel !== 'owner' && accessLevel !== 'delegated') return;
+      editingRecipeMenuId = menuId;
+      const item = appState.menu.find(m => m.id === menuId);
+      if (!item) return;
+
+      document.getElementById('recipe-modal-title').textContent = `${item.name} — Ingredients / Stock Deduction`;
+      const sel = document.getElementById('recipe-modal-ing-select');
+      sel.innerHTML = appState.ingredients.map(i =>
+        `<option value="${i.id}">${i.name} (${i.unit || 'Pcs'})</option>`
+      ).join('');
+      updateRecipeModalUnitHint();
+      renderRecipeModalList();
+
+      document.getElementById('recipe-modal').classList.remove('hidden');
+      document.getElementById('recipe-modal').classList.add('flex');
+    }
+
+    function updateRecipeModalUnitHint() {
+      const ingId = document.getElementById('recipe-modal-ing-select').value;
+      const ing = appState.ingredients.find(i => i.id === ingId);
+      const label = document.getElementById('recipe-modal-qty-label');
+      if (!ing || !label) return;
+      if ((ing.unit || '').toLowerCase() === 'kg') {
+        label.textContent = 'Grams (e.g. 200)';
+      } else {
+        label.textContent = `Deduct (${ing.unit || 'Pcs'})`;
+      }
+    }
+
+    function renderRecipeModalList() {
+      const item = appState.menu.find(m => m.id === editingRecipeMenuId);
+      const listEl = document.getElementById('recipe-modal-list');
+      if (!item || !listEl) return;
+
+      const recipe = Array.isArray(item.recipe) ? item.recipe : [];
+      if (recipe.length === 0) {
+        listEl.innerHTML = `<div class="text-center py-6 text-xs text-zinc-400 border-2 border-dashed border-zinc-200 rounded-xl">Abhi is item/deal ke liye koi ingredient set nahi hai. Ooper se add karein.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = recipe.map((r, idx) => {
+        const ing = appState.ingredients.find(i => i.id === r.ingId);
+        const isKg = ing && (ing.unit || '').toLowerCase() === 'kg';
+        const qtyDisplay = isKg && r.inGrams ? `${r.qty} grams (${(r.qty / 1000).toFixed(3)} Kg)` : `${r.qty} ${ing ? (ing.unit || 'Pcs') : 'Pcs'}`;
+        const isParcel = isRecipeRowParcelOnly(r, ing);
+
+        return `
+          <div class="p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center justify-between gap-2 text-xs">
+            <div>
+              <strong class="text-zinc-900">${ing ? ing.name : r.ingId}</strong>
+              <span class="ml-2 px-2 py-0.5 rounded-lg bg-amber-100 text-amber-950 font-extrabold">-${qtyDisplay}</span>
+              ${isParcel ? `<span class="ml-1 px-2 py-0.5 rounded-lg bg-sky-100 text-sky-900 font-extrabold">🛍️ Parcel Only</span>` : `<span class="ml-1 px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-900 font-bold">All Orders</span>`}
+            </div>
+            <button type="button" onclick="removeIngredientFromCurrentRecipe(${idx})"
+              class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-extrabold">Remove</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function addIngredientToCurrentRecipe(e) {
+      e.preventDefault();
+      if (accessLevel !== 'owner' && accessLevel !== 'delegated') return;
+      const item = appState.menu.find(m => m.id === editingRecipeMenuId);
+      if (!item) return;
+
+      const ingId = document.getElementById('recipe-modal-ing-select').value;
+      const rawQty = Math.max(0.01, Number(document.getElementById('recipe-modal-ing-qty').value) || 0);
+      const parcelOnly = document.getElementById('recipe-modal-parcel-only')?.value === 'true';
+      const ing = appState.ingredients.find(i => i.id === ingId);
+      const isKg = ing && (ing.unit || '').toLowerCase() === 'kg';
+
+      if (!Array.isArray(item.recipe)) item.recipe = [];
+      item.recipe.push({ ingId, qty: rawQty, inGrams: isKg, parcelOnly });
+
+      saveState();
+      enqueueSharedRecord('MENU_RECIPE_UPDATED', { menuId: item.id, name: item.name, recipe: item.recipe }, true);
+      renderRecipeModalList();
+      renderOwnerMenuTable();
+      renderPosMenu();
+      showToast('Ingredient added to item recipe!', '⚙️');
+    }
+
+    function removeIngredientFromCurrentRecipe(idx) {
+      if (accessLevel !== 'owner' && accessLevel !== 'delegated') return;
+      const item = appState.menu.find(m => m.id === editingRecipeMenuId);
+      if (!item || !Array.isArray(item.recipe)) return;
+      item.recipe.splice(idx, 1);
+      saveState();
+      enqueueSharedRecord('MENU_RECIPE_UPDATED', { menuId: item.id, name: item.name, recipe: item.recipe }, true);
+      renderRecipeModalList();
+      renderOwnerMenuTable();
+      renderPosMenu();
+    }
+
+    function closeRecipeModal() {
+      editingRecipeMenuId = null;
+      document.getElementById('recipe-modal').classList.add('hidden');
+      document.getElementById('recipe-modal').classList.remove('flex');
+    }
+
+    function ownerUpdateMenuPrice(id, val) {
+      if (accessLevel !== 'owner' && accessLevel !== 'delegated') return;
+      const item = appState.menu.find(m => m.id === id);
+      if (!item) return;
+      const oldPrice = Number(item.price) || 0;
+      const newPrice = Math.max(0, Number(val) || 0);
+      if (oldPrice === newPrice) return;
+
+      item.price = newPrice;
+      const priceAudit = {
+        id: 'PRICE-' + Date.now(),
+        orderId: `MENU-${item.id}`,
+        date: getTodayStr(),
+        time: new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' }),
+        oldTotal: oldPrice,
+        newTotal: newPrice,
+        diff: newPrice - oldPrice,
+        oldSummary: `${item.name} Price: Rs. ${oldPrice}`,
+        newSummary: `${item.name} Price: Rs. ${newPrice}`,
+        editedBy: accessLevel === 'owner' ? 'Owner' : 'Delegated Staff'
+      };
+      appState.billEditLogs.unshift(priceAudit);
+      saveState();
+      enqueueSharedRecord('MENU_PRICE_CHANGED', { itemId: id, name: item.name, oldPrice, newPrice, audit: priceAudit }, true);
+      renderPosMenu();
+      showToast(`Price updated for "${item.name}" & logged in Audit!`, '💰');
     }
 
     function ownerDeleteMenuItem(id) {
       if (accessLevel !== 'owner' && accessLevel !== 'delegated') return;
-      const removed = appState.menu.find(m => m.id === id);
-      if (!Array.isArray(appState.deletedMenuIds)) appState.deletedMenuIds = [];
-      if (!appState.deletedMenuIds.includes(id)) {
-        appState.deletedMenuIds.push(id);
-      }
+      const removedItem = appState.menu.find(m => m.id === id);
       appState.menu = appState.menu.filter(m => m.id !== id);
+      if (!Array.isArray(appState.deletedMenuIds)) appState.deletedMenuIds = [];
+      if (!appState.deletedMenuIds.includes(id)) appState.deletedMenuIds.push(id);
       saveState();
-      enqueueSharedRecord('MENU_ITEM_DELETED', { id, name: removed?.name || id }, true);
+      enqueueSharedRecord('MENU_ITEM_DELETED', { itemId: id, name: removedItem?.name || id }, true);
       renderOwnerMenuTable();
-      showToast('Item removed & synced', '🗑️');
+      renderPosMenu();
+      showToast('Menu item removed', '🗑️');
     }
 
     /* =========================================================================
-       9. TAB 5: OWNER PROFIT & LOSS + FIXED EXPENSES + ANTI-FRAUD AUDIT
+       9. TAB 5: PROFIT, LOSS, DAY-WISE ITEM SALES & ANTI-FRAUD AUDIT
     ========================================================================= */
     function renderOwnerTab() {
-      const locked = document.getElementById('owner-locked-banner');
-      const content = document.getElementById('owner-dashboard-content');
-      if (!ownerUnlocked) {
-        locked.classList.remove('hidden');
-        content.classList.add('hidden');
-        return;
+      document.getElementById('owner-locked-banner').classList.toggle('hidden', ownerUnlocked);
+      document.getElementById('owner-dashboard-content').classList.toggle('hidden', !ownerUnlocked);
+      if (!ownerUnlocked) return;
+
+      document.getElementById('shared-team-code').value = appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE';
+      document.getElementById('shared-sync-endpoint').value = appState.syncConfig?.endpointUrl || '';
+      if (document.getElementById('shared-cafe-access-key')) {
+        document.getElementById('shared-cafe-access-key').value = appState.syncConfig?.accessKey || '';
       }
-      locked.classList.add('hidden');
-      content.classList.remove('hidden');
+      const daywiseDateInput = document.getElementById('owner-daywise-date');
+      if (daywiseDateInput && !daywiseDateInput.value) {
+        daywiseDateInput.value = getTodayStr();
+      }
+      updateNetworkStatusUI();
+      toggleStaffNameField();
       renderOwnerDashboard();
     }
 
-    function isDateInPeriod(dateStr, period) {
-      if (period === 'year') return true;
-      const target = new Date(dateStr);
-      const today = new Date(getTodayStr());
-      const diffDays = Math.floor((today - target) / (1000 * 60 * 60 * 24));
-      if (period === 'today') return dateStr === getTodayStr();
-      if (period === 'week') return diffDays >= 0 && diffDays <= 7;
-      if (period === 'month') return diffDays >= 0 && diffDays <= 30;
-      return true;
+    function renderDaywiseItemSales() {
+      const dateInput = document.getElementById('owner-daywise-date');
+      const tbody = document.getElementById('owner-daywise-items-tbody');
+      const labelEl = document.getElementById('daywise-summary-label');
+      const badgeEl = document.getElementById('daywise-grand-total-badge');
+      if (!dateInput || !tbody) return;
+
+      const selectedDate = dateInput.value || getTodayStr();
+      const dayOrders = appState.orders.filter(o => o.date === selectedDate && o.status !== 'Cancelled');
+
+      const map = new Map();
+      let totalQtyAll = 0;
+      let totalSalesAll = 0;
+
+      dayOrders.forEach(order => {
+        (order.items || []).forEach(it => {
+          const qty = Number(it.qty) || 0;
+          const lineTotal = (Number(it.unitPrice) || 0) * qty;
+          totalQtyAll += qty;
+          totalSalesAll += lineTotal;
+
+          const key = `${it.name}__${it.category || 'General'}`;
+          const cur = map.get(key) || {
+            name: it.name,
+            category: it.category || 'General',
+            qty: 0,
+            sales: 0
+          };
+          cur.qty += qty;
+          cur.sales += lineTotal;
+          map.set(key, cur);
+        });
+      });
+
+      const rows = Array.from(map.values()).sort((a, b) => b.sales - a.sales);
+      if (labelEl) {
+        labelEl.textContent = `Date: ${selectedDate} • Active Bills: ${dayOrders.length} • Unique Items/Deals: ${rows.length}`;
+      }
+      if (badgeEl) {
+        badgeEl.textContent = `Total Qty Sold: ${totalQtyAll} • Total Item Sales: Rs. ${totalSalesAll.toLocaleString()}`;
+      }
+
+      if (rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="py-6 text-center text-xs text-zinc-400">Is date (${selectedDate}) par koi item/deal sale record nahi mila.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = rows.map(r => `
+        <tr>
+          <td class="py-2 px-3 font-bold text-zinc-900">${r.name}</td>
+          <td class="py-2 px-3 text-xs text-zinc-500">${r.category}</td>
+          <td class="py-2 px-3 text-center font-extrabold text-amber-800">${r.qty}</td>
+          <td class="py-2 px-3 text-right font-extrabold text-emerald-700">Rs. ${r.sales.toLocaleString()}</td>
+        </tr>
+      `).join('');
     }
 
     function toggleStaffNameField() {
-      const type = document.getElementById('owner-exp-type').value;
+      const type = document.getElementById('owner-exp-type')?.value || 'Staff Salary';
       const label = document.getElementById('owner-exp-label-text');
       const input = document.getElementById('owner-exp-detail');
+      if (!label || !input) return;
+
       if (type === 'Staff Salary') {
         label.textContent = 'Staff Member Name & Role';
         input.placeholder = 'e.g. Ali (Chef) / Bilal (Counter Boy)';
       } else if (type === 'Electricity Bill (Bijli)') {
-        label.textContent = 'Bill Month / Meter Note';
-        input.placeholder = 'e.g. November WAPDA Bill';
+        label.textContent = 'Bijli Bill Month / Reference';
+        input.placeholder = 'e.g. November Bijli Bill - Mailsi';
       } else if (type === 'Cafe Rent') {
-        label.textContent = 'Rent Month / Landlord Note';
-        input.placeholder = 'e.g. November Shop Rent';
+        label.textContent = 'Rent Period / Property Note';
+        input.placeholder = 'e.g. Monthly Cafe Rent';
       } else {
-        label.textContent = 'Expense Description';
-        input.placeholder = 'e.g. Maintenance / Tax / Internet';
+        label.textContent = 'Expense Title / Detail';
+        input.placeholder = 'e.g. Maintenance / Gas / Equipment';
       }
     }
 
     function addOwnerFixedExpense(e) {
       e.preventDefault();
       if (!ownerUnlocked) return;
-      const type = document.getElementById('owner-exp-type').value;
+      const expType = document.getElementById('owner-exp-type').value;
       const detail = document.getElementById('owner-exp-detail').value.trim();
       const amount = Math.max(1, Number(document.getElementById('owner-exp-amount').value) || 0);
       const source = document.getElementById('owner-exp-source').value;
 
-      const entry = {
-        id: 'OEXP-' + Date.now(),
+      if (!Array.isArray(appState.ownerFixedExpenses)) appState.ownerFixedExpenses = [];
+      const fixedRecord = {
+        id: 'FEXP-' + Date.now(),
         date: getTodayStr(),
-        type,
+        expType,
         detail,
         amount,
         source
       };
-      if (!Array.isArray(appState.ownerFixedExpenses)) appState.ownerFixedExpenses = [];
-      appState.ownerFixedExpenses.unshift(entry);
-      saveState();
-      enqueueSharedRecord('OWNER_FIXED_EXPENSE', entry, true);
+      appState.ownerFixedExpenses.unshift(fixedRecord);
 
       document.getElementById('owner-exp-detail').value = '';
       document.getElementById('owner-exp-amount').value = '';
+      saveState();
+      enqueueSharedRecord('OWNER_FIXED_EXPENSE_ADDED', fixedRecord, true);
       renderOwnerDashboard();
-      showToast(`${type} (${detail}) Rs. ${amount.toLocaleString()} deducted!`, '💼');
+      renderCashTab();
+      showToast(`${expType} (${detail}) Rs. ${amount.toLocaleString()} deducted from ${source}!`, '💼');
     }
 
     function deleteOwnerFixedExpense(id) {
       if (!ownerUnlocked) return;
-      appState.ownerFixedExpenses = (appState.ownerFixedExpenses || []).filter(e => e.id !== id);
+      appState.ownerFixedExpenses = (appState.ownerFixedExpenses || []).filter(x => x.id !== id);
       saveState();
+      enqueueSharedRecord('OWNER_FIXED_EXPENSE_DELETED', { id }, true);
       renderOwnerDashboard();
-      showToast('Owner expense removed', '🗑️');
+      renderCashTab();
+      showToast('Fixed/Staff expense entry removed', '🗑️');
     }
 
-    function clearPendingOrderPayment(orderId, settleMethod) {
-      if (!ownerUnlocked) return;
-      const ord = appState.orders.find(o => o.orderId === orderId);
-      if (!ord) return;
-      const pendingVal = Math.max(0, Number(ord.pendingAmount || 0));
-      if (pendingVal <= 0) return;
-
-      if (settleMethod === 'Cash') {
-        ord.cashPaid = Number(ord.cashPaid || 0) + pendingVal;
-      } else {
-        ord.accountPaid = Number(ord.accountPaid || 0) + pendingVal;
-        ord.accountVerified = true;
-      }
-      ord.pendingAmount = 0;
-
-      const pParts = [];
-      if (Number(ord.cashPaid || 0) > 0) pParts.push('Cash');
-      if (Number(ord.accountPaid || 0) > 0) pParts.push('Account');
-      ord.paymentMode = pParts.length > 0 ? pParts.join(' + ') : 'Cash';
-
-      saveState();
-      enqueueSharedRecord('PENDING_BILL_CLEARED', {
-        orderId,
-        settledAmount: pendingVal,
-        settleMethod,
-        clearedAt: new Date().toISOString()
-      }, true);
-      renderOwnerDashboard();
-      showToast(`${orderId} pending Rs. ${pendingVal.toLocaleString()} cleared via ${settleMethod}!`, '✅');
-    }
-
-    function toggleAccountVerification(orderId) {
-      if (!ownerUnlocked) return;
-      const ord = appState.orders.find(o => o.orderId === orderId);
-      if (!ord) return;
-      ord.accountVerified = !Boolean(ord.accountVerified);
-      saveState();
-      enqueueSharedRecord('ACCOUNT_PAYMENT_VERIFIED', {
-        orderId,
-        accountPaid: Number(ord.accountPaid || 0),
-        verified: ord.accountVerified,
-        updatedAt: new Date().toISOString()
-      }, true);
-      renderOwnerDashboard();
-      showToast(
-        ord.accountVerified ? `${orderId} Account payment verified!` : `${orderId} Account verification unmarked`,
-        ord.accountVerified ? '✔️' : '⏳'
-      );
+    function isDateInPeriod(dateStr, period) {
+      if (!dateStr) return false;
+      const today = new Date();
+      const target = new Date(dateStr + 'T00:00:00');
+      const diffDays = Math.floor((today - target) / (1000 * 60 * 60 * 24));
+      if (diffDays < 0) return false;
+      if (period === 'today') return diffDays === 0;
+      if (period === 'week') return diffDays < 7;
+      if (period === 'month') return diffDays < 30;
+      return diffDays <= 365;
     }
 
     function renderOwnerDashboard() {
-      if (!ownerUnlocked) return;
-      const codeInput = document.getElementById('shared-team-code');
-      const urlInput = document.getElementById('shared-sync-endpoint');
-      const keyInput = document.getElementById('shared-cafe-access-key');
-      if (codeInput && document.activeElement !== codeInput) codeInput.value = appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE';
-      if (urlInput && document.activeElement !== urlInput) urlInput.value = appState.syncConfig?.endpointUrl || '';
-      if (keyInput && document.activeElement !== keyInput) keyInput.value = appState.syncConfig?.accessKey || '';
-      updateNetworkStatusUI();
-
       const period = document.getElementById('owner-period-filter').value;
+      if (!Array.isArray(appState.ownerFixedExpenses)) appState.ownerFixedExpenses = [];
+      if (!Array.isArray(appState.billEditLogs)) appState.billEditLogs = [];
 
-      const orders = appState.orders.filter(o => isDateInPeriod(o.date, period));
-      const purchases = appState.purchases.filter(p => isDateInPeriod(p.date, period));
-      const expenses = appState.expenses.filter(e => isDateInPeriod(e.date, period));
-      const ownerFixed = (appState.ownerFixedExpenses || []).filter(e => isDateInPeriod(e.date, period));
+      const filteredOrders = appState.orders.filter(o => isDateInPeriod(o.date, period) && o.status !== 'Cancelled');
+      const filteredExpenses = appState.expenses.filter(e => isDateInPeriod(e.date, period));
+      const filteredPurchases = appState.purchases.filter(p => isDateInPeriod(p.date, period));
+      const filteredFixedExp = appState.ownerFixedExpenses.filter(f => isDateInPeriod(f.date, period));
 
-      const totalSales = orders.reduce((s, o) => s + o.totalAmount, 0);
-      const cashSales = orders.reduce((s, o) => {
-        if (typeof o.cashPaid === 'number') return s + o.cashPaid;
-        return s + (o.paymentMode === 'Cash' ? o.totalAmount : 0);
-      }, 0);
-      const acctSales = orders.reduce((s, o) => {
-        if (typeof o.accountPaid === 'number') return s + o.accountPaid;
-        return s + (o.paymentMode === 'Account' ? o.totalAmount : 0);
-      }, 0);
+      let totalSales = 0;
+      let cashSales = 0;
+      let acctSales = 0;
 
-      const totalPurchases = purchases.reduce((s, p) => s + p.cost, 0);
-      const cashPurchases = purchases.filter(p => p.payMode === 'Cash').reduce((s, p) => s + p.cost, 0);
-      const acctPurchases = purchases.filter(p => p.payMode === 'Account').reduce((s, p) => s + p.cost, 0);
+      filteredOrders.forEach(o => {
+        totalSales += o.totalAmount;
+        if (typeof o.cashPaid === 'number' || typeof o.accountPaid === 'number') {
+          cashSales += Number(o.cashPaid || 0);
+          acctSales += Number(o.accountPaid || 0);
+        } else if (o.paymentMode === 'Cash') {
+          cashSales += o.totalAmount;
+        } else if (o.paymentMode === 'Account') {
+          acctSales += o.totalAmount;
+        }
+      });
 
-      const totalDailyExpenses = expenses.reduce((s, e) => s + e.amount, 0);
-      const cashDailyExpenses = expenses.filter(e => e.source === 'Cash').reduce((s, e) => s + e.amount, 0);
-      const acctDailyExpenses = expenses.filter(e => e.source === 'Account').reduce((s, e) => s + e.amount, 0);
-
-      const totalOwnerFixed = ownerFixed.reduce((s, e) => s + e.amount, 0);
-      const cashOwnerFixed = ownerFixed.filter(e => e.source === 'Cash').reduce((s, e) => s + e.amount, 0);
-      const acctOwnerFixed = ownerFixed.filter(e => e.source === 'Account').reduce((s, e) => s + e.amount, 0);
-
-      const totalOutflow = totalPurchases + totalDailyExpenses + totalOwnerFixed;
+      const totalPurchases = filteredPurchases.reduce((s, p) => s + p.cost, 0);
+      const totalDailyExpenses = filteredExpenses.reduce((s, e) => s + e.amount, 0);
+      const totalOwnerFixedExp = filteredFixedExp.reduce((s, f) => s + f.amount, 0);
+      const totalOutflow = totalPurchases + totalDailyExpenses + totalOwnerFixedExp;
       const netProfit = totalSales - totalOutflow;
-      const netCashBal = cashSales - cashPurchases - cashDailyExpenses - cashOwnerFixed;
-      const netAcctBal = acctSales - acctPurchases - acctDailyExpenses - acctOwnerFixed;
+
+      const cashOutflow =
+        filteredPurchases.filter(p => p.payMode === 'Cash').reduce((s, p) => s + p.cost, 0) +
+        filteredExpenses.filter(e => e.source === 'Cash').reduce((s, e) => s + e.amount, 0) +
+        filteredFixedExp.filter(f => f.source === 'Cash').reduce((s, f) => s + f.amount, 0);
+
+      const acctOutflow =
+        filteredPurchases.filter(p => p.payMode === 'Account').reduce((s, p) => s + p.cost, 0) +
+        filteredExpenses.filter(e => e.source === 'Account').reduce((s, e) => s + e.amount, 0) +
+        filteredFixedExp.filter(f => f.source === 'Account').reduce((s, f) => s + f.amount, 0);
+
+      const netCashBalance = cashSales - cashOutflow;
+      const netAcctBalance = acctSales - acctOutflow;
 
       document.getElementById('kpi-total-sales').textContent = `Rs. ${totalSales.toLocaleString()}`;
       document.getElementById('kpi-cash-sales').textContent = `Rs. ${cashSales.toLocaleString()}`;
       document.getElementById('kpi-acct-sales').textContent = `Rs. ${acctSales.toLocaleString()}`;
-
       document.getElementById('kpi-total-outflow').textContent = `Rs. ${totalOutflow.toLocaleString()}`;
       document.getElementById('kpi-purchases').textContent = `Rs. ${totalPurchases.toLocaleString()}`;
       document.getElementById('kpi-expenses').textContent = `Rs. ${totalDailyExpenses.toLocaleString()}`;
-      document.getElementById('kpi-owner-fixed-exp').textContent = `Rs. ${totalOwnerFixed.toLocaleString()}`;
+      if (document.getElementById('kpi-owner-fixed-exp')) {
+        document.getElementById('kpi-owner-fixed-exp').textContent = `Rs. ${totalOwnerFixedExp.toLocaleString()}`;
+      }
 
       const profitEl = document.getElementById('kpi-net-profit');
-      profitEl.textContent = `${netProfit < 0 ? '-' : ''}Rs. ${Math.abs(netProfit).toLocaleString()}`;
+      profitEl.textContent = `${netProfit < 0 ? '- ' : ''}Rs. ${Math.abs(netProfit).toLocaleString()}`;
       profitEl.className = `text-2xl font-extrabold mt-1 ${netProfit >= 0 ? 'text-emerald-600' : 'text-rose-600'}`;
 
-      document.getElementById('kpi-net-cash-bal').textContent = `Rs. ${netCashBal.toLocaleString()}`;
-      document.getElementById('kpi-net-acct-bal').textContent = `Rs. ${netAcctBal.toLocaleString()}`;
+      document.getElementById('kpi-net-cash-bal').textContent = `Rs. ${netCashBalance.toLocaleString()}`;
+      document.getElementById('kpi-net-acct-bal').textContent = `Rs. ${netAcctBalance.toLocaleString()}`;
 
-      const fixedBox = document.getElementById('owner-fixed-expenses-list');
-      if (ownerFixed.length === 0) {
-        fixedBox.innerHTML = `<div class="col-span-full text-center py-5 text-xs text-zinc-400 border border-dashed border-zinc-200 rounded-xl">No Staff Salaries, Bijli Bill or Rent recorded in this period.</div>`;
-      } else {
-        fixedBox.innerHTML = ownerFixed.map(f => `
-          <div class="p-3 rounded-xl border border-zinc-200 bg-zinc-50 flex items-center justify-between gap-2">
-            <div>
-              <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-amber-100 text-amber-900">${f.type}</span>
-              <div class="text-xs font-extrabold text-zinc-900 mt-1">${f.detail}</div>
-              <div class="text-[11px] text-zinc-500">${f.date} • Paid via <strong>${f.source}</strong></div>
-            </div>
-            <div class="text-right flex items-center gap-2">
-              <span class="text-xs font-extrabold text-rose-600">-Rs. ${f.amount.toLocaleString()}</span>
-              <button onclick="deleteOwnerFixedExpense('${f.id}')" class="text-xs text-zinc-400 hover:text-rose-600 font-bold">✕</button>
-            </div>
-          </div>
-        `).join('');
-      }
+      renderDaywiseItemSales();
 
-      const auditHtmlParts = [];
-      const editLogs = (appState.billEditLogs || []).filter(l => isDateInPeriod(l.date, period));
-      editLogs.forEach((l, idx) => {
-        const changeNum = editLogs.length - idx;
-        auditHtmlParts.push(`
-          <div class="p-3 rounded-xl border-2 border-amber-300 bg-amber-50/70 text-xs space-y-1">
-            <div class="flex justify-between font-extrabold text-zinc-950">
-              <span>#${changeNum} • ${l.orderId}</span>
-              <span class="${l.diff >= 0 ? 'text-emerald-700' : 'text-rose-600'}">${l.diff >= 0 ? '+' : ''}Rs. ${Number(l.diff || 0).toLocaleString()}</span>
-            </div>
-            <div class="text-zinc-700">
-              <strong>Pehle Save Tha:</strong> Rs. ${Number(l.oldTotal || 0).toLocaleString()} (${l.oldSummary || '—'})
-            </div>
-            <div class="text-emerald-800 font-semibold">
-              <strong>Plus / Add Hua:</strong> ${l.addedSummary || 'None'}
-            </div>
-            <div class="text-rose-700 font-semibold">
-              <strong>Minus / Kam Hua:</strong> ${l.minusSummary || 'None'}
-            </div>
-            <div class="text-zinc-900 font-bold">
-              <strong>Ab Final Bill:</strong> Rs. ${Number(l.newTotal || 0).toLocaleString()} (${l.newSummary || '—'})
-            </div>
-            <div class="text-[11px] text-zinc-500 font-semibold pt-0.5 border-t border-amber-200">
-              By: ${l.editedBy || 'Counter Boy'} • ${l.date} ${l.time}
-            </div>
-          </div>
-        `);
-      });
-
-      orders.forEach(o => {
-        o.items.forEach(i => {
-          if (i.unitPrice !== i.stdPrice) {
-            const unitDiff = (i.unitPrice - i.stdPrice) * i.qty;
-            auditHtmlParts.push(`
-              <div class="p-3 rounded-xl border border-amber-200 bg-amber-50/60 text-xs">
-                <div class="flex justify-between font-extrabold text-zinc-900">
-                  <span>✏️ ${o.orderId} • ${i.name} (x${i.qty})</span>
-                  <span class="${unitDiff < 0 ? 'text-rose-600' : 'text-emerald-700'}">${unitDiff > 0 ? '+' : ''}Rs. ${unitDiff}</span>
-                </div>
-                <div class="text-zinc-600 mt-0.5">
-                  Menu: Rs. ${i.stdPrice} ➔ Sold: <strong>Rs. ${i.unitPrice}</strong> • Changed by: <strong class="text-amber-900">${i.changedBy}</strong> (${o.date})
-                </div>
-              </div>
-            `);
-          }
-        });
-      });
-
-      const auditBox = document.getElementById('owner-audit-list');
-      if (auditHtmlParts.length === 0) {
-        auditBox.innerHTML = `<div class="text-center py-8 text-xs text-zinc-400">No bill edits or price modifications recorded in this period.</div>`;
-      } else {
-        auditBox.innerHTML = auditHtmlParts.join('');
-      }
-
-      const ordersTbody = document.getElementById('owner-orders-tbody');
-      if (orders.length === 0) {
-        ordersTbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-xs text-zinc-400">No orders saved yet.</td></tr>`;
-      } else {
-        ordersTbody.innerHTML = orders.map(o => {
-          const isCancelled = o.status === 'Cancelled' || o.paymentMode === 'Cancelled';
-          const pendVal = Number(o.pendingAmount || 0);
-          const acctVal = Number(o.accountPaid || 0);
-          const summary = isCancelled
-            ? '0 Items — Order Cancelled (Stock Returned)'
-            : o.items.map(i => `${i.qty}x ${i.name}`).join(', ');
-          return `
-            <tr class="${isCancelled ? 'bg-rose-50/40' : ''}">
-              <td class="py-2.5 px-3 font-extrabold text-zinc-900">
-                ${o.orderId}
-                ${isCancelled ? '<span class="block text-[10px] font-extrabold text-rose-600">CANCELLED (0)</span>' : (o.wasEdited ? '<span class="block text-[10px] font-extrabold text-amber-700">EDITED</span>' : '')}
-              </td>
-              <td class="py-2.5 px-3 text-xs text-zinc-500">
-                ${o.date}<br/>${o.time}
-                ${o.customerName || o.customerPhone ? `<div class="text-[11px] font-bold text-zinc-800 mt-0.5" dir="auto">${o.customerName || ''} ${o.customerPhone ? `(${o.customerPhone})` : ''}</div>` : ''}
-                ${o.customerAddress ? `<div class="text-[10px] text-zinc-500 truncate max-w-[180px]" dir="auto">${o.customerAddress}</div>` : ''}
-              </td>
-              <td class="py-2.5 px-3 text-xs ${isCancelled ? 'text-rose-700 font-bold' : 'text-zinc-700'} max-w-xs truncate" title="${summary}">${summary}</td>
-              <td class="py-2.5 px-3 text-center space-y-1">
-                <span class="inline-block px-2 py-0.5 rounded-lg text-[11px] font-bold ${isCancelled ? 'bg-rose-100 text-rose-800' : (o.paymentMode === 'Cash' ? 'bg-emerald-100 text-emerald-800' : (o.paymentMode.includes('Account') ? 'bg-blue-100 text-blue-800' : 'bg-amber-100 text-amber-900'))}">
-                  ${o.paymentMode}
-                </span>
-                ${pendVal > 0 ? `<div class="text-[10px] font-extrabold text-rose-700">Pending: Rs.${pendVal.toLocaleString()}</div>` : ''}
-                ${acctVal > 0 ? `<div class="text-[10px] font-bold ${o.accountVerified ? 'text-emerald-700' : 'text-amber-700'}">Acct: ${o.accountVerified ? 'Verified' : 'Unverified'}</div>` : ''}
-              </td>
-              <td class="py-2.5 px-3 text-right font-extrabold ${isCancelled ? 'text-rose-600' : 'text-zinc-900'}">Rs. ${o.totalAmount.toLocaleString()}</td>
-            </tr>
-          `;
-        }).join('');
-      }
-
-      const pendingBox = document.getElementById('owner-pending-verification-list');
-      const pendingBadge = document.getElementById('owner-pending-summary-badge');
-      const actionableOrders = appState.orders.filter(o =>
-        o.status !== 'Cancelled' && (Number(o.pendingAmount || 0) > 0 || Number(o.accountPaid || 0) > 0)
-      );
-      const totalPendingAll = appState.orders
-        .filter(o => o.status !== 'Cancelled')
-        .reduce((s, o) => s + (Number(o.pendingAmount || 0)), 0);
-
-      if (pendingBadge) {
-        pendingBadge.textContent = `Pending Total: Rs. ${totalPendingAll.toLocaleString()}`;
-      }
-
-      if (pendingBox) {
-        if (actionableOrders.length === 0) {
-          pendingBox.innerHTML = `<div class="text-center py-6 text-xs text-zinc-400">No pending or account payments to clear/verify right now.</div>`;
+      const fixedListEl = document.getElementById('owner-fixed-expenses-list');
+      if (fixedListEl) {
+        if (filteredFixedExp.length === 0) {
+          fixedListEl.innerHTML = `<div class="col-span-full text-center py-4 text-xs text-zinc-400">Is period mein koi Staff Salary, Bijli Bill ya Fixed Expense darj nahi hai.</div>`;
         } else {
-          pendingBox.innerHTML = actionableOrders.map(o => {
-            const pAmt = Number(o.pendingAmount || 0);
-            const aAmt = Number(o.accountPaid || 0);
-            const cAmt = Number(o.cashPaid || 0);
+          fixedListEl.innerHTML = filteredFixedExp.map(f => `
+            <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200 flex items-start justify-between gap-2 text-xs">
+              <div>
+                <div class="font-extrabold text-zinc-900">${f.expType}: ${f.detail}</div>
+                <div class="text-[11px] text-zinc-500 mt-0.5">${f.date} • Deducted from <strong>${f.source}</strong></div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-extrabold text-rose-600">- Rs. ${f.amount.toLocaleString()}</div>
+                <button type="button" onclick="deleteOwnerFixedExpense('${f.id}')" class="text-[10px] text-zinc-400 hover:text-rose-600 font-bold mt-0.5">Delete</button>
+              </div>
+            </div>
+          `).join('');
+        }
+      }
+
+      const auditEl = document.getElementById('owner-audit-list');
+      if (auditEl) {
+        if (appState.billEditLogs.length === 0) {
+          auditEl.innerHTML = `<div class="text-center py-6 text-xs text-zinc-400">Abhi tak koi saved bill edit ya price change record nahi hua.</div>`;
+        } else {
+          auditEl.innerHTML = appState.billEditLogs.slice(0, 30).map(log => {
+            const diffStr = log.diff >= 0 ? `+Rs. ${log.diff.toLocaleString()}` : `-Rs. ${Math.abs(log.diff).toLocaleString()}`;
             return `
-              <div class="p-3 rounded-xl border border-zinc-200 bg-zinc-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
-                <div>
-                  <div class="font-extrabold text-zinc-950">
-                    ${o.orderId} • Bill: Rs. ${Number(o.totalAmount || 0).toLocaleString()}
-                    <span class="text-zinc-500 font-semibold">(${o.date} ${o.time})</span>
-                  </div>
-                  <div class="text-[11px] text-zinc-600 mt-0.5">
-                    Cash: <strong>Rs. ${cAmt.toLocaleString()}</strong> • Account: <strong>Rs. ${aAmt.toLocaleString()}</strong>
-                    ${pAmt > 0 ? ` • <span class="text-rose-700 font-extrabold">Pending: Rs. ${pAmt.toLocaleString()}</span>` : ''}
-                    ${o.customerName ? ` • ${o.customerName}` : ''}
-                  </div>
+              <div class="p-3 rounded-xl border ${log.isCancelled ? 'border-rose-300 bg-rose-50/70' : 'border-amber-200 bg-amber-50/50'} text-xs space-y-1">
+                <div class="flex items-center justify-between font-extrabold">
+                  <span class="text-zinc-900">${log.orderId} • ${log.date} ${log.time}</span>
+                  <span class="${log.isCancelled ? 'text-rose-700' : (log.diff >= 0 ? 'text-emerald-700' : 'text-rose-600')}">${log.isCancelled ? 'CANCELLED (0)' : diffStr}</span>
                 </div>
-                <div class="flex items-center gap-1.5 flex-wrap">
-                  ${pAmt > 0 ? `
-                    <button type="button" onclick="clearPendingOrderPayment('${o.orderId}', 'Cash')"
-                      class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px]">
-                      Cleared in Cash
-                    </button>
-                    <button type="button" onclick="clearPendingOrderPayment('${o.orderId}', 'Account')"
-                      class="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-[11px]">
-                      Cleared in Account
-                    </button>
-                  ` : ''}
-                  ${aAmt > 0 ? `
-                    <button type="button" onclick="toggleAccountVerification('${o.orderId}')"
-                      class="px-2.5 py-1.5 rounded-lg font-extrabold text-[11px] border ${o.accountVerified ? 'bg-emerald-100 text-emerald-900 border-emerald-300' : 'bg-amber-100 hover:bg-amber-200 text-amber-950 border-amber-300'}">
-                      ${o.accountVerified ? '✓ Account Verified' : 'Verify Account'}
-                    </button>
-                  ` : ''}
-                </div>
+                <div class="text-[11px] text-zinc-600">By: <strong>${log.editedBy}</strong> • Old Total: <strong>Rs. ${Number(log.oldTotal || 0).toLocaleString()}</strong> ➔ New Total: <strong>Rs. ${Number(log.newTotal || 0).toLocaleString()}</strong></div>
+                ${log.addedSummary && log.addedSummary !== 'None' ? `<div class="text-[11px] font-extrabold text-emerald-800">➕ Added: ${log.addedSummary}</div>` : ''}
+                ${log.minusSummary && log.minusSummary !== 'None' ? `<div class="text-[11px] font-extrabold text-rose-700">➖ Minus: ${log.minusSummary}</div>` : ''}
+                <div class="text-[11px] text-zinc-500 truncate">Before: ${log.oldSummary}</div>
+                <div class="text-[11px] text-zinc-800 font-semibold truncate">After: ${log.newSummary}</div>
               </div>
             `;
           }).join('');
         }
       }
+
+      const tbody = document.getElementById('owner-orders-tbody');
+      if (filteredOrders.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-xs text-zinc-400">No orders in selected period.</td></tr>`;
+      } else {
+        tbody.innerHTML = filteredOrders.map(o => {
+          const itemsText = o.items.map(i => `${i.qty}x ${i.name}`).join(', ');
+          const splitText = (typeof o.cashPaid === 'number' || typeof o.accountPaid === 'number' || typeof o.pendingAmount === 'number')
+            ? `C:${Number(o.cashPaid || 0)} • A:${Number(o.accountPaid || 0)}${Number(o.pendingAmount || 0) > 0 ? ' • P:' + Number(o.pendingAmount || 0) : ''}`
+            : o.paymentMode;
+          const custLine = (o.customerName || o.customerPhone || o.customerAddress)
+            ? `<div class="text-[11px] text-zinc-600 font-semibold mt-0.5" dir="auto">${[o.customerName, o.customerPhone, o.customerAddress].filter(Boolean).join(' • ')}</div>`
+            : '';
+
+          return `
+            <tr>
+              <td class="py-2 px-3 font-extrabold text-zinc-900">
+                ${o.orderId}
+                <span class="block text-[10px] font-extrabold ${o.orderType === 'Parcel' ? 'text-amber-700' : 'text-emerald-700'}">${o.orderType === 'Parcel' ? '🛍️ Parcel' : '🍽️ Service'}</span>
+                ${o.wasEdited ? `<span class="inline-block text-[10px] px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 font-extrabold">Edited</span>` : ''}
+              </td>
+              <td class="py-2 px-3 text-xs text-zinc-500">${o.date}<br/>${o.time}</td>
+              <td class="py-2 px-3 text-xs text-zinc-700 max-w-xs">
+                <div>${itemsText}</div>
+                ${custLine}
+              </td>
+              <td class="py-2 px-3 text-center">
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-zinc-100 text-zinc-800">${splitText}</span>
+              </td>
+              <td class="py-2 px-3 text-right font-extrabold text-zinc-900">Rs. ${o.totalAmount.toLocaleString()}</td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      renderOwnerPendingAndAccountVerification();
     }
 
+    function renderOwnerPendingAndAccountVerification() {
+      const listEl = document.getElementById('owner-pending-verification-list');
+      const badgeEl = document.getElementById('owner-pending-summary-badge');
+      if (!listEl) return;
+
+      const relevantOrders = appState.orders.filter(o =>
+        o.status !== 'Cancelled' && (Number(o.pendingAmount || 0) > 0 || Number(o.accountPaid || 0) > 0)
+      );
+
+      const totalPendingAll = relevantOrders.reduce((s, o) => s + Number(o.pendingAmount || 0), 0);
+      if (badgeEl) {
+        badgeEl.textContent = `Pending Total: Rs. ${totalPendingAll.toLocaleString()}`;
+      }
+
+      if (relevantOrders.length === 0) {
+        listEl.innerHTML = `<div class="text-center py-5 text-xs text-zinc-400 border border-dashed border-zinc-200 rounded-xl">Koi Pending bill ya Account payment verification baqi nahi hai.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = relevantOrders.map(o => {
+        const pendingVal = Number(o.pendingAmount || 0);
+        const acctVal = Number(o.accountPaid || 0);
+        const isAcctVerified = Boolean(o.accountVerified);
+        const custInfo = [o.customerName, o.customerPhone, o.customerAddress].filter(Boolean).join(' • ');
+
+        return `
+          <div class="p-3 rounded-xl border border-zinc-200 bg-zinc-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+            <div class="space-y-0.5">
+              <div class="font-extrabold text-zinc-900">
+                ${o.orderId} • ${o.date} ${o.time} • Total: Rs. ${Number(o.totalAmount || 0).toLocaleString()}
+              </div>
+              <div class="text-[11px] text-zinc-600">
+                Cash: <strong>Rs. ${Number(o.cashPaid || 0).toLocaleString()}</strong> •
+                Account: <strong class="text-blue-700">Rs. ${acctVal.toLocaleString()}</strong>
+                ${acctVal > 0 ? `<span class="ml-1 px-1.5 py-0.5 rounded text-[10px] font-extrabold ${isAcctVerified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}">${isAcctVerified ? '✅ Account Verified' : '⏳ Unverified'}</span>` : ''} •
+                Pending: <strong class="text-rose-700">Rs. ${pendingVal.toLocaleString()}</strong>
+              </div>
+              ${custInfo ? `<div class="text-[11px] font-semibold text-zinc-700" dir="auto">👤 ${custInfo}</div>` : ''}
+            </div>
+
+            <div class="flex items-center gap-1.5 flex-wrap shrink-0">
+              ${pendingVal > 0 ? `
+                <button type="button" onclick="clearPendingBill('${o.orderId}', 'Cash')"
+                  class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px]">
+                  💵 Clear Pending (Cash)
+                </button>
+                <button type="button" onclick="clearPendingBill('${o.orderId}', 'Account')"
+                  class="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-[11px]">
+                  📱 Clear Pending (Account)
+                </button>
+              ` : ''}
+              ${acctVal > 0 && !isAcctVerified ? `
+                <button type="button" onclick="verifyAccountPayment('${o.orderId}')"
+                  class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-amber-400 font-extrabold text-[11px]">
+                  ✓ Verify Account
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function clearPendingBill(orderId, settleVia) {
+      if (!ownerUnlocked) return;
+      const order = appState.orders.find(o => o.orderId === orderId);
+      if (!order) return;
+      const pendingVal = Number(order.pendingAmount || 0);
+      if (pendingVal <= 0) return;
+
+      if (settleVia === 'Account') {
+        order.accountPaid = Number(order.accountPaid || 0) + pendingVal;
+        order.accountVerified = true;
+      } else {
+        order.cashPaid = Number(order.cashPaid || 0) + pendingVal;
+      }
+      order.pendingAmount = 0;
+
+      const modeParts = [];
+      if (Number(order.cashPaid || 0) > 0) modeParts.push('Cash');
+      if (Number(order.accountPaid || 0) > 0) modeParts.push('Account');
+      order.paymentMode = modeParts.length > 0 ? modeParts.join(' + ') : 'Cash';
+
+      saveState();
+      enqueueSharedRecord('PENDING_BILL_CLEARED', { orderId, settleVia, settledAmount: pendingVal, order }, true);
+      renderOwnerDashboard();
+      renderCashTab();
+      showToast(`Pending Rs. ${pendingVal.toLocaleString()} for ${orderId} cleared via ${settleVia}!`, '✅');
+    }
+
+    function verifyAccountPayment(orderId) {
+      if (!ownerUnlocked) return;
+      const order = appState.orders.find(o => o.orderId === orderId);
+      if (!order) return;
+      order.accountVerified = true;
+      saveState();
+      enqueueSharedRecord('ACCOUNT_PAYMENT_VERIFIED', { orderId, accountPaid: order.accountPaid }, true);
+      renderOwnerDashboard();
+      showToast(`Account payment for ${orderId} verified!`, '✓');
+    }
+
+    /* =========================================================================
+       10. INITIALIZE APP ON LOAD
+    ========================================================================= */
     function renderAllTabs() {
-      updateNetworkStatusUI();
       renderPosTab();
       renderCashTab();
       renderStockTab();
+      updateNetworkStatusUI();
+      const autoBadge = document.getElementById('auto-upgrade-badge');
+      if (autoBadge) {
+        autoBadge.textContent = lastAutoMigratedFromVersion
+          ? `🛡️ Upgraded v${lastAutoMigratedFromVersion} ➔ v${CURRENT_APP_VERSION} (Data Kept)`
+          : `🛡️ v${CURRENT_APP_VERSION} • Auto-Backup Active`;
+      }
     }
 
     window.addEventListener('DOMContentLoaded', () => {
-      checkCafeAccessGate();
-      renderAllTabs();
-      if (lastAutoMigratedFromVersion) {
-        showToast(`Auto-upgraded from v${lastAutoMigratedFromVersion} to v${CURRENT_APP_VERSION} — all previous data preserved!`, '🛡️');
-      }
-      if (navigator.onLine) {
-        if (offlineQueue.length > 0) {
-          syncOfflineQueueNow(true);
-        } else if ((appState.syncConfig?.endpointUrl || '').trim()) {
-          pullLatestFromCloudNow(true);
+      try {
+        checkCafeAccessGate();
+        renderAllTabs();
+        if (lastAutoMigratedFromVersion) {
+          showToast(`Auto-upgraded from v${lastAutoMigratedFromVersion} to v${CURRENT_APP_VERSION} — all previous data preserved!`, '🛡️');
         }
+        if (navigator.onLine && isDeviceOwnerApproved()) {
+          if (offlineQueue.length > 0) {
+            syncOfflineQueueNow(true);
+          } else if ((appState.syncConfig?.endpointUrl || '').trim()) {
+            pullLatestFromCloudNow(true);
+          }
+        }
+        setInterval(() => {
+          try {
+            if (navigator.onLine && isDeviceOwnerApproved() && (appState.syncConfig?.endpointUrl || '').trim()) {
+              if (offlineQueue.length > 0) {
+                syncOfflineQueueNow(true);
+              } else {
+                pullLatestFromCloudNow(true);
+              }
+            }
+          } catch (e) {}
+        }, 4000);
+      } catch (err) {
+        console.error('Init error:', err);
       }
     });
   </script>
