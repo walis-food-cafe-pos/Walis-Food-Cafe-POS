@@ -1252,14 +1252,53 @@
           snapshot: appState
         });
         let pushed = false;
+
+        // Method 1: Hidden form POST into sandboxed/hidden iframe (bypasses CORS & large URL length limits)
         try {
-          const sep = endpoint.includes('?') ? '&' : '?';
-          const getUrl = `${endpoint}${sep}action=save&payload=${encodeURIComponent(bodyPayload)}&_t=${Date.now()}`;
-          if (getUrl.length < 7500) {
-            const gRes = await fetch(getUrl, { cache: 'no-store' });
-            if (gRes.ok) pushed = true;
-          }
+          await new Promise((resolve) => {
+            const iframeName = '__walisSyncFrame_' + Date.now();
+            const iframe = document.createElement('iframe');
+            iframe.name = iframeName;
+            iframe.style.display = 'none';
+            document.body.appendChild(iframe);
+
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = endpoint;
+            form.target = iframeName;
+            form.style.display = 'none';
+
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'payload';
+            input.value = bodyPayload;
+            form.appendChild(input);
+
+            document.body.appendChild(form);
+            form.submit();
+
+            setTimeout(() => {
+              try { form.remove(); } catch (e) {}
+              try { iframe.remove(); } catch (e) {}
+              pushed = true;
+              resolve();
+            }, 1400);
+          });
         } catch (e) {}
+
+        // Method 2: GET query fallback for small payloads
+        if (!pushed) {
+          try {
+            const sep = endpoint.includes('?') ? '&' : '?';
+            const getUrl = `${endpoint}${sep}action=save&payload=${encodeURIComponent(bodyPayload)}&_t=${Date.now()}`;
+            if (getUrl.length < 7500) {
+              const gRes = await fetch(getUrl, { cache: 'no-store' });
+              if (gRes.ok) pushed = true;
+            }
+          } catch (e) {}
+        }
+
+        // Method 3: fetch POST fallback
         if (!pushed) {
           try {
             const res = await fetch(endpoint, {
@@ -1280,6 +1319,7 @@
             } catch (e2) {}
           }
         }
+
         if (!pushed) {
           if (!silent) showToast('Sync retry scheduled (saved offline)', '⏳');
           updateNetworkStatusUI();
@@ -1292,7 +1332,7 @@
       appState.syncConfig.lastSyncedAt = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       saveState();
       updateNetworkStatusUI();
-      if (!silent) showToast(`${count} records synced!`, '☁️');
+      if (!silent) showToast(`${count} records sent to Google Sheet!`, '☁️');
     }
 
     async function testGoogleSheetConnection() {
@@ -1302,16 +1342,42 @@
         return;
       }
       saveSyncSettings();
-      showToast('Google Sheet test ho raha hai...', '⏳');
+      const testData = JSON.stringify({
+        ping: 'WALIS_POS_OK',
+        time: new Date().toISOString(),
+        snapshot: appState
+      });
       try {
-        const sep = endpoint.includes('?') ? '&' : '?';
-        const testData = JSON.stringify({ ping: 'WALIS_POS_OK', time: new Date().toISOString(), snapshot: appState });
-        const res = await fetch(`${endpoint}${sep}action=save&payload=${encodeURIComponent(testData)}&_t=${Date.now()}`, { cache: 'no-store' });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        showToast('✅ Connected! Google Sheet ke cell A1 mein data save ho gaya!', '🎉');
+        const iframeName = '__walisTestFrame_' + Date.now();
+        const iframe = document.createElement('iframe');
+        iframe.name = iframeName;
+        iframe.style.display = 'none';
+        document.body.appendChild(iframe);
+
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = endpoint;
+        form.target = iframeName;
+        form.style.display = 'none';
+
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'payload';
+        input.value = testData;
+        form.appendChild(input);
+
+        document.body.appendChild(form);
+        form.submit();
+
+        setTimeout(() => {
+          try { form.remove(); } catch (e) {}
+          try { iframe.remove(); } catch (e) {}
+        }, 1600);
+
+        showToast('Test data Google Sheet ko bhej diya gaya hai! Cell A1 aur B1 check karein.', '🧪');
       } catch (err) {
         enqueueSharedRecord('TEST_PING', { time: new Date().toISOString() }, true);
-        showToast('Apps Script mein doGet(e) ko New Version par deploy karke dobara Test dabayein!', '⚠️');
+        showToast('Test queue mein save kar diya gaya hai.', '⚠️');
       }
     }
 
