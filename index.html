@@ -1171,7 +1171,7 @@
     async function pullLatestFromCloudNow(silent = false) {
       const endpoint = (appState.syncConfig?.endpointUrl || '').trim();
       if (!endpoint) {
-        if (!silent) showToast('Tab 5 mein Google Sheet URL dalein!', 'ℹ️');
+        if (!silent) showToast('Tab 5 mein Cloud Sync URL dalein!', 'ℹ️');
         return;
       }
       if (!navigator.onLine) {
@@ -1253,40 +1253,54 @@
         });
         let pushed = false;
 
-        // Method 1: Hidden form POST into sandboxed/hidden iframe (bypasses CORS & large URL length limits)
-        try {
-          await new Promise((resolve) => {
-            const iframeName = '__walisSyncFrame_' + Date.now();
-            const iframe = document.createElement('iframe');
-            iframe.name = iframeName;
-            iframe.style.display = 'none';
-            document.body.appendChild(iframe);
+        // Direct JSON Bin / REST PUT push (works cleanly with npoint.io / JSON bins)
+        if (/npoint\.io\/bins\//i.test(endpoint)) {
+          try {
+            const pRes = await fetch(endpoint, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: bodyPayload
+            });
+            if (pRes.ok) pushed = true;
+          } catch (e) {}
+        }
 
-            const form = document.createElement('form');
-            form.method = 'POST';
-            form.action = endpoint;
-            form.target = iframeName;
-            form.style.display = 'none';
+        // Hidden form POST into iframe (works for Apps Script / webhooks)
+        if (!pushed) {
+          try {
+            await new Promise((resolve) => {
+              const iframeName = '__walisSyncFrame_' + Date.now();
+              const iframe = document.createElement('iframe');
+              iframe.name = iframeName;
+              iframe.style.display = 'none';
+              document.body.appendChild(iframe);
 
-            const input = document.createElement('input');
-            input.type = 'hidden';
-            input.name = 'payload';
-            input.value = bodyPayload;
-            form.appendChild(input);
+              const form = document.createElement('form');
+              form.method = 'POST';
+              form.action = endpoint;
+              form.target = iframeName;
+              form.style.display = 'none';
 
-            document.body.appendChild(form);
-            form.submit();
+              const input = document.createElement('input');
+              input.type = 'hidden';
+              input.name = 'payload';
+              input.value = bodyPayload;
+              form.appendChild(input);
 
-            setTimeout(() => {
-              try { form.remove(); } catch (e) {}
-              try { iframe.remove(); } catch (e) {}
-              pushed = true;
-              resolve();
-            }, 1400);
-          });
-        } catch (e) {}
+              document.body.appendChild(form);
+              form.submit();
 
-        // Method 2: GET query fallback for small payloads
+              setTimeout(() => {
+                try { form.remove(); } catch (e) {}
+                try { iframe.remove(); } catch (e) {}
+                pushed = true;
+                resolve();
+              }, 1400);
+            });
+          } catch (e) {}
+        }
+
+        // GET query fallback for small payloads
         if (!pushed) {
           try {
             const sep = endpoint.includes('?') ? '&' : '?';
@@ -1298,7 +1312,7 @@
           } catch (e) {}
         }
 
-        // Method 3: fetch POST fallback
+        // fetch POST fallback
         if (!pushed) {
           try {
             const res = await fetch(endpoint, {
@@ -1332,7 +1346,7 @@
       appState.syncConfig.lastSyncedAt = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       saveState();
       updateNetworkStatusUI();
-      if (!silent) showToast(`${count} records sent to Google Sheet!`, '☁️');
+      if (!silent) showToast(`${count} records synced!`, '☁️');
     }
 
     async function testGoogleSheetConnection() {
