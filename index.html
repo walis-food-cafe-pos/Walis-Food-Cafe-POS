@@ -43,7 +43,7 @@
         <button id="network-sync-badge" type="button" onclick="syncOfflineQueueNow(false)"
           class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1.5">
           <span id="network-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
-          <span id="network-status-text">Online • Synced</span>
+          <span id="network-status-text">Online • Auto-Sync</span>
         </button>
 
         <span id="owner-status-badge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-zinc-800 text-zinc-300 border border-zinc-700">
@@ -1782,7 +1782,7 @@
     const AUTO_SHADOW_BACKUP_KEY = 'walis_food_cafe_shadow_backup_v1';
     const OFFLINE_QUEUE_KEY = 'walis_food_cafe_offline_queue_v1';
     const CAFE_GATE_VERIFIED_KEY = 'walis_food_cafe_gate_verified_v1';
-    const CURRENT_APP_VERSION = '4.0.0';
+    const CURRENT_APP_VERSION = '4.1.0';
     const NOTE_DENOMS = [5000, 1000, 500, 100, 50, 20, 10, 1];
     const COUNTER_BILL_EDIT_WINDOW_HOURS = 6;
     let lastAutoMigratedFromVersion = null;
@@ -1958,6 +1958,9 @@
         ...(b.syncConfig || {}),
         ...(a.syncConfig || {})
       };
+      if (!mergedSyncCfg.endpointUrl && (a.syncConfig?.endpointUrl || b.syncConfig?.endpointUrl)) {
+        mergedSyncCfg.endpointUrl = a.syncConfig?.endpointUrl || b.syncConfig?.endpointUrl || '';
+      }
       if (!mergedSyncCfg.accessKey && (a.syncConfig?.accessKey || b.syncConfig?.accessKey)) {
         mergedSyncCfg.accessKey = a.syncConfig?.accessKey || b.syncConfig?.accessKey || '';
       }
@@ -2058,10 +2061,20 @@
         localStorage.setItem(STORAGE_KEY, serialized);
         localStorage.setItem(AUTO_SNAPSHOT_KEY, serialized);
         localStorage.setItem(AUTO_SHADOW_BACKUP_KEY, serialized);
+        if (posBroadcastChannel) {
+          posBroadcastChannel.postMessage({ type: 'STATE_UPDATED', updatedAtMs: stateObj.updatedAtMs });
+        }
       } catch (e) {
         console.warn('Mirror persistence issue:', e);
       }
     }
+
+    let posBroadcastChannel = null;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        posBroadcastChannel = new BroadcastChannel('walis_food_cafe_auto_sync_channel');
+      }
+    } catch (e) {}
 
     let appState = loadState();
     let accessLevel = 'none';
@@ -2081,6 +2094,47 @@
     let customizingDealCartIdx = null;
     let lastShownReceiptOrder = null;
     let toastTimer = null;
+
+    function refreshUiFromLocalStorageChange() {
+      try {
+        const latest = loadState();
+        const isTypingInInput = Boolean(
+          document.activeElement &&
+          ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)
+        );
+        appState = latest;
+        checkCafeAccessGate();
+        updateNetworkStatusUI();
+        if (!isTypingInInput) {
+          renderPosTab();
+          renderCashTab();
+          renderStockTab();
+          if (accessLevel === 'owner' || accessLevel === 'delegated') renderMenuOwnerTab();
+          if (ownerUnlocked) renderOwnerDashboard();
+        }
+      } catch (e) {}
+    }
+
+    window.addEventListener('storage', (ev) => {
+      if (!ev || !ev.key) return;
+      if (
+        ev.key === STORAGE_KEY ||
+        ev.key === AUTO_SNAPSHOT_KEY ||
+        ev.key === AUTO_SHADOW_BACKUP_KEY ||
+        ev.key === OFFLINE_QUEUE_KEY ||
+        ev.key === CAFE_GATE_VERIFIED_KEY
+      ) {
+        refreshUiFromLocalStorageChange();
+      }
+    });
+
+    if (posBroadcastChannel) {
+      posBroadcastChannel.onmessage = (ev) => {
+        if (ev && ev.data && ev.data.type === 'STATE_UPDATED') {
+          refreshUiFromLocalStorageChange();
+        }
+      };
+    }
 
     function getTodayStr() {
       const now = new Date();
@@ -2195,7 +2249,7 @@
 
     let offlineQueue = loadOfflineQueue();
 
-    function enqueueSharedRecord(eventType, payload, pushNow = false) {
+    function enqueueSharedRecord(eventType, payload, pushNow = true) {
       const entry = {
         id: 'SYNC-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
         groupCode: appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE',
@@ -2222,22 +2276,82 @@
         if (!silent) showToast('Internet offline hai — online hotay hi pull ho jayega', '📴');
         return;
       }
-      try {
-        const res = await fetch(endpoint);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const remote = await res.json();
+
+      const applyRemotePayload = (remote) => {
         const remoteSnapshot = remote?.snapshot || remote;
-        if (remoteSnapshot && typeof remoteSnapshot === 'object' && (remoteSnapshot.orders || remoteSnapshot.menu || remoteSnapshot.inventory)) {
-          appState = mergeTwoStates(appState, remoteSnapshot);
-          appState.syncConfig.lastSyncedAt = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' });
-          saveState();
-          checkCafeAccessGate();
+        if (!remoteSnapshot || typeof remoteSnapshot !== 'object' || (!remoteSnapshot.orders && !remoteSnapshot.menu && !remoteSnapshot.inventory)) {
+          return false;
+        }
+        const keptEndpoint = (appState.syncConfig?.endpointUrl || '').trim();
+        const keptGroupCode = (appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE').trim();
+        const keptAccessKey = (appState.syncConfig?.accessKey || '').trim();
+        appState = mergeTwoStates(appState, remoteSnapshot);
+        appState.syncConfig.endpointUrl = keptEndpoint || appState.syncConfig.endpointUrl || '';
+        appState.syncConfig.groupCode = keptGroupCode || appState.syncConfig.groupCode || 'WALIS-FOOD-CAFE';
+        appState.syncConfig.accessKey = keptAccessKey || appState.syncConfig.accessKey || '';
+        appState.syncConfig.lastSyncedAt = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        saveState();
+        checkCafeAccessGate();
+        const isTypingInInput = Boolean(
+          document.activeElement &&
+          ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)
+        );
+        if (!isTypingInInput) {
           renderAllTabs();
           if (accessLevel === 'owner' || accessLevel === 'delegated') renderMenuOwnerTab();
           if (ownerUnlocked) renderOwnerDashboard();
-          if (!silent) showToast('Latest orders, stock & settings synced to this device!', '⬇️');
+        }
+        return true;
+      };
+
+      const fetchViaJsonpFallback = () => new Promise((resolve) => {
+        try {
+          const cbName = '__walisSyncCb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+          const sep = endpoint.includes('?') ? '&' : '?';
+          const script = document.createElement('script');
+          let done = false;
+          const cleanup = () => {
+            if (done) return;
+            done = true;
+            try { delete window[cbName]; } catch (e) {}
+            try { script.remove(); } catch (e) {}
+          };
+          const timer = setTimeout(() => {
+            cleanup();
+            resolve(false);
+          }, 4500);
+          window[cbName] = (data) => {
+            clearTimeout(timer);
+            cleanup();
+            resolve(applyRemotePayload(data));
+          };
+          script.src = `${endpoint}${sep}callback=${encodeURIComponent(cbName)}&_t=${Date.now()}`;
+          script.onerror = () => {
+            clearTimeout(timer);
+            cleanup();
+            resolve(false);
+          };
+          document.body.appendChild(script);
+        } catch (e) {
+          resolve(false);
+        }
+      });
+
+      try {
+        const sep = endpoint.includes('?') ? '&' : '?';
+        const res = await fetch(`${endpoint}${sep}_t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const remote = await res.json();
+        if (applyRemotePayload(remote)) {
+          if (!silent) showToast('Latest orders, stock & settings synced to this laptop!', '⬇️');
+          return;
         }
       } catch (err) {
+        const jsonpOk = await fetchViaJsonpFallback();
+        if (jsonpOk) {
+          if (!silent) showToast('Latest orders, stock & settings synced via live bridge!', '⬇️');
+          return;
+        }
         if (!silent) showToast('Pull retry scheduled — local data safe hai', '⏳');
       }
     }
@@ -2279,10 +2393,10 @@
       const count = offlineQueue.length;
       offlineQueue = [];
       saveOfflineQueue(offlineQueue);
-      appState.syncConfig.lastSyncedAt = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' });
+      appState.syncConfig.lastSyncedAt = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       saveState();
       updateNetworkStatusUI();
-      if (!silent) showToast(`${count} records synced with shared devices!`, '☁️');
+      if (!silent) showToast(`${count} records synced with shared laptops!`, '☁️');
     }
 
     function updateNetworkStatusUI() {
@@ -2306,7 +2420,7 @@
       } else {
         badge.className = 'px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1.5';
         dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
-        txt.textContent = 'Online • Synced';
+        txt.textContent = 'Online • Auto-Sync';
       }
 
       if (detailLine) {
@@ -2318,17 +2432,21 @@
 
     function saveSyncSettings() {
       if (!ownerUnlocked) return;
-      const code = document.getElementById('shared-team-code').value.trim() || 'WALIS-FOOD-CAFE';
-      const url = document.getElementById('shared-sync-endpoint').value.trim();
+      const code = (document.getElementById('shared-team-code')?.value || '').trim() || 'WALIS-FOOD-CAFE';
+      const url = (document.getElementById('shared-sync-endpoint')?.value || '').trim();
       const key = (document.getElementById('shared-cafe-access-key')?.value || '').trim();
-      appState.syncConfig.groupCode = code;
-      appState.syncConfig.endpointUrl = url;
-      appState.syncConfig.accessKey = key;
+      appState.syncConfig = {
+        ...(appState.syncConfig || {}),
+        groupCode: code,
+        endpointUrl: url,
+        accessKey: key,
+        lastSyncedAt: appState.syncConfig?.lastSyncedAt || 'Saved'
+      };
       localStorage.setItem(CAFE_GATE_VERIFIED_KEY, key || 'OWNER_APPROVED_DEVICE');
       saveState();
-      enqueueSharedRecord('SYNC_SETTINGS_UPDATED', { groupCode: code, hasAccessKey: Boolean(key) }, true);
+      enqueueSharedRecord('SYNC_SETTINGS_UPDATED', { groupCode: code, endpointUrl: url, hasAccessKey: Boolean(key) }, true);
       updateNetworkStatusUI();
-      showToast('Sync settings & Cafe Access Key saved & pushed!', '☁️');
+      showToast('Google Sheet URL & Sync settings saved & pushed!', '☁️');
     }
 
     window.addEventListener('online', () => {
@@ -2346,6 +2464,7 @@
 
     window.addEventListener('focus', () => {
       try {
+        refreshUiFromLocalStorageChange();
         if (navigator.onLine && isDeviceOwnerApproved() && (appState.syncConfig?.endpointUrl || '').trim()) {
           if (offlineQueue.length > 0) {
             syncOfflineQueueNow(true);
@@ -2358,11 +2477,14 @@
 
     document.addEventListener('visibilitychange', () => {
       try {
-        if (!document.hidden && navigator.onLine && isDeviceOwnerApproved() && (appState.syncConfig?.endpointUrl || '').trim()) {
-          if (offlineQueue.length > 0) {
-            syncOfflineQueueNow(true);
-          } else {
-            pullLatestFromCloudNow(true);
+        if (!document.hidden) {
+          refreshUiFromLocalStorageChange();
+          if (navigator.onLine && isDeviceOwnerApproved() && (appState.syncConfig?.endpointUrl || '').trim()) {
+            if (offlineQueue.length > 0) {
+              syncOfflineQueueNow(true);
+            } else {
+              pullLatestFromCloudNow(true);
+            }
           }
         }
       } catch (e) {}
@@ -4913,7 +5035,7 @@
     }
 
     /* =========================================================================
-       10. INITIALIZE APP ON LOAD
+       10. INITIALIZE APP ON LOAD + FAST AUTO-SYNC LOOP
     ========================================================================= */
     function renderAllTabs() {
       renderPosTab();
@@ -4928,6 +5050,17 @@
       }
     }
 
+    async function runAutoSyncCycle() {
+      try {
+        if (!navigator.onLine || !isDeviceOwnerApproved()) return;
+        if (offlineQueue.length > 0) {
+          await syncOfflineQueueNow(true);
+        } else if ((appState.syncConfig?.endpointUrl || '').trim()) {
+          await pullLatestFromCloudNow(true);
+        }
+      } catch (e) {}
+    }
+
     window.addEventListener('DOMContentLoaded', () => {
       try {
         checkCafeAccessGate();
@@ -4935,24 +5068,8 @@
         if (lastAutoMigratedFromVersion) {
           showToast(`Auto-upgraded from v${lastAutoMigratedFromVersion} to v${CURRENT_APP_VERSION} — all previous data preserved!`, '🛡️');
         }
-        if (navigator.onLine && isDeviceOwnerApproved()) {
-          if (offlineQueue.length > 0) {
-            syncOfflineQueueNow(true);
-          } else if ((appState.syncConfig?.endpointUrl || '').trim()) {
-            pullLatestFromCloudNow(true);
-          }
-        }
-        setInterval(() => {
-          try {
-            if (navigator.onLine && isDeviceOwnerApproved() && (appState.syncConfig?.endpointUrl || '').trim()) {
-              if (offlineQueue.length > 0) {
-                syncOfflineQueueNow(true);
-              } else {
-                pullLatestFromCloudNow(true);
-              }
-            }
-          } catch (e) {}
-        }, 4000);
+        runAutoSyncCycle();
+        setInterval(runAutoSyncCycle, 3000);
       } catch (err) {
         console.error('Init error:', err);
       }
