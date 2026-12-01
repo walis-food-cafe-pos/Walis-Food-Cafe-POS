@@ -603,7 +603,7 @@
               <p class="text-xs text-zinc-400">Har 10 second mein sirf timestamp check hota hai — data sirf tabhi download hota hai jab kahin koi naya bill ya stock change save ho!</p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v5.9.0 AppLock + SmartSync</span>
+              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v5.10.0 AppLock + SmartSync</span>
               <button type="button" onclick="pullLatestFromCloudNow(false)" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">⬇️ Pull Latest Data</button>
               <button type="button" onclick="syncOfflineQueueNow(false)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">🔄 Push / Sync Now</button>
             </div>
@@ -639,7 +639,12 @@
               <option value="year" selected>Full 1 Year</option>
             </select>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <button type="button" onclick="exportFullDataBackupJson()" class="px-3 py-2 rounded-xl bg-emerald-100 text-emerald-900 text-xs font-extrabold">💾 Download Backup</button>
+            <label class="px-3 py-2 rounded-xl bg-sky-100 text-sky-900 text-xs font-extrabold cursor-pointer">
+              📂 Restore Backup
+              <input type="file" accept=".json" onchange="importFullDataBackupJson(event)" class="hidden" />
+            </label>
             <button type="button" onclick="changeOwnerPin()" class="px-3 py-2 rounded-xl bg-zinc-100 text-xs font-bold">🔑 Change PINs</button>
             <button type="button" onclick="lockOwnerMode()" class="px-3 py-2 rounded-xl bg-rose-100 text-rose-800 text-xs font-bold">🔒 Lock Now</button>
           </div>
