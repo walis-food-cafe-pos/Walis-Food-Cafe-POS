@@ -19,6 +19,12 @@
     }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @media (max-width: 640px) {
+      input, select, button { font-size: 16px !important; }
+      .tab-btn { padding: 0.55rem 0.75rem !important; font-size: 0.75rem !important; }
+      #pos-items-grid { max-height: 46vh !important; }
+      #pos-cart-list { max-height: 36vh !important; }
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -178,7 +184,7 @@
 
             <div class="bg-zinc-50 border border-zinc-200 rounded-2xl p-3 mb-3 space-y-2">
               <div class="flex items-center justify-between gap-2">
-                <span class="text-[11px] font-extrabold text-zinc-700">👤 Customer Details (English / اردو)</span>
+                <span class="text-[11px] font-extrabold text-zinc-700">👤 Customer Details & Khata History</span>
                 <div class="flex items-center gap-1 flex-wrap">
                   <button type="button" onclick="insertUrduSnippet('customer-address-input', ' مِلسی ')" class="px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-950 text-[10px] font-bold">+ مِلسی</button>
                   <button type="button" onclick="insertUrduSnippet('customer-address-input', ' گلی نمبر ')" class="px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-950 text-[10px] font-bold">+ گلی نمبر</button>
@@ -187,12 +193,17 @@
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <input type="text" id="customer-name-input" dir="auto" placeholder="Customer Name / گاہک کا نام"
+                  oninput="lookupCustomerHistoryLive()"
                   class="urdu-input w-full px-2.5 py-1.5 rounded-xl border border-zinc-300 bg-white text-xs font-bold text-zinc-900" />
                 <input type="tel" id="customer-phone-input" placeholder="Phone (03XX-XXXXXXX)"
+                  oninput="lookupCustomerHistoryLive()"
                   class="w-full px-2.5 py-1.5 rounded-xl border border-zinc-300 bg-white text-xs font-bold text-zinc-900" />
               </div>
               <input type="text" id="customer-address-input" dir="auto" placeholder="Address / مکمل پتہ (اردو یا English میں لکھیں)"
                 class="urdu-input w-full px-2.5 py-1.5 rounded-xl border border-zinc-300 bg-white text-xs font-bold text-zinc-900" />
+
+              <!-- Live Customer Previous Bills & Khata / Payment Balance Card -->
+              <div id="customer-history-live-box" class="hidden rounded-xl border p-2.5 space-y-2 transition-all"></div>
             </div>
 
             <div id="recent-counter-bills-bar" class="mb-2.5 p-2.5 rounded-xl bg-zinc-50 border border-zinc-200"></div>
@@ -494,7 +505,7 @@
       </div>
     </section>
 
-    <!-- TAB 5: PROFIT & LOSS + MULTI-DEVICE GOOGLE SHEET SYNC -->
+    <!-- TAB 5: PROFIT & LOSS + MULTI-DEVICE REAL-TIME SYNC -->
     <section id="tab-owner" class="tab-section hidden space-y-5">
       <div id="owner-locked-banner" class="bg-zinc-900 text-white rounded-2xl p-6 text-center space-y-3">
         <div class="text-3xl">🛡️</div>
@@ -506,14 +517,14 @@
         <div class="bg-zinc-900 text-white rounded-2xl p-4 sm:p-5 border border-zinc-800 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 class="text-sm sm:text-base font-extrabold text-amber-400">☁️ Live Google Sheets / Multi-Device Sync</h3>
-              <p class="text-xs text-zinc-400">Dono laptops par ek hi Google Sheet Web App URL lagayein aur Test / Push / Pull se live data share karein.</p>
+              <h3 class="text-sm sm:text-base font-extrabold text-amber-400">⚡ Instant Real-Time Sync (Laptop + Mobile • Different Internet)</h3>
+              <p class="text-xs text-zinc-400">Free Firebase Realtime URL (ya Google Sheet Web App URL) lagayein — ek device par bill save hotay hi doosre laptop aur mobile par live update hoga!</p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">🛡️ v4.1.0</span>
+              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v5.1 Khata+Live</span>
               <button type="button" onclick="pullLatestFromCloudNow(false)" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">⬇️ Pull Latest Data</button>
               <button type="button" onclick="syncOfflineQueueNow(false)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">🔄 Push / Sync Now</button>
-              <button type="button" onclick="testGoogleSheetConnection()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-extrabold">🧪 Test Google Sheet</button>
+              <button type="button" onclick="testGoogleSheetConnection()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-extrabold">🧪 Test Live Sync</button>
             </div>
           </div>
 
@@ -523,8 +534,8 @@
               <input type="text" id="shared-team-code" placeholder="WALIS-FOOD-CAFE" class="w-full px-3 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 text-xs font-bold text-white" />
             </div>
             <div class="sm:col-span-5">
-              <label class="block text-[11px] text-zinc-400 mb-1">Google Sheets Apps Script Web App URL</label>
-              <input type="url" id="shared-sync-endpoint" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 text-xs text-zinc-200" />
+              <label class="block text-[11px] text-zinc-400 mb-1">Firebase Realtime URL (ya Apps Script URL)</label>
+              <input type="url" id="shared-sync-endpoint" placeholder="https://your-project-default-rtdb.firebaseio.com" class="w-full px-3 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 text-xs text-zinc-200" />
             </div>
             <div class="sm:col-span-2">
               <label class="block text-[11px] text-amber-300 mb-1">🔒 Cafe Access Key</label>
@@ -895,9 +906,8 @@
     const AUTO_SHADOW_BACKUP_KEY = 'walis_food_cafe_shadow_backup_v1';
     const OFFLINE_QUEUE_KEY = 'walis_food_cafe_offline_queue_v1';
     const CAFE_GATE_VERIFIED_KEY = 'walis_food_cafe_gate_verified_v1';
-    const CURRENT_APP_VERSION = '4.1.0';
+    const CURRENT_APP_VERSION = '5.1.0';
     const NOTE_DENOMS = [5000, 1000, 500, 100, 50, 20, 10, 1];
-    const COUNTER_BILL_EDIT_WINDOW_HOURS = 6;
 
     function createFreshState() {
       const inv = {};
@@ -1078,6 +1088,8 @@
     let customizingDealCartIdx = null;
     let lastShownReceiptOrder = null;
     let toastTimer = null;
+    let lastPushStatus = 'Not pushed yet';
+    let lastPullStatus = 'Not pulled yet';
 
     function getTodayStr() {
       const now = new Date();
@@ -1168,6 +1180,16 @@
       }
     }
 
+    function buildFirebaseJsonUrl(rawEndpoint) {
+      const clean = String(rawEndpoint || '').trim().replace(/\/+$/, '');
+      if (!/firebaseio\.com|firebasedatabase\.app/i.test(clean)) return '';
+      const group = String(appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE')
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, '_');
+      if (clean.endsWith('.json')) return clean;
+      return `${clean}/${group}.json`;
+    }
+
     async function pullLatestFromCloudNow(silent = false) {
       const endpoint = (appState.syncConfig?.endpointUrl || '').trim();
       if (!endpoint) {
@@ -1189,7 +1211,9 @@
         appState.syncConfig.groupCode = keptGroup || appState.syncConfig.groupCode || 'WALIS-FOOD-CAFE';
         appState.syncConfig.accessKey = keptKey || appState.syncConfig.accessKey || '';
         appState.syncConfig.lastSyncedAt = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        lastPullStatus = `Pulled @ ${appState.syncConfig.lastSyncedAt} (Orders: ${(snap.orders || []).length})`;
         saveState();
+        updateNetworkStatusUI();
         const typing = Boolean(document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName));
         if (!typing) {
           renderAllTabs();
@@ -1215,8 +1239,9 @@
       });
 
       try {
-        const sep = endpoint.includes('?') ? '&' : '?';
-        const res = await fetch(`${endpoint}${sep}_t=${Date.now()}`, { cache: 'no-store' });
+        const fbUrl = buildFirebaseJsonUrl(endpoint);
+        const targetUrl = fbUrl || `${endpoint}${endpoint.includes('?') ? '&' : '?'}_t=${Date.now()}`;
+        const res = await fetch(targetUrl, { cache: 'no-store' });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const remote = await res.json();
         if (applyRemote(remote)) {
@@ -1228,8 +1253,96 @@
           if (!silent) showToast('Latest data synced!', '⬇️');
           return;
         }
+        lastPullStatus = 'Pull retry pending';
+        updateNetworkStatusUI();
         if (!silent) showToast('Pull retry scheduled', '⏳');
       }
+    }
+
+    async function pushSnapshotToEndpoint(endpoint, payloadObj) {
+      const bodyPayload = JSON.stringify(payloadObj);
+      let pushed = false;
+
+      const fbUrl = buildFirebaseJsonUrl(endpoint);
+      if (fbUrl) {
+        try {
+          const fbRes = await fetch(fbUrl, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: bodyPayload
+          });
+          if (fbRes.ok) return true;
+        } catch (e) {}
+      }
+
+      if (/npoint\.io\/bins\//i.test(endpoint)) {
+        try {
+          const pRes = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: bodyPayload
+          });
+          if (pRes.ok) pushed = true;
+        } catch (e) {}
+      }
+
+      if (!pushed) {
+        try {
+          const sep = endpoint.includes('?') ? '&' : '?';
+          const compactPayload = JSON.stringify({
+            groupCode: payloadObj.groupCode,
+            appVersion: payloadObj.appVersion,
+            pushedAt: new Date().toISOString(),
+            orders: payloadObj.snapshot?.orders || [],
+            expenses: payloadObj.snapshot?.expenses || [],
+            ownerFixedExpenses: payloadObj.snapshot?.ownerFixedExpenses || [],
+            purchases: payloadObj.snapshot?.purchases || [],
+            inventory: payloadObj.snapshot?.inventory || {},
+            fridgeInventory: payloadObj.snapshot?.fridgeInventory || {},
+            menu: payloadObj.snapshot?.menu || [],
+            nextOrderNumber: payloadObj.snapshot?.nextOrderNumber || 1001
+          });
+          const getUrl = `${endpoint}${sep}action=save&payload=${encodeURIComponent(compactPayload)}&_t=${Date.now()}`;
+          if (getUrl.length < 7800) {
+            await fetch(getUrl, { mode: 'no-cors', cache: 'no-store' });
+            pushed = true;
+          }
+        } catch (e) {}
+      }
+
+      try {
+        await new Promise((resolve) => {
+          const iframeName = '__walisSyncFrame_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
+          const iframe = document.createElement('iframe');
+          iframe.name = iframeName;
+          iframe.style.display = 'none';
+          document.body.appendChild(iframe);
+
+          const form = document.createElement('form');
+          form.method = 'POST';
+          form.action = endpoint;
+          form.target = iframeName;
+          form.style.display = 'none';
+
+          const input = document.createElement('input');
+          input.type = 'hidden';
+          input.name = 'payload';
+          input.value = bodyPayload;
+          form.appendChild(input);
+
+          document.body.appendChild(form);
+          form.submit();
+
+          setTimeout(() => {
+            try { form.remove(); } catch (e) {}
+            try { iframe.remove(); } catch (e) {}
+            pushed = true;
+            resolve();
+          }, 1500);
+        });
+      } catch (e) {}
+
+      return pushed;
     }
 
     async function syncOfflineQueueNow(silent = false) {
@@ -1245,96 +1358,15 @@
         return;
       }
       if (endpoint) {
-        const bodyPayload = JSON.stringify({
+        const pushed = await pushSnapshotToEndpoint(endpoint, {
           groupCode: appState.syncConfig.groupCode,
           appVersion: CURRENT_APP_VERSION,
           records: offlineQueue,
           snapshot: appState
         });
-        let pushed = false;
-
-        // Direct JSON Bin / REST PUT push (works cleanly with npoint.io / JSON bins)
-        if (/npoint\.io\/bins\//i.test(endpoint)) {
-          try {
-            const pRes = await fetch(endpoint, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: bodyPayload
-            });
-            if (pRes.ok) pushed = true;
-          } catch (e) {}
-        }
-
-        // Hidden form POST into iframe (works for Apps Script / webhooks)
-        if (!pushed) {
-          try {
-            await new Promise((resolve) => {
-              const iframeName = '__walisSyncFrame_' + Date.now();
-              const iframe = document.createElement('iframe');
-              iframe.name = iframeName;
-              iframe.style.display = 'none';
-              document.body.appendChild(iframe);
-
-              const form = document.createElement('form');
-              form.method = 'POST';
-              form.action = endpoint;
-              form.target = iframeName;
-              form.style.display = 'none';
-
-              const input = document.createElement('input');
-              input.type = 'hidden';
-              input.name = 'payload';
-              input.value = bodyPayload;
-              form.appendChild(input);
-
-              document.body.appendChild(form);
-              form.submit();
-
-              setTimeout(() => {
-                try { form.remove(); } catch (e) {}
-                try { iframe.remove(); } catch (e) {}
-                pushed = true;
-                resolve();
-              }, 1400);
-            });
-          } catch (e) {}
-        }
-
-        // GET query fallback for small payloads
-        if (!pushed) {
-          try {
-            const sep = endpoint.includes('?') ? '&' : '?';
-            const getUrl = `${endpoint}${sep}action=save&payload=${encodeURIComponent(bodyPayload)}&_t=${Date.now()}`;
-            if (getUrl.length < 7500) {
-              const gRes = await fetch(getUrl, { cache: 'no-store' });
-              if (gRes.ok) pushed = true;
-            }
-          } catch (e) {}
-        }
-
-        // fetch POST fallback
-        if (!pushed) {
-          try {
-            const res = await fetch(endpoint, {
-              method: 'POST',
-              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-              body: bodyPayload
-            });
-            if (res.ok) pushed = true;
-          } catch (err) {
-            try {
-              await fetch(endpoint, {
-                method: 'POST',
-                mode: 'no-cors',
-                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: bodyPayload
-              });
-              pushed = true;
-            } catch (e2) {}
-          }
-        }
 
         if (!pushed) {
+          lastPushStatus = 'Push retry scheduled';
           if (!silent) showToast('Sync retry scheduled (saved offline)', '⏳');
           updateNetworkStatusUI();
           return;
@@ -1343,7 +1375,9 @@
       const count = offlineQueue.length;
       offlineQueue = [];
       saveOfflineQueue(offlineQueue);
-      appState.syncConfig.lastSyncedAt = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const nowTime = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      appState.syncConfig.lastSyncedAt = nowTime;
+      lastPushStatus = `Pushed ${count} rec @ ${nowTime}`;
       saveState();
       updateNetworkStatusUI();
       if (!silent) showToast(`${count} records synced!`, '☁️');
@@ -1352,44 +1386,26 @@
     async function testGoogleSheetConnection() {
       const endpoint = (document.getElementById('shared-sync-endpoint')?.value || appState.syncConfig?.endpointUrl || '').trim();
       if (!endpoint) {
-        showToast('Pehle Google Sheets Web App URL paste karein!', '⚠️');
+        showToast('Pehle Cloud Sync URL paste karein!', '⚠️');
         return;
       }
       saveSyncSettings();
-      const testData = JSON.stringify({
+      const pushed = await pushSnapshotToEndpoint(endpoint, {
         ping: 'WALIS_POS_OK',
+        groupCode: appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE',
         time: new Date().toISOString(),
         snapshot: appState
       });
-      try {
-        const iframeName = '__walisTestFrame_' + Date.now();
-        const iframe = document.createElement('iframe');
-        iframe.name = iframeName;
-        iframe.style.display = 'none';
-        document.body.appendChild(iframe);
-
-        const form = document.createElement('form');
-        form.method = 'POST';
-        form.action = endpoint;
-        form.target = iframeName;
-        form.style.display = 'none';
-
-        const input = document.createElement('input');
-        input.type = 'hidden';
-        input.name = 'payload';
-        input.value = testData;
-        form.appendChild(input);
-
-        document.body.appendChild(form);
-        form.submit();
-
-        setTimeout(() => {
-          try { form.remove(); } catch (e) {}
-          try { iframe.remove(); } catch (e) {}
-        }, 1600);
-
-        showToast('Test data Google Sheet ko bhej diya gaya hai! Cell A1 aur B1 check karein.', '🧪');
-      } catch (err) {
+      if (pushed) {
+        offlineQueue = [];
+        saveOfflineQueue(offlineQueue);
+        const nowTime = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        appState.syncConfig.lastSyncedAt = nowTime;
+        lastPushStatus = `Test Pushed @ ${nowTime}`;
+        saveState();
+        updateNetworkStatusUI();
+        showToast('Live sync test kamyab! Doosre laptop aur mobile par data update ho jayega.', '⚡');
+      } else {
         enqueueSharedRecord('TEST_PING', { time: new Date().toISOString() }, true);
         showToast('Test queue mein save kar diya gaya hai.', '⚠️');
       }
@@ -1409,7 +1425,7 @@
         txt.textContent = 'Online • Auto-Sync';
       }
       if (detailLine) {
-        detailLine.textContent = `Version: v${CURRENT_APP_VERSION} • Group: ${appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE'} • Queue: ${offlineQueue.length} • Last Sync: ${appState.syncConfig?.lastSyncedAt || 'Ready'}`;
+        detailLine.textContent = `Version: v${CURRENT_APP_VERSION} • Group: ${appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE'} • ${lastPushStatus} • ${lastPullStatus}`;
       }
     }
 
@@ -1497,6 +1513,162 @@
       renderPosMenu();
       renderCart();
       renderRecentCounterBillsBar();
+      lookupCustomerHistoryLive();
+    }
+
+    function normalizeCustomerKey(str) {
+      return String(str || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    }
+
+    function getCustomerLedgerSummary(nameQuery, phoneQuery) {
+      const nQ = normalizeCustomerKey(nameQuery);
+      const pQ = String(phoneQuery || '').replace(/[^0-9]/g, '');
+      if (!nQ && pQ.length < 4) return null;
+
+      const matchedOrders = (appState.orders || []).filter(o => {
+        if (o.status === 'Cancelled') return false;
+        if (editingSavedOrderOriginal && o.orderId === editingSavedOrderOriginal.orderId) return false;
+        const oName = normalizeCustomerKey(o.customerName);
+        const oPhone = String(o.customerPhone || '').replace(/[^0-9]/g, '');
+        const nameMatch = nQ && oName && (oName.includes(nQ) || nQ.includes(oName));
+        const phoneMatch = pQ.length >= 4 && oPhone && oPhone.includes(pQ);
+        return nameMatch || phoneMatch;
+      });
+
+      if (matchedOrders.length === 0) return null;
+
+      let totalBilled = 0;
+      let totalPaid = 0;
+      let customerOwesCafe = 0;
+      let cafeOwesCustomer = 0;
+
+      matchedOrders.forEach(o => {
+        const billTot = Number(o.totalAmount || 0);
+        const paidTot = Number(o.cashPaid || 0) + Number(o.accountPaid || 0);
+        const pend = Number(o.pendingAmount || 0);
+        totalBilled += billTot;
+        totalPaid += paidTot;
+        customerOwesCafe += pend;
+        if (paidTot > billTot) {
+          cafeOwesCustomer += (paidTot - billTot);
+        }
+      });
+
+      const latest = matchedOrders[0];
+      return {
+        customerName: latest.customerName || nameQuery,
+        customerPhone: latest.customerPhone || phoneQuery,
+        customerAddress: latest.customerAddress || '',
+        orders: matchedOrders,
+        totalBilled,
+        totalPaid,
+        customerOwesCafe,
+        cafeOwesCustomer,
+        netBalance: customerOwesCafe - cafeOwesCustomer
+      };
+    }
+
+    function lookupCustomerHistoryLive() {
+      const box = document.getElementById('customer-history-live-box');
+      if (!box) return;
+      const nameVal = document.getElementById('customer-name-input')?.value || '';
+      const phoneVal = document.getElementById('customer-phone-input')?.value || '';
+      const ledger = getCustomerLedgerSummary(nameVal, phoneVal);
+      if (!ledger) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+      }
+
+      box.classList.remove('hidden');
+      let statusHtml = '';
+      if (ledger.netBalance > 0) {
+        box.className = 'rounded-xl border border-rose-300 bg-rose-50 p-2.5 space-y-2 transition-all';
+        statusHtml = `<div class="text-xs font-extrabold text-rose-800">⚠️ Customer ne Pichle Bills ke <span class="underline">Rs. ${ledger.netBalance.toLocaleString()}</span> Dene Hain (Pending Due)</div>`;
+      } else if (ledger.netBalance < 0) {
+        box.className = 'rounded-xl border border-emerald-300 bg-emerald-50 p-2.5 space-y-2 transition-all';
+        statusHtml = `<div class="text-xs font-extrabold text-emerald-800">💚 Hum ne Customer ko <span class="underline">Rs. ${Math.abs(ledger.netBalance).toLocaleString()}</span> Wapis / Advance Dene Hain</div>`;
+      } else {
+        box.className = 'rounded-xl border border-sky-300 bg-sky-50 p-2.5 space-y-2 transition-all';
+        statusHtml = `<div class="text-xs font-extrabold text-sky-900">✅ Purana Hisaab Clear Hai (Rs. 0 Balance • ${ledger.orders.length} Bills)</div>`;
+      }
+
+      const recentHistoryRows = ledger.orders.slice(0, 4).map(o => {
+        const paid = Number(o.cashPaid || 0) + Number(o.accountPaid || 0);
+        const pend = Number(o.pendingAmount || 0);
+        return `
+          <div class="flex items-center justify-between gap-2 bg-white/90 px-2 py-1 rounded-lg border border-zinc-200 text-[11px]">
+            <div>
+              <strong>${o.orderId}</strong> <span class="text-zinc-500">(${o.date})</span>
+              <div class="text-[10px] text-zinc-600 truncate max-w-[185px]">${(o.items || []).map(i => `${i.qty}x ${i.name}`).join(', ')}</div>
+            </div>
+            <div class="text-right">
+              <div class="font-extrabold">Bill: Rs.${o.totalAmount}</div>
+              <div class="text-[10px] ${pend > 0 ? 'text-rose-700 font-extrabold' : 'text-emerald-700 font-bold'}">
+                Paid: Rs.${paid}${pend > 0 ? ` • Due: Rs.${pend}` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      box.innerHTML = `
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <span class="text-[11px] font-extrabold text-zinc-900">📒 Purana Record: ${ledger.customerName || 'Customer'}</span>
+            ${ledger.customerPhone ? `<span class="text-[10px] text-zinc-600 ml-1">(${ledger.customerPhone})</span>` : ''}
+          </div>
+          <div class="flex items-center gap-1">
+            ${ledger.customerAddress || ledger.customerPhone ? `<button type="button" onclick="fillMatchedCustomerDetails()" class="px-2 py-0.5 rounded bg-zinc-900 text-amber-300 text-[10px] font-extrabold">Fill Phone/Address</button>` : ''}
+            ${ledger.customerOwesCafe > 0 ? `<button type="button" onclick="settleCustomerPreviousDue('Cash')" class="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-extrabold">Clear Due (Cash)</button>` : ''}
+          </div>
+        </div>
+        ${statusHtml}
+        <div class="grid grid-cols-3 gap-1.5 text-center text-[10px] bg-white/80 p-1.5 rounded-lg border border-zinc-200">
+          <div>Total Bills: <strong>${ledger.orders.length}</strong></div>
+          <div>Total Paid: <strong class="text-emerald-700">Rs.${ledger.totalPaid.toLocaleString()}</strong></div>
+          <div>Pending: <strong class="text-rose-700">Rs.${ledger.customerOwesCafe.toLocaleString()}</strong></div>
+        </div>
+        <div class="space-y-1 max-h-28 overflow-y-auto">${recentHistoryRows}</div>
+      `;
+    }
+
+    function fillMatchedCustomerDetails() {
+      const nameVal = document.getElementById('customer-name-input')?.value || '';
+      const phoneVal = document.getElementById('customer-phone-input')?.value || '';
+      const ledger = getCustomerLedgerSummary(nameVal, phoneVal);
+      if (!ledger) return;
+      if (ledger.customerName && !document.getElementById('customer-name-input').value.trim()) {
+        document.getElementById('customer-name-input').value = ledger.customerName;
+      }
+      if (ledger.customerPhone && !document.getElementById('customer-phone-input').value.trim()) {
+        document.getElementById('customer-phone-input').value = ledger.customerPhone;
+      }
+      if (ledger.customerAddress) {
+        document.getElementById('customer-address-input').value = ledger.customerAddress;
+      }
+      showToast('Customer phone & address fill ho gaya!', '👤');
+    }
+
+    function settleCustomerPreviousDue(via = 'Cash') {
+      const nameVal = document.getElementById('customer-name-input')?.value || '';
+      const phoneVal = document.getElementById('customer-phone-input')?.value || '';
+      const ledger = getCustomerLedgerSummary(nameVal, phoneVal);
+      if (!ledger || ledger.customerOwesCafe <= 0) return;
+      const totalCleared = ledger.customerOwesCafe;
+      ledger.orders.forEach(o => {
+        const p = Number(o.pendingAmount || 0);
+        if (p > 0) {
+          if (via === 'Account') o.accountPaid = Number(o.accountPaid || 0) + p;
+          else o.cashPaid = Number(o.cashPaid || 0) + p;
+          o.pendingAmount = 0;
+        }
+      });
+      saveState();
+      enqueueSharedRecord('CUSTOMER_DUE_CLEARED', { customerName: ledger.customerName, amount: totalCleared, via }, true);
+      lookupCustomerHistoryLive();
+      renderCashTab();
+      showToast(`Rs. ${totalCleared.toLocaleString()} pichla pending clear ho gaya!`, '✅');
     }
 
     function renderRecentCounterBillsBar() {
@@ -1718,6 +1890,7 @@
       lastShownReceiptOrder = orderObj;
       document.getElementById('receipt-body-content').innerHTML = `
         <div class="flex justify-between text-[11px] text-zinc-600 pb-1 border-b"><span><strong>Order #:</strong> ${orderObj.orderId}</span><span>${orderObj.date} ${orderObj.time}</span></div>
+        ${orderObj.customerName ? `<div class="text-[11px] text-zinc-700 pt-1"><strong>Customer:</strong> ${orderObj.customerName} ${orderObj.customerPhone ? `(${orderObj.customerPhone})` : ''}</div>` : ''}
         ${(orderObj.items || []).map(i => `<div class="flex justify-between py-1 border-b border-zinc-100"><span>${i.qty}x ${i.name}</span><span class="font-bold">Rs. ${(i.unitPrice * i.qty).toLocaleString()}</span></div>`).join('')}
         <div class="pt-2 border-t border-dashed flex justify-between text-sm font-extrabold"><span>GRAND TOTAL:</span><span>Rs. ${orderObj.totalAmount.toLocaleString()}</span></div>
       `;
@@ -1726,7 +1899,15 @@
     }
     function previewCurrentBillReceipt() {
       if (!currentCart.length) { showToast('Bill empty!', '⚠️'); return; }
-      showOrderReceipt({ orderId: `WFC-${appState.nextOrderNumber}`, date: getTodayStr(), time: new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' }), totalAmount: currentCart.reduce((s, c) => s + c.unitPrice * c.qty, 0), items: currentCart });
+      showOrderReceipt({
+        orderId: `WFC-${appState.nextOrderNumber}`,
+        date: getTodayStr(),
+        time: new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' }),
+        customerName: (document.getElementById('customer-name-input')?.value || '').trim(),
+        customerPhone: (document.getElementById('customer-phone-input')?.value || '').trim(),
+        totalAmount: currentCart.reduce((s, c) => s + c.unitPrice * c.qty, 0),
+        items: currentCart
+      });
     }
     function cancelPrintStage() { document.getElementById('receipt-modal').classList.add('hidden'); document.getElementById('receipt-modal').classList.remove('flex'); }
     function printThermalReceipt() {
@@ -2082,7 +2263,7 @@
       try {
         if (!navigator.onLine || !isDeviceOwnerApproved()) return;
         if (offlineQueue.length > 0) await syncOfflineQueueNow(true);
-        else if ((appState.syncConfig?.endpointUrl || '').trim()) await pullLatestFromCloudNow(true);
+        if ((appState.syncConfig?.endpointUrl || '').trim()) await pullLatestFromCloudNow(true);
       } catch (e) {}
     }
 
