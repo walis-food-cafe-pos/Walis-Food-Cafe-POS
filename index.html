@@ -2293,7 +2293,7 @@
       saveState(); enqueueSharedRecord('PENDING_CLEARED', { orderId, via }, true); renderOwnerDashboard();
     }
 
-    function renderAllTabs() {
+function renderAllTabs() {
       renderPosTab();
       renderCashTab();
       renderStockTab();
@@ -2312,7 +2312,9 @@
       checkCafeAccessGate();
       renderAllTabs();
       runAutoSyncCycle();
-      setInterval(runAutoSyncCycle, 3000);</script>
+      setInterval(runAutoSyncCycle, 3000);
+    });
+  </script>
   
     });
   window.addEventListener('DOMContentLoaded', () => {
