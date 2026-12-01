@@ -906,7 +906,8 @@
     const AUTO_SHADOW_BACKUP_KEY = 'walis_food_cafe_shadow_backup_v1';
     const OFFLINE_QUEUE_KEY = 'walis_food_cafe_offline_queue_v1';
     const CAFE_GATE_VERIFIED_KEY = 'walis_food_cafe_gate_verified_v1';
-    const CURRENT_APP_VERSION = '5.1.0';
+    const LIVE_RELAY_ENDPOINT_DEFAULT = 'https://kvdb.io/walis-food-cafe-live-v1';
+    const CURRENT_APP_VERSION = '5.2.0';
     const NOTE_DENOMS = [5000, 1000, 500, 100, 50, 20, 10, 1];
 
     function createFreshState() {
@@ -937,7 +938,7 @@
         updatedAtMs: Date.now(),
         syncConfig: {
           groupCode: 'WALIS-FOOD-CAFE',
-          endpointUrl: '',
+          endpointUrl: LIVE_RELAY_ENDPOINT_DEFAULT,
           accessKey: '',
           lastSyncedAt: null
         }
@@ -1035,7 +1036,12 @@
         fridgeTransfers: mergeById(a.fridgeTransfers, b.fridgeTransfers),
         dailyCashMeta: { ...(b.dailyCashMeta || {}), ...(a.dailyCashMeta || {}) },
         updatedAtMs: Math.max(Number(a.updatedAtMs || 0), Number(b.updatedAtMs || 0), Date.now()),
-        syncConfig: { ...base.syncConfig, ...(b.syncConfig || {}), ...(a.syncConfig || {}) }
+        syncConfig: {
+          ...base.syncConfig,
+          ...(b.syncConfig || {}),
+          ...(a.syncConfig || {}),
+          endpointUrl: String((a.syncConfig && a.syncConfig.endpointUrl) || (b.syncConfig && b.syncConfig.endpointUrl) || LIVE_RELAY_ENDPOINT_DEFAULT).trim() || LIVE_RELAY_ENDPOINT_DEFAULT
+        }
       };
     }
 
@@ -1190,9 +1196,21 @@
       return `${clean}/${group}.json`;
     }
 
+    function getActiveSyncEndpoints() {
+      const configured = String(appState.syncConfig?.endpointUrl || '').trim();
+      const group = String(appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE')
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, '_');
+      const list = [];
+      if (configured) list.push(configured);
+      const fallbackKv = `https://kvdb.io/walis_cafe_${group}_v1/state`;
+      if (!list.includes(fallbackKv)) list.push(fallbackKv);
+      return list;
+    }
+
     async function pullLatestFromCloudNow(silent = false) {
-      const endpoint = (appState.syncConfig?.endpointUrl || '').trim();
-      if (!endpoint) {
+      const endpoints = getActiveSyncEndpoints();
+      if (!endpoints.length) {
         if (!silent) showToast('Tab 5 mein Cloud Sync URL dalein!', 'ℹ️');
         return;
       }
@@ -1203,15 +1221,22 @@
       const applyRemote = (remote) => {
         const snap = remote?.snapshot || remote;
         if (!snap || typeof snap !== 'object' || (!snap.orders && !snap.menu && !snap.inventory)) return false;
+        const remoteUpdated = Number(snap.updatedAtMs || remote?.updatedAtMs || 0);
+        const localUpdated = Number(appState.updatedAtMs || 0);
+        const remoteOrdersLen = Array.isArray(snap.orders) ? snap.orders.length : 0;
+        const localOrdersLen = Array.isArray(appState.orders) ? appState.orders.length : 0;
+        if (remoteUpdated <= localUpdated && remoteOrdersLen <= localOrdersLen) {
+          return false;
+        }
         const keptUrl = (appState.syncConfig?.endpointUrl || '').trim();
         const keptGroup = (appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE').trim();
         const keptKey = (appState.syncConfig?.accessKey || '').trim();
-        appState = mergeTwoStates(appState, snap);
-        appState.syncConfig.endpointUrl = keptUrl || appState.syncConfig.endpointUrl || '';
+        appState = mergeTwoStates(snap, appState);
+        appState.syncConfig.endpointUrl = keptUrl || appState.syncConfig.endpointUrl || LIVE_RELAY_ENDPOINT_DEFAULT;
         appState.syncConfig.groupCode = keptGroup || appState.syncConfig.groupCode || 'WALIS-FOOD-CAFE';
         appState.syncConfig.accessKey = keptKey || appState.syncConfig.accessKey || '';
         appState.syncConfig.lastSyncedAt = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        lastPullStatus = `Pulled @ ${appState.syncConfig.lastSyncedAt} (Orders: ${(snap.orders || []).length})`;
+        lastPullStatus = `Pulled @ ${appState.syncConfig.lastSyncedAt} (Orders: ${(appState.orders || []).length})`;
         saveState();
         updateNetworkStatusUI();
         const typing = Boolean(document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName));
@@ -1223,39 +1248,43 @@
         return true;
       };
 
-      const tryJsonp = () => new Promise((resolve) => {
+      const tryJsonp = (url) => new Promise((resolve) => {
         try {
           const cb = '__walisCb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-          const sep = endpoint.includes('?') ? '&' : '?';
+          const sep = url.includes('?') ? '&' : '?';
           const script = document.createElement('script');
           let done = false;
           const finish = (ok) => { if (done) return; done = true; try { delete window[cb]; } catch (e) {} try { script.remove(); } catch (e) {} resolve(ok); };
           const timer = setTimeout(() => finish(false), 4500);
           window[cb] = (data) => { clearTimeout(timer); finish(applyRemote(data)); };
-          script.src = `${endpoint}${sep}callback=${encodeURIComponent(cb)}&_t=${Date.now()}`;
+          script.src = `${url}${sep}callback=${encodeURIComponent(cb)}&_t=${Date.now()}`;
           script.onerror = () => { clearTimeout(timer); finish(false); };
           document.body.appendChild(script);
         } catch (e) { resolve(false); }
       });
 
-      try {
-        const fbUrl = buildFirebaseJsonUrl(endpoint);
-        const targetUrl = fbUrl || `${endpoint}${endpoint.includes('?') ? '&' : '?'}_t=${Date.now()}`;
-        const res = await fetch(targetUrl, { cache: 'no-store' });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const remote = await res.json();
-        if (applyRemote(remote)) {
+      for (const endpoint of endpoints) {
+        try {
+          const fbUrl = buildFirebaseJsonUrl(endpoint);
+          const targetUrl = fbUrl || `${endpoint}${endpoint.includes('?') ? '&' : '?'}_t=${Date.now()}`;
+          const res = await fetch(targetUrl, { cache: 'no-store' });
+          if (res.ok) {
+            const remote = await res.json();
+            if (applyRemote(remote)) {
+              if (!silent) showToast('Latest data synced!', '⬇️');
+              return;
+            }
+          }
+        } catch (err) {}
+        if (await tryJsonp(endpoint)) {
           if (!silent) showToast('Latest data synced!', '⬇️');
           return;
         }
-      } catch (err) {
-        if (await tryJsonp()) {
-          if (!silent) showToast('Latest data synced!', '⬇️');
-          return;
-        }
-        lastPullStatus = 'Pull retry pending';
+      }
+
+      if (!silent) {
+        lastPullStatus = `Checked @ ${new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
         updateNetworkStatusUI();
-        if (!silent) showToast('Pull retry scheduled', '⏳');
       }
     }
 
@@ -1272,6 +1301,17 @@
             body: bodyPayload
           });
           if (fbRes.ok) return true;
+        } catch (e) {}
+      }
+
+      if (/kvdb\.io\//i.test(endpoint)) {
+        try {
+          const kvRes = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: bodyPayload
+          });
+          if (kvRes.ok) return true;
         } catch (e) {}
       }
 
@@ -1351,36 +1391,37 @@
         if (!silent) showToast(`Offline: ${offlineQueue.length} queued`, '📴');
         return;
       }
-      const endpoint = (appState.syncConfig?.endpointUrl || '').trim();
-      if (offlineQueue.length === 0) {
-        if (endpoint) await pullLatestFromCloudNow(true);
-        if (!silent) showToast('Already up-to-date!', '☁️');
+      const endpoints = getActiveSyncEndpoints();
+      const payloadToSend = {
+        groupCode: appState.syncConfig.groupCode,
+        appVersion: CURRENT_APP_VERSION,
+        updatedAtMs: appState.updatedAtMs || Date.now(),
+        records: offlineQueue,
+        snapshot: appState
+      };
+
+      let anyPushed = false;
+      for (const ep of endpoints) {
+        const ok = await pushSnapshotToEndpoint(ep, payloadToSend);
+        if (ok) anyPushed = true;
+      }
+
+      if (offlineQueue.length > 0 && !anyPushed) {
+        lastPushStatus = 'Push retry scheduled';
+        if (!silent) showToast('Sync retry scheduled (saved offline)', '⏳');
+        updateNetworkStatusUI();
         return;
       }
-      if (endpoint) {
-        const pushed = await pushSnapshotToEndpoint(endpoint, {
-          groupCode: appState.syncConfig.groupCode,
-          appVersion: CURRENT_APP_VERSION,
-          records: offlineQueue,
-          snapshot: appState
-        });
 
-        if (!pushed) {
-          lastPushStatus = 'Push retry scheduled';
-          if (!silent) showToast('Sync retry scheduled (saved offline)', '⏳');
-          updateNetworkStatusUI();
-          return;
-        }
-      }
       const count = offlineQueue.length;
       offlineQueue = [];
       saveOfflineQueue(offlineQueue);
       const nowTime = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       appState.syncConfig.lastSyncedAt = nowTime;
-      lastPushStatus = `Pushed ${count} rec @ ${nowTime}`;
+      lastPushStatus = count > 0 ? `Pushed ${count} rec @ ${nowTime}` : `Synced @ ${nowTime}`;
       saveState();
       updateNetworkStatusUI();
-      if (!silent) showToast(`${count} records synced!`, '☁️');
+      if (!silent) showToast(count > 0 ? `${count} records synced!` : 'Already up-to-date!', '☁️');
     }
 
     async function testGoogleSheetConnection() {
@@ -2263,7 +2304,7 @@
       try {
         if (!navigator.onLine || !isDeviceOwnerApproved()) return;
         if (offlineQueue.length > 0) await syncOfflineQueueNow(true);
-        if ((appState.syncConfig?.endpointUrl || '').trim()) await pullLatestFromCloudNow(true);
+        await pullLatestFromCloudNow(true);
       } catch (e) {}
     }
 
