@@ -85,12 +85,12 @@
   </script>
   <style>
     body {
-      font-family: 'Inter', 'Noto Nastaliq+Urdu', sans-serif;
+      font-family: 'Inter', 'Noto Nastaliq Urdu', sans-serif;
       background-color: #f4f4f5;
       color: #18181b;
     }
     .urdu-input {
-      font-family: 'Noto Nastaliq+Urdu', 'Inter', sans-serif;
+      font-family: 'Noto Nastaliq Urdu', 'Inter', sans-serif;
       direction: auto;
       text-align: right;
     }
@@ -121,17 +121,21 @@
         </div>
       </div>
 
-      <!-- Sync Status + Owner Lock/Unlock Status -->
+      <!-- Sync Status + App Lock + Owner Lock/Unlock Status -->
       <div class="flex items-center gap-2 flex-wrap">
         <button id="network-sync-badge" type="button" onclick="syncOfflineQueueNow(false)"
           class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1.5">
           <span id="network-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
-          <span id="network-status-text">Online • Auto-Sync</span>
+          <span id="network-status-text">Online • Smart-Sync</span>
         </button>
 
         <span id="owner-status-badge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-zinc-800 text-zinc-300 border border-zinc-700">
           Counter Mode
         </span>
+        <button id="app-lock-btn" type="button" onclick="lockEntireAppNow()"
+          class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-zinc-800 hover:bg-rose-900 text-rose-300 border border-zinc-700 transition">
+          🔐 Lock App
+        </button>
         <button id="owner-auth-btn" type="button" onclick="handleOwnerAuthClick()"
           class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-zinc-950 transition shadow">
           🔒 Owner Login
@@ -168,33 +172,33 @@
     </nav>
   </header>
 
-  <!-- Owner Device Approval Lock Modal -->
+  <!-- Owner Device Approval App Lock Modal -->
   <div id="cafe-access-gate" class="fixed inset-0 bg-zinc-950/90 z-40 hidden items-center justify-center p-4 overflow-y-auto">
     <div class="bg-white rounded-2xl max-w-sm w-full p-5 sm:p-6 shadow-2xl space-y-4 text-center border-t-4 border-amber-500 my-auto">
-      <div class="text-3xl">🛡️</div>
+      <div class="text-3xl">🔐</div>
       <div>
-        <h2 class="text-lg font-extrabold text-zinc-950">Wali's Food Cafe — Owner Approval Required</h2>
+        <h2 class="text-lg font-extrabold text-zinc-950">Wali's Food Cafe — App Locked</h2>
         <p class="text-xs text-zinc-500 mt-1">
-          Yeh device abhi approve nahi hai. Aage barhne ke liye <strong>Owner Approval PIN</strong> (Default: <code>1234</code>) ya <strong>Cafe Access Key</strong> darj karein.
+          App lock active hai. Unlock karne ke liye <strong>Owner PIN</strong> (Default: <code>1234</code>), <strong>Staff PIN</strong> (<code>5678</code>), ya <strong>Cafe Access Key</strong> dalein.
         </p>
       </div>
       <div class="text-left space-y-2">
         <div>
-          <label class="block text-[11px] font-bold text-zinc-700 mb-0.5">Owner PIN / Cafe Access Key</label>
-          <input type="password" id="gate-access-key-input" placeholder="Enter Owner PIN or Access Key"
+          <label class="block text-[11px] font-bold text-zinc-700 mb-0.5">PIN / Cafe Access Key</label>
+          <input type="password" id="gate-access-key-input" placeholder="Enter PIN or Access Key"
             onkeydown="if(event.key==='Enter') unlockCafeAccessGate()"
             class="w-full px-3 py-2.5 rounded-xl border border-zinc-300 text-sm font-extrabold text-zinc-900 text-center tracking-wider" />
         </div>
         <label class="flex items-center gap-2 text-[11px] text-zinc-600 font-semibold pt-0.5">
           <input type="checkbox" id="gate-approve-device-check" checked class="rounded border-zinc-300" />
-          <span>Approve this browser/device for Wali's Food Cafe</span>
+          <span>Keep this browser/device unlocked</span>
         </label>
       </div>
       <button type="button" onclick="unlockCafeAccessGate()"
         class="w-full py-2.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-amber-400 font-extrabold text-sm shadow">
-        🔓 Approve & Unlock App
+        🔓 Unlock App
       </button>
-      <p id="gate-error-msg" class="text-xs font-bold text-rose-600 hidden">Galat PIN / Access Key! Sirf Owner ki approval se app khulegi.</p>
+      <p id="gate-error-msg" class="text-xs font-bold text-rose-600 hidden">Galat PIN / Access Key! Dubara koshish karein.</p>
     </div>
   </div>
 
@@ -468,7 +472,7 @@
                   <th class="py-2.5 px-3 text-center">Added (+)</th>
                   <th class="py-2.5 px-3 text-center">Used (-)</th>
                   <th class="py-2.5 px-3 text-center">Remaining</th>
-                  <th class="py-2.5 px-3 text-right">Quick +</th>
+                  <th class="py-2.5 px-3 text-right">Adjust Qty</th>
                 </tr>
               </thead>
               <tbody id="inventory-table-body" class="divide-y divide-zinc-100"></tbody>
@@ -493,6 +497,7 @@
                     <th class="py-2 px-3 text-center">Main Stock</th>
                     <th class="py-2 px-3 text-center">Fridge Sold (-)</th>
                     <th class="py-2 px-3 text-center">In Fridge Now</th>
+                    <th class="py-2 px-3 text-right">Adjust</th>
                   </tr>
                 </thead>
                 <tbody id="fridge-inventory-tbody" class="divide-y divide-sky-100"></tbody>
@@ -594,11 +599,11 @@
         <div class="bg-zinc-900 text-white rounded-2xl p-4 sm:p-5 border border-zinc-800 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 class="text-sm sm:text-base font-extrabold text-amber-400">⚡ Built-In Real-Time Cloud Sync (Zero Setup • Laptop + Mobile)</h3>
-              <p class="text-xs text-zinc-400">Automatic live sync pehle se active hai! Bas tamam devices par Group Code same rakhein (Default: WALIS-FOOD-CAFE) aur app chalayein.</p>
+              <h3 class="text-sm sm:text-base font-extrabold text-amber-400">⚡ Smart Real-Time Cloud Sync (Low Bandwidth • Laptop + Mobile)</h3>
+              <p class="text-xs text-zinc-400">Har 10 second mein sirf timestamp check hota hai — data sirf tabhi download hota hai jab kahin koi naya bill ya stock change save ho!</p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v5.5 Clean+Live</span>
+              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v5.9.0 AppLock + SmartSync</span>
               <button type="button" onclick="pullLatestFromCloudNow(false)" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">⬇️ Pull Latest Data</button>
               <button type="button" onclick="syncOfflineQueueNow(false)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">🔄 Push / Sync Now</button>
             </div>
@@ -610,8 +615,8 @@
               <input type="text" id="shared-team-code" placeholder="WALIS-FOOD-CAFE" class="w-full px-3 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 text-xs font-bold text-white" />
             </div>
             <div class="sm:col-span-5">
-              <label class="block text-[11px] text-zinc-400 mb-1">Optional Backup Cloud URL (Khali chhor dein — Built-in Active Hai)</label>
-              <input type="url" id="shared-sync-endpoint" placeholder="Auto-Connected (Optional external URL)" class="w-full px-3 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 text-xs text-zinc-200" />
+              <label class="block text-[11px] text-zinc-400 mb-1">Firebase Realtime URL (ya Google Apps Script URL)</label>
+              <input type="url" id="shared-sync-endpoint" placeholder="https://your-project-default-rtdb.firebaseio.com" class="w-full px-3 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 text-xs text-zinc-200" />
             </div>
             <div class="sm:col-span-2">
               <label class="block text-[11px] text-amber-300 mb-1">🔒 Cafe Access Key</label>
@@ -980,10 +985,12 @@
     const STORAGE_KEY = 'walis_food_cafe_pos_v4';
     const AUTO_SNAPSHOT_KEY = 'walis_food_cafe_auto_snapshot_v1';
     const AUTO_SHADOW_BACKUP_KEY = 'walis_food_cafe_shadow_backup_v1';
+    const PERMANENT_ARCHIVE_KEY = 'walis_food_cafe_permanent_archive_v1';
     const OFFLINE_QUEUE_KEY = 'walis_food_cafe_offline_queue_v1';
     const CAFE_GATE_VERIFIED_KEY = 'walis_food_cafe_gate_verified_v1';
     const LIVE_BROADCAST_CHANNEL = 'walis_food_cafe_live_channel_v1';
-    const CURRENT_APP_VERSION = '5.5.0';
+    const LIVE_WINDOW_NAME_PREFIX = 'WALIS_CAFE_SHARED_STATE_V1::';
+    const CURRENT_APP_VERSION = '5.10.0';
     const NOTE_DENOMS = [5000, 1000, 500, 100, 50, 20, 10, 1];
 
     function createFreshState() {
@@ -1123,7 +1130,14 @@
 
     function loadState() {
       try {
-        const keys = [STORAGE_KEY, AUTO_SNAPSHOT_KEY, AUTO_SHADOW_BACKUP_KEY, 'walis_food_cafe_pos_v3', 'walis_food_cafe_pos_v2'];
+        const keys = [
+          STORAGE_KEY,
+          AUTO_SNAPSHOT_KEY,
+          AUTO_SHADOW_BACKUP_KEY,
+          PERMANENT_ARCHIVE_KEY,
+          'walis_food_cafe_pos_v3',
+          'walis_food_cafe_pos_v2'
+        ];
         const states = [];
         keys.forEach(k => {
           try {
@@ -1133,6 +1147,19 @@
             if (parsed && typeof parsed === 'object') states.push(parsed);
           } catch (e) {}
         });
+        try {
+          const sesRaw = sessionStorage.getItem(PERMANENT_ARCHIVE_KEY);
+          if (sesRaw) {
+            const sesParsed = JSON.parse(sesRaw);
+            if (sesParsed && typeof sesParsed === 'object') states.push(sesParsed);
+          }
+        } catch (e) {}
+        try {
+          if (typeof window.name === 'string' && window.name.startsWith(LIVE_WINDOW_NAME_PREFIX)) {
+            const wnParsed = JSON.parse(window.name.slice(LIVE_WINDOW_NAME_PREFIX.length));
+            if (wnParsed && typeof wnParsed === 'object') states.push(wnParsed);
+          }
+        } catch (e) {}
         const merged = states.reduce((acc, s) => mergeTwoStates(acc, s), createFreshState());
         persistAllMirrors(merged);
         return merged;
@@ -1144,12 +1171,63 @@
     function persistAllMirrors(stateObj) {
       try {
         stateObj.appVersion = CURRENT_APP_VERSION;
-        stateObj.updatedAtMs = Date.now();
+        stateObj.updatedAtMs = Math.max(Number(stateObj.updatedAtMs || 0), Date.now());
         const serialized = JSON.stringify(stateObj);
         localStorage.setItem(STORAGE_KEY, serialized);
         localStorage.setItem(AUTO_SNAPSHOT_KEY, serialized);
         localStorage.setItem(AUTO_SHADOW_BACKUP_KEY, serialized);
+        localStorage.setItem(PERMANENT_ARCHIVE_KEY, serialized);
+        try { sessionStorage.setItem(PERMANENT_ARCHIVE_KEY, serialized); } catch (e) {}
+        try {
+          if (typeof window.name === 'string' && (!window.name || window.name.startsWith(LIVE_WINDOW_NAME_PREFIX))) {
+            window.name = LIVE_WINDOW_NAME_PREFIX + serialized;
+          }
+        } catch (e) {}
       } catch (e) {}
+    }
+
+    function exportFullDataBackupJson() {
+      try {
+        const payload = JSON.stringify(appState, null, 2);
+        const blob = new Blob([payload], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `walis-food-cafe-backup-${getTodayStr()}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('Poora data backup (.json) download ho gaya!', '💾');
+      } catch (e) {
+        showToast('Backup download nahi ho saka', '⚠️');
+      }
+    }
+
+    function importFullDataBackupJson(event) {
+      const file = event?.target?.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const parsed = JSON.parse(String(e.target?.result || '{}'));
+          if (!parsed || typeof parsed !== 'object') {
+            showToast('Invalid backup file!', '❌');
+            return;
+          }
+          appState = mergeTwoStates(parsed, appState);
+          appState.updatedAtMs = Date.now();
+          window.appState = appState;
+          saveState();
+          renderAllTabs();
+          if (ownerUnlocked) renderOwnerDashboard();
+          showToast('Purana backup data successfully merge & restore ho gaya!', '✅');
+        } catch (err) {
+          showToast('Backup file parhne mein masla aaya', '❌');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
     }
 
     function loadOfflineQueue() {
@@ -1232,7 +1310,6 @@
 
     function isDeviceOwnerApproved() {
       try {
-        if (!appState.syncConfig?.accessKey) return true;
         return localStorage.getItem(CAFE_GATE_VERIFIED_KEY) === 'true';
       } catch (e) {
         return true;
@@ -1246,9 +1323,25 @@
         gate.classList.add('hidden');
         gate.classList.remove('flex');
       } else {
+        const inp = document.getElementById('gate-access-key-input');
+        const err = document.getElementById('gate-error-msg');
+        if (inp) inp.value = '';
+        if (err) err.classList.add('hidden');
         gate.classList.remove('hidden');
         gate.classList.add('flex');
+        setTimeout(() => inp?.focus(), 60);
       }
+    }
+
+    function lockEntireAppNow() {
+      try {
+        localStorage.removeItem(CAFE_GATE_VERIFIED_KEY);
+      } catch (e) {}
+      ownerUnlocked = false;
+      accessLevel = 'none';
+      updateOwnerAuthUI();
+      checkCafeAccessGate();
+      showToast('App lock ho gayi hai! Unlock ke liye PIN / Key dalein.', '🔐');
     }
 
     function unlockCafeAccessGate() {
@@ -1256,14 +1349,20 @@
       const err = document.getElementById('gate-error-msg');
       const val = String(inp?.value || '').trim();
       const validOwner = val === String(appState.ownerPin || '1234');
+      const validStaff = val === String(appState.managerPin || '5678');
       const validKey = appState.syncConfig?.accessKey && val === String(appState.syncConfig.accessKey).trim();
-      if (validOwner || validKey) {
+      if (validOwner || validStaff || validKey) {
         if (document.getElementById('gate-approve-device-check')?.checked) {
           try { localStorage.setItem(CAFE_GATE_VERIFIED_KEY, 'true'); } catch (e) {}
         }
+        if (validOwner) {
+          ownerUnlocked = true;
+          accessLevel = 'owner';
+          updateOwnerAuthUI();
+        }
         if (err) err.classList.add('hidden');
         checkCafeAccessGate();
-        showToast('Device approved & unlocked!', '🛡️');
+        showToast('App unlocked!', '🔓');
       } else if (err) {
         err.classList.remove('hidden');
       }
@@ -1389,7 +1488,7 @@
           txt.textContent = `Syncing (${offlineQueue.length})...`;
           if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
         } else {
-          txt.textContent = 'Online • Auto-Sync';
+          txt.textContent = 'Online • Smart-Sync';
           if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
         }
       }
@@ -1423,7 +1522,39 @@
         if (liveBroadcastChannel) {
           liveBroadcastChannel.postMessage(packet);
         }
+        try {
+          if (window.opener && !window.opener.closed) {
+            window.opener.postMessage({ __walisLiveSync: true, packet }, '*');
+          }
+        } catch (e) {}
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage({ __walisLiveSync: true, packet }, '*');
+          }
+        } catch (e) {}
       } catch (e) {}
+    }
+
+    function acceptIncomingLivePacket(incoming) {
+      if (!incoming || !incoming.snapshot) return;
+      const incGroup = incoming.groupCode || 'WALIS-FOOD-CAFE';
+      const curGroup = appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE';
+      if (incGroup !== curGroup) return;
+      if (Number(incoming.updatedAtMs || 0) <= Number(appState.updatedAtMs || 0)) return;
+      const typing = Boolean(document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName));
+      appState = mergeTwoStates(incoming.snapshot, appState);
+      appState.updatedAtMs = Math.max(Number(incoming.updatedAtMs || 0), Number(appState.updatedAtMs || 0));
+      window.appState = appState;
+      const nowTime = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      appState.syncConfig.lastSyncedAt = nowTime;
+      lastPullStatus = `Live Sync @ ${nowTime}`;
+      persistAllMirrors(appState);
+      updateNetworkStatusUI();
+      if (!typing) {
+        renderAllTabs();
+        if (accessLevel === 'owner' || accessLevel === 'delegated') renderMenuOwnerTab();
+        if (ownerUnlocked) renderOwnerDashboard();
+      }
     }
 
     function setupLiveBroadcastListeners() {
@@ -1431,45 +1562,27 @@
         if ('BroadcastChannel' in window && !liveBroadcastChannel) {
           liveBroadcastChannel = new BroadcastChannel(LIVE_BROADCAST_CHANNEL);
           liveBroadcastChannel.onmessage = (ev) => {
-            const incoming = ev?.data;
-            if (!incoming || !incoming.snapshot) return;
-            const incGroup = incoming.groupCode || 'WALIS-FOOD-CAFE';
-            const curGroup = appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE';
-            if (incGroup !== curGroup) return;
-            if (Number(incoming.updatedAtMs || 0) <= Number(appState.updatedAtMs || 0)) return;
-            const typing = Boolean(document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName));
-            appState = mergeTwoStates(incoming.snapshot, appState);
-            window.appState = appState;
-            appState.syncConfig.lastSyncedAt = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-            lastPullStatus = `Live Instant @ ${appState.syncConfig.lastSyncedAt}`;
-            persistAllMirrors(appState);
-            updateNetworkStatusUI();
-            if (!typing) {
-              renderAllTabs();
-              if (accessLevel === 'owner' || accessLevel === 'delegated') renderMenuOwnerTab();
-              if (ownerUnlocked) renderOwnerDashboard();
-            }
+            acceptIncomingLivePacket(ev?.data);
           };
         }
       } catch (e) {}
+
+      window.addEventListener('message', (ev) => {
+        if (ev?.data && ev.data.__walisLiveSync && ev.data.packet) {
+          acceptIncomingLivePacket(ev.data.packet);
+        }
+      });
 
       window.addEventListener('storage', (ev) => {
         try {
           if (!ev || (ev.key !== STORAGE_KEY && ev.key !== AUTO_SNAPSHOT_KEY) || !ev.newValue) return;
           const parsed = JSON.parse(ev.newValue);
           if (!parsed || typeof parsed !== 'object') return;
-          if (Number(parsed.updatedAtMs || 0) <= Number(appState.updatedAtMs || 0)) return;
-          const typing = Boolean(document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName));
-          appState = mergeTwoStates(parsed, appState);
-          window.appState = appState;
-          appState.syncConfig.lastSyncedAt = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-          lastPullStatus = `Tab Sync @ ${appState.syncConfig.lastSyncedAt}`;
-          updateNetworkStatusUI();
-          if (!typing) {
-            renderAllTabs();
-            if (accessLevel === 'owner' || accessLevel === 'delegated') renderMenuOwnerTab();
-            if (ownerUnlocked) renderOwnerDashboard();
-          }
+          acceptIncomingLivePacket({
+            groupCode: parsed.syncConfig?.groupCode || 'WALIS-FOOD-CAFE',
+            updatedAtMs: parsed.updatedAtMs || Date.now(),
+            snapshot: parsed
+          });
         } catch (e) {}
       });
     }
@@ -1534,6 +1647,16 @@
         .replace(/[^a-zA-Z0-9_-]/g, '_');
       if (clean.endsWith('.json')) return clean;
       return `${clean}/${group}.json`;
+    }
+
+    function buildFirebaseMetaUrl(rawEndpoint) {
+      const clean = String(rawEndpoint || '').trim().replace(/\/+$/, '');
+      if (!/firebaseio\.com|firebasedatabase\.app/i.test(clean)) return '';
+      const group = String(appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE')
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, '_');
+      if (clean.endsWith('.json')) return clean.replace(/\.json$/, '/updatedAtMs.json');
+      return `${clean}/${group}/updatedAtMs.json`;
     }
 
     async function pushSnapshotToEndpoint(endpoint, payloadObj) {
@@ -1601,6 +1724,18 @@
       for (const endpoint of endpoints) {
         try {
           const fbUrl = buildFirebaseJsonUrl(endpoint);
+          if (silent && fbUrl) {
+            const metaUrl = buildFirebaseMetaUrl(endpoint);
+            if (metaUrl) {
+              const metaRes = await fetch(metaUrl, { cache: 'no-store' });
+              if (metaRes.ok) {
+                const remoteTs = Number(await metaRes.json()) || 0;
+                if (remoteTs > 0 && remoteTs <= Number(appState.updatedAtMs || 0)) {
+                  return;
+                }
+              }
+            }
+          }
           const targetUrl = fbUrl || `${endpoint}${endpoint.includes('?') ? '&' : '?'}_t=${Date.now()}`;
           const res = await fetch(targetUrl, { cache: 'no-store' });
           if (!res.ok) continue;
@@ -1758,10 +1893,10 @@
       });
       grid.innerHTML = filtered.map(item => `
         <button type="button" onclick="addItemToCart('${item.id}')"
-          class="text-left p-3 rounded-2xl border border-zinc-200 bg-zinc-50 hover:bg-amber-50 hover:border-amber-400 transition flex flex-col justify-between gap-1.5 shadow-sm">
+          class="text-left p-3 rounded-2xl border border-zinc-200 hover:border-amber-400 bg-zinc-50 hover:bg-amber-50/40 transition flex flex-col justify-between gap-2 shadow-2xs">
           <div>
-            <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">${item.category}</span>
-            <span class="text-xs sm:text-sm font-extrabold text-zinc-900 leading-snug block mt-0.5">${item.name}</span>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-zinc-400 block">${item.category}</span>
+            <span class="text-xs sm:text-sm font-extrabold text-zinc-900 line-clamp-2">${item.name}</span>
           </div>
           <div class="flex items-center justify-between pt-1">
             <span class="text-xs sm:text-sm font-extrabold text-emerald-700">Rs. ${item.price}</span>
@@ -2462,7 +2597,17 @@
       document.getElementById('inventory-table-body').innerHTML = appState.ingredients.filter(i => i.name.toLowerCase().includes(q)).map(ing => {
         const r = appState.inventory[ing.id] || { added: 0, used: 0 };
         const rem = Number((r.added - r.used).toFixed(3));
-        return `<tr><td class="py-2 px-3 font-bold">${ing.name}</td><td class="py-2 px-3 text-center text-emerald-700">+${formatStockAmount(r.added, ing.unit)}</td><td class="py-2 px-3 text-center text-rose-600">-${formatStockAmount(r.used, ing.unit)}</td><td class="py-2 px-3 text-center font-extrabold">${formatStockAmount(rem, ing.unit)}</td><td class="py-2 px-3 text-right"><button type="button" onclick="quickAddStock('${ing.id}', 5)" class="px-2 py-1 rounded bg-zinc-100 text-xs font-bold">+5</button></td></tr>`;
+        return `<tr>
+          <td class="py-2 px-3 font-bold">${ing.name}</td>
+          <td class="py-2 px-3 text-center text-emerald-700">+${formatStockAmount(r.added, ing.unit)}</td>
+          <td class="py-2 px-3 text-center text-rose-600">-${formatStockAmount(r.used, ing.unit)}</td>
+          <td class="py-2 px-3 text-center font-extrabold">${formatStockAmount(rem, ing.unit)}</td>
+          <td class="py-2 px-3 text-right whitespace-nowrap space-x-1">
+            <button type="button" onclick="adjustStockOneByOne('${ing.id}', -1)" title="Decrease by 1" class="px-2 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 text-xs font-extrabold">-</button>
+            <button type="button" onclick="adjustStockOneByOne('${ing.id}', 1)" title="Increase by 1" class="px-2 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-xs font-extrabold">+</button>
+            <button type="button" onclick="quickAddStock('${ing.id}', 5)" class="px-2 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-xs font-bold">+5</button>
+          </td>
+        </tr>`;
       }).join('');
       document.getElementById('recent-purchases-list').innerHTML = appState.purchases.slice(0, 8).map(p => `<div class="p-2 rounded bg-zinc-50 border text-xs flex justify-between"><span><strong>${p.ingName}</strong> +${p.qty} (${p.date})</span><strong>Rs. ${p.cost}</strong></div>`).join('') || `<div class="text-xs text-zinc-400 text-center">No purchases</div>`;
       renderFridgeInventorySection();
@@ -2476,7 +2621,16 @@
         const f = appState.fridgeInventory[d.id] || { added: 0, used: 0 };
         const rem = Number((f.added - f.used).toFixed(3));
         tot += Math.max(0, rem);
-        return `<tr><td class="py-2 px-3 font-bold">${d.name}</td><td class="py-2 px-3 text-center">${getRemainingIngredientStock(d.id)}</td><td class="py-2 px-3 text-center text-rose-600">-${f.used || 0}</td><td class="py-2 px-3 text-center font-extrabold">${rem}</td></tr>`;
+        return `<tr>
+          <td class="py-2 px-3 font-bold">${d.name}</td>
+          <td class="py-2 px-3 text-center">${getRemainingIngredientStock(d.id)}</td>
+          <td class="py-2 px-3 text-center text-rose-600">-${f.used || 0}</td>
+          <td class="py-2 px-3 text-center font-extrabold">${rem}</td>
+          <td class="py-2 px-3 text-right whitespace-nowrap space-x-1">
+            <button type="button" onclick="adjustFridgeStockOneByOne('${d.id}', -1)" class="px-2 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 text-xs font-extrabold">-</button>
+            <button type="button" onclick="adjustFridgeStockOneByOne('${d.id}', 1)" class="px-2 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-xs font-extrabold">+</button>
+          </td>
+        </tr>`;
       }).join('');
       document.getElementById('fridge-total-badge').textContent = `Total in Fridge: ${tot}`;
     }
@@ -2512,6 +2666,38 @@
       if (!appState.inventory[id]) appState.inventory[id] = { added: 0, used: 0 };
       appState.inventory[id].added = Number((appState.inventory[id].added + qty).toFixed(4));
       saveState(); renderStockTab(); showToast(`+${qty} added!`, '➕');
+    }
+
+    function adjustStockOneByOne(id, delta) {
+      if (!appState.inventory[id]) appState.inventory[id] = { added: 0, used: 0 };
+      const step = Number(delta) || 0;
+      if (step > 0) {
+        appState.inventory[id].added = Number((Number(appState.inventory[id].added || 0) + step).toFixed(3));
+      } else if (step < 0) {
+        const rem = getRemainingIngredientStock(id);
+        if (rem <= 0) {
+          showToast('Stock pehle hi 0 hai!', '⚠️');
+          return;
+        }
+        appState.inventory[id].used = Number((Number(appState.inventory[id].used || 0) + Math.abs(step)).toFixed(3));
+      }
+      saveState();
+      enqueueSharedRecord('STOCK_ADJUSTED_ONE_BY_ONE', { id, delta: step }, true);
+      renderStockTab();
+      showToast(`${step > 0 ? '+1' : '-1'} stock updated!`, step > 0 ? '➕' : '➖');
+    }
+
+    function adjustFridgeStockOneByOne(id, delta) {
+      if (!appState.fridgeInventory[id]) appState.fridgeInventory[id] = { added: 0, used: 0 };
+      const step = Number(delta) || 0;
+      const f = appState.fridgeInventory[id];
+      const rem = Number((Number(f.added || 0) - Number(f.used || 0)).toFixed(3));
+      if (step < 0 && rem <= 0) { showToast('Fridge stock pehle hi 0 hai!', '⚠️'); return; }
+      if (step > 0) f.added = Number((Number(f.added || 0) + step).toFixed(3));
+      else f.used = Number((Number(f.used || 0) + Math.abs(step)).toFixed(3));
+      saveState();
+      enqueueSharedRecord('FRIDGE_ADJUSTED_ONE_BY_ONE', { id, delta: step }, true);
+      renderStockTab();
     }
 
     function renderMenuOwnerTab() {
@@ -2683,8 +2869,17 @@
 
     async function runAutoSyncCycle() {
       try {
-        if (!navigator.onLine || !isDeviceOwnerApproved()) return;
+        const latestLocal = loadState();
+        if (Number(latestLocal.updatedAtMs || 0) > Number(appState.updatedAtMs || 0)) {
+          acceptIncomingLivePacket({
+            groupCode: latestLocal.syncConfig?.groupCode || 'WALIS-FOOD-CAFE',
+            updatedAtMs: latestLocal.updatedAtMs,
+            snapshot: latestLocal
+          });
+        }
+        if (!navigator.onLine) return;
         if (offlineQueue.length > 0) await syncOfflineQueueNow(true);
+        if (document.hidden) return;
         await pullLatestFromCloudNow(true);
       } catch (e) {}
     }
@@ -2694,7 +2889,7 @@
       setupLiveBroadcastListeners();
       renderAllTabs();
       runAutoSyncCycle();
-      setInterval(runAutoSyncCycle, 3000);
+      setInterval(runAutoSyncCycle, 10000);
     });
   </script>
 </body>
