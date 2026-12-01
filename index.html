@@ -995,13 +995,21 @@
     const CAFE_GATE_VERIFIED_KEY = 'walis_food_cafe_gate_verified_v1';
     const LIVE_BROADCAST_CHANNEL = 'walis_food_cafe_live_channel_v1';
     const LIVE_WINDOW_NAME_PREFIX = 'WALIS_CAFE_SHARED_STATE_V1::';
-    const CURRENT_APP_VERSION = '5.10.0';
+    const CURRENT_APP_VERSION = '5.13.0';
     const NOTE_DENOMS = [5000, 1000, 500, 100, 50, 20, 10, 1];
 
     function createFreshState() {
       const inv = {};
       const fridgeInv = {};
-      DEFAULT_INGREDIENTS.forEach(ing => {
+      const seededIngredients = JSON.parse(JSON.stringify(DEFAULT_INGREDIENTS)).map((ing, idx) => ({
+        ...ing,
+        sortOrder: idx + 1
+      }));
+      const seededMenu = JSON.parse(JSON.stringify(DEFAULT_MENU_ITEMS)).map((item, idx) => ({
+        ...item,
+        sortOrder: idx + 1
+      }));
+      seededIngredients.forEach(ing => {
         inv[ing.id] = { added: 0, used: 0 };
         if (ing.category === 'Cold Drinks') fridgeInv[ing.id] = { added: 0, used: 0 };
       });
@@ -1010,8 +1018,8 @@
         ownerPin: '1234',
         managerPin: '5678',
         nextOrderNumber: 1001,
-        menu: JSON.parse(JSON.stringify(DEFAULT_MENU_ITEMS)),
-        ingredients: JSON.parse(JSON.stringify(DEFAULT_INGREDIENTS)),
+        menu: seededMenu,
+        ingredients: seededIngredients,
         inventory: inv,
         fridgeInventory: fridgeInv,
         orders: [],
@@ -1049,27 +1057,41 @@
       const a = primary && typeof primary === 'object' ? primary : {};
       const b = secondary && typeof secondary === 'object' ? secondary : {};
 
-      const mergedMenu = JSON.parse(JSON.stringify(base.menu));
-      [b.menu, a.menu].forEach(list => {
-        if (!Array.isArray(list)) return;
-        list.forEach(item => {
-          if (!item || !item.name) return;
-          const idx = mergedMenu.findIndex(m => m.id === item.id || m.name.toLowerCase().trim() === String(item.name).toLowerCase().trim());
-          if (idx !== -1) mergedMenu[idx] = { ...mergedMenu[idx], ...item };
-          else mergedMenu.unshift(item);
-        });
-      });
+      const primaryTs = Number(a.updatedAtMs || 0);
+      const secondaryTs = Number(b.updatedAtMs || 0);
+      const newer = primaryTs >= secondaryTs ? a : b;
+      const older = primaryTs >= secondaryTs ? b : a;
 
-      const mergedIngredients = JSON.parse(JSON.stringify(base.ingredients));
-      [b.ingredients, a.ingredients].forEach(list => {
+      const menuMap = new Map();
+      base.menu.forEach(m => menuMap.set(m.id, { ...m }));
+      [older.menu, newer.menu].forEach(list => {
         if (!Array.isArray(list)) return;
-        list.forEach(ing => {
-          if (!ing || !ing.id) return;
-          const idx = mergedIngredients.findIndex(x => x.id === ing.id);
-          if (idx !== -1) mergedIngredients[idx] = { ...mergedIngredients[idx], ...ing };
-          else mergedIngredients.unshift(ing);
+        list.forEach((item, idx) => {
+          if (!item || !item.name) return;
+          const existing = menuMap.get(item.id) || Array.from(menuMap.values()).find(x => x.name.toLowerCase().trim() === String(item.name).toLowerCase().trim());
+          const key = existing ? existing.id : item.id;
+          const preservedSort = existing && typeof existing.sortOrder === 'number'
+            ? existing.sortOrder
+            : (typeof item.sortOrder === 'number' ? item.sortOrder : (1000 + idx));
+          menuMap.set(key, { ...(existing || {}), ...item, id: key, sortOrder: preservedSort });
         });
       });
+      const mergedMenu = Array.from(menuMap.values()).sort((x, y) => (Number(x.sortOrder || 9999) - Number(y.sortOrder || 9999)));
+
+      const ingMap = new Map();
+      base.ingredients.forEach(i => ingMap.set(i.id, { ...i }));
+      [older.ingredients, newer.ingredients].forEach(list => {
+        if (!Array.isArray(list)) return;
+        list.forEach((ing, idx) => {
+          if (!ing || !ing.id) return;
+          const existing = ingMap.get(ing.id);
+          const preservedSort = existing && typeof existing.sortOrder === 'number'
+            ? existing.sortOrder
+            : (typeof ing.sortOrder === 'number' ? ing.sortOrder : (1000 + idx));
+          ingMap.set(ing.id, { ...(existing || {}), ...ing, sortOrder: preservedSort });
+        });
+      });
+      const mergedIngredients = Array.from(ingMap.values()).sort((x, y) => (Number(x.sortOrder || 9999) - Number(y.sortOrder || 9999)));
 
       const mergedInventory = { ...base.inventory };
       [b.inventory, a.inventory].forEach(invObj => {
@@ -1599,121 +1621,34 @@
       if (window.__walisCloudEngine && window.__walisCloudEngine.ready) {
         window.__walisCloudEngine.pushState(appState);
       }
-    }
-
-    window.applyBuiltInCloudSnapshot = function (remoteState, remoteUpdatedMs) {
-      if (!remoteState || typeof remoteState !== 'object') return;
-      const incomingMs = Number(remoteUpdatedMs || remoteState.updatedAtMs || 0);
-      const localMs = Number(appState.updatedAtMs || 0);
-      if (incomingMs <= localMs) return;
-      const typing = Boolean(document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName));
-      appState = mergeTwoStates(remoteState, appState);
-      appState.updatedAtMs = incomingMs;
-      window.appState = appState;
-      const nowTime = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      appState.syncConfig.lastSyncedAt = nowTime;
-      lastPullStatus = `Built-In Live @ ${nowTime}`;
-      persistAllMirrors(appState);
-      updateNetworkStatusUI();
-      if (!typing) {
-        renderAllTabs();
-        if (accessLevel === 'owner' || accessLevel === 'delegated') renderMenuOwnerTab();
-        if (ownerUnlocked) renderOwnerDashboard();
+      const ep = String(appState.syncConfig?.endpointUrl || '').trim();
+      if (ep && navigator.onLine) {
+        pushSnapshotToEndpoint(ep, {
+          groupCode: appState.syncConfig.groupCode || 'WALIS-FOOD-CAFE',
+          appVersion: CURRENT_APP_VERSION,
+          updatedAtMs: appState.updatedAtMs,
+          snapshot: appState
+        });
       }
-    };
-
-    function saveSyncSettings() {
-      if (!ownerUnlocked) return;
-      const code = (document.getElementById('shared-team-code')?.value || '').trim() || 'WALIS-FOOD-CAFE';
-      const ep = (document.getElementById('shared-sync-endpoint')?.value || '').trim();
-      const key = (document.getElementById('shared-cafe-access-key')?.value || '').trim();
-      appState.syncConfig.groupCode = code;
-      appState.syncConfig.endpointUrl = ep;
-      appState.syncConfig.accessKey = key;
-      saveState();
-      if (window.__walisCloudEngine && window.__walisCloudEngine.ready) {
-        window.__walisCloudEngine.subscribeToGroup(code);
-        window.__walisCloudEngine.pushState(appState);
-      }
-      updateNetworkStatusUI();
-      showToast('Live sync settings saved & synced!', '⚡');
     }
 
     function getActiveSyncEndpoints() {
-      const configured = String(appState.syncConfig?.endpointUrl || '').trim();
-      return configured ? [configured] : [];
+      const ep = String(appState.syncConfig?.endpointUrl || '').trim();
+      return ep ? [ep] : [];
     }
 
-    function buildFirebaseJsonUrl(rawEndpoint) {
-      const clean = String(rawEndpoint || '').trim().replace(/\/+$/, '');
-      if (!/firebaseio\.com|firebasedatabase\.app/i.test(clean)) return '';
-      const group = String(appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE')
-        .trim()
-        .replace(/[^a-zA-Z0-9_-]/g, '_');
-      if (clean.endsWith('.json')) return clean;
-      return `${clean}/${group}.json`;
-    }
-
-    function buildFirebaseMetaUrl(rawEndpoint) {
-      const clean = String(rawEndpoint || '').trim().replace(/\/+$/, '');
-      if (!/firebaseio\.com|firebasedatabase\.app/i.test(clean)) return '';
-      const group = String(appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE')
-        .trim()
-        .replace(/[^a-zA-Z0-9_-]/g, '_');
-      if (clean.endsWith('.json')) return clean.replace(/\.json$/, '/updatedAtMs.json');
-      return `${clean}/${group}/updatedAtMs.json`;
-    }
-
-    async function pushSnapshotToEndpoint(endpoint, payloadObj) {
-      if (!endpoint) return false;
-      const bodyPayload = JSON.stringify(payloadObj);
-
-      const fbUrl = buildFirebaseJsonUrl(endpoint);
-      if (fbUrl) {
-        try {
-          const fbRes = await fetch(fbUrl, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: bodyPayload
-          });
-          if (fbRes.ok) return true;
-        } catch (e) {}
-      }
-
-      try {
-        const sep = endpoint.includes('?') ? '&' : '?';
-        const compactPayload = JSON.stringify({
-          groupCode: payloadObj.groupCode,
-          appVersion: payloadObj.appVersion,
-          pushedAt: new Date().toISOString(),
-          updatedAtMs: payloadObj.snapshot?.updatedAtMs || Date.now(),
-          orders: payloadObj.snapshot?.orders || [],
-          expenses: payloadObj.snapshot?.expenses || [],
-          ownerFixedExpenses: payloadObj.snapshot?.ownerFixedExpenses || [],
-          purchases: payloadObj.snapshot?.purchases || [],
-          inventory: payloadObj.snapshot?.inventory || {},
-          fridgeInventory: payloadObj.snapshot?.fridgeInventory || {},
-          menu: payloadObj.snapshot?.menu || [],
-          nextOrderNumber: payloadObj.snapshot?.nextOrderNumber || 1001
-        });
-        const getUrl = `${endpoint}${sep}action=save&payload=${encodeURIComponent(compactPayload)}&_t=${Date.now()}`;
-        if (getUrl.length < 7800) {
-          await fetch(getUrl, { mode: 'no-cors', cache: 'no-store' });
-          return true;
-        }
-      } catch (e) {}
-
-      try {
-        await fetch(endpoint, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: bodyPayload
-        });
-        return true;
-      } catch (e) {
-        return false;
-      }
+    function saveSyncSettings() {
+      const groupInp = document.getElementById('shared-team-code');
+      const epInp = document.getElementById('shared-sync-endpoint');
+      const keyInp = document.getElementById('shared-cafe-access-key');
+      if (!appState.syncConfig) appState.syncConfig = {};
+      appState.syncConfig.groupCode = (groupInp?.value || 'WALIS-FOOD-CAFE').trim() || 'WALIS-FOOD-CAFE';
+      appState.syncConfig.endpointUrl = (epInp?.value || '').trim();
+      if (keyInp) appState.syncConfig.accessKey = (keyInp.value || '').trim();
+      saveState();
+      updateNetworkStatusUI();
+      showToast('Sync settings saved!', '☁️');
+      syncOfflineQueueNow(false);
     }
 
     async function pullLatestFromCloudNow(silent = false) {
@@ -1723,7 +1658,7 @@
       }
       const endpoints = getActiveSyncEndpoints();
       if (!endpoints.length) {
-        if (!silent) showToast('Built-in real-time sync active hai!', '⚡');
+        if (!silent) showToast('Pehle Cloud / Firebase URL save karein', '⚠️');
         return;
       }
       for (const endpoint of endpoints) {
@@ -1744,26 +1679,213 @@
           const targetUrl = fbUrl || `${endpoint}${endpoint.includes('?') ? '&' : '?'}_t=${Date.now()}`;
           const res = await fetch(targetUrl, { cache: 'no-store' });
           if (!res.ok) continue;
-          const remote = await res.json();
-          const remoteState = remote && remote.snapshot ? remote.snapshot : remote;
-          if (remoteState && typeof remoteState === 'object') {
-            const typing = Boolean(document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName));
-            appState = mergeTwoStates(remoteState, appState);
+          const rawData = await res.json();
+          const remoteSnap = rawData && rawData.snapshot ? rawData.snapshot : rawData;
+          if (!remoteSnap || typeof remoteSnap !== 'object') continue;
+          const remoteTs = Number(rawData?.updatedAtMs || remoteSnap.updatedAtMs || 0);
+          if (remoteTs > Number(appState.updatedAtMs || 0) || !silent) {
+            appState = mergeTwoStates(remoteSnap, appState);
+            appState.updatedAtMs = Math.max(remoteTs, Number(appState.updatedAtMs || 0));
             window.appState = appState;
             const nowTime = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
             appState.syncConfig.lastSyncedAt = nowTime;
             lastPullStatus = `Pulled @ ${nowTime}`;
             persistAllMirrors(appState);
             updateNetworkStatusUI();
-            if (!typing) {
-              renderAllTabs();
-              if (accessLevel === 'owner' || accessLevel === 'delegated') renderMenuOwnerTab();
-              if (ownerUnlocked) renderOwnerDashboard();
-            }
-            if (!silent) showToast('Latest data pull ho gaya!', '⬇️');
-            return;
+            renderAllTabs();
+            if (accessLevel === 'owner' || accessLevel === 'delegated') renderMenuOwnerTab();
+            if (ownerUnlocked) renderOwnerDashboard();
+            if (!silent) showToast('Latest cloud data pull & merge ho gaya!', '⬇️');
           }
+        } catch (e) {
+          lastPullStatus = 'Pull error';
+          updateNetworkStatusUI();
+          if (!silent) showToast('Cloud pull mein masla aaya', '⚠️');
+        }
+      }
+    }
+
+    function buildFirebaseJsonUrl(rawEndpoint) {
+      let clean = String(rawEndpoint || '').trim().replace(/\/+$/, '');
+      if (!/firebaseio\.com|firebasedatabase\.app/i.test(clean)) return '';
+      const group = String(appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE')
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, '_');
+      if (clean.endsWith('.json')) return clean;
+      const groupSuffix = `/${group}`;
+      if (clean.endsWith(groupSuffix)) return `${clean}.json`;
+      return `${clean}/${group}.json`;
+    }
+
+    function buildFirebaseMetaUrl(rawEndpoint) {
+      const jsonUrl = buildFirebaseJsonUrl(rawEndpoint);
+      if (!jsonUrl) return '';
+      return jsonUrl.replace(/\.json$/, '/updatedAtMs.json');
+    }
+
+    async function pushSnapshotToEndpoint(endpoint, payloadObj) {
+      if (!endpoint) return false;
+      const ts = Number(payloadObj?.updatedAtMs || payloadObj?.snapshot?.updatedAtMs || Date.now());
+      const safePayload = {
+        groupCode: String(payloadObj?.groupCode || appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE'),
+        appVersion: CURRENT_APP_VERSION,
+        updatedAtMs: ts,
+        snapshot: payloadObj?.snapshot || appState
+      };
+      const bodyPayload = JSON.stringify(safePayload);
+
+      const fbUrl = buildFirebaseJsonUrl(endpoint);
+      if (fbUrl) {
+        try {
+          const fbRes = await fetch(fbUrl, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: bodyPayload
+          });
+          if (!fbRes.ok) {
+            lastPushStatus = `Firebase HTTP ${fbRes.status}`;
+            updateNetworkStatusUI();
+            return false;
+          }
+          const metaUrl = buildFirebaseMetaUrl(endpoint);
+          if (metaUrl) {
+            await fetch(metaUrl, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(ts)
+            }).catch(() => {});
+          }
+          return true;
+        } catch (e) {
+          lastPushStatus = 'Network / CORS blocked';
+          updateNetworkStatusUI();
+          return false;
+        }
+      }
+
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: bodyPayload
+        });
+        return res.ok || res.type === 'opaque';
+      } catch (e) {
+        try {
+          await fetch(endpoint, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: bodyPayload
+          });
+          return true;
+        } catch (err2) {
+          lastPushStatus = 'Webhook error';
+          updateNetworkStatusUI();
+          return false;
+        }
+      }
+    }
+
+    async function syncOfflineQueueNow(silent = false) {
+      updateNetworkStatusUI();
+      if (!navigator.onLine) {
+        if (!silent) showToast(`Offline: ${offlineQueue.length} queued`, '📴');
+        return;
+      }
+
+      const payloadToSend = {
+        groupCode: appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE',
+        appVersion: CURRENT_APP_VERSION,
+        updatedAtMs: Number(appState.updatedAtMs || Date.now()),
+        records: offlineQueue,
+        snapshot: appState
+      };
+
+      let builtInOk = false;
+      if (window.__walisCloudEngine && window.__walisCloudEngine.ready) {
+        builtInOk = await window.__walisCloudEngine.pushState(appState);
+      }
+
+      const endpoints = getActiveSyncEndpoints();
+      if (!endpoints.length) {
+        offlineQueue = [];
+        saveOfflineQueue(offlineQueue);
+        const nowTime = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        appState.syncConfig.lastSyncedAt = nowTime;
+        lastPushStatus = builtInOk ? `Cloud @ ${nowTime}` : `Local Live @ ${nowTime}`;
+        persistAllMirrors(appState);
+        updateNetworkStatusUI();
+        if (!silent) showToast(builtInOk ? 'Cloud sync ho gaya!' : 'Local & open tabs sync ho gaye!', '✅');
+        return;
+      }
+
+      let anyPushed = false;
+      for (const ep of endpoints) {
+        const ok = await pushSnapshotToEndpoint(ep, payloadToSend);
+        if (ok) anyPushed = true;
+      }
+
+      if (!anyPushed && !builtInOk) {
+        lastPushStatus = 'Push failed — check URL / Rules';
+        updateNetworkStatusUI();
+        if (!silent) showToast('Push error! Firebase URL aur Rules (.write: true) check karein.', '❌');
+        return;
+      }
+
+      const count = offlineQueue.length;
+      offlineQueue = [];
+      saveOfflineQueue(offlineQueue);
+      const nowTime = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      appState.syncConfig.lastSyncedAt = nowTime;
+      lastPushStatus = count > 0 ? `Pushed ${count} rec @ ${nowTime}` : `Pushed @ ${nowTime}`;
+      persistAllMirrors(appState);
+      updateNetworkStatusUI();
+      if (!silent) showToast(count > 0 ? `${count} records pushed!` : 'Live data pushed to cloud!', '☁️');
+    }
+
+    function buildFirebaseMetaUrl(rawEndpoint) {
+      const clean = String(rawEndpoint || '').trim().replace(/\/+$/, '');
+      if (!/firebaseio\.com|firebasedatabase\.app/i.test(clean)) return '';
+      const group = String(appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE')
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, '_');
+      if (clean.endsWith('.json')) return clean.replace(/\.json$/, '/updatedAtMs.json');
+      return `${clean}/${group}/updatedAtMs.json`;
+    }
+
+    async function pushSnapshotToEndpoint(endpoint, payloadObj) {
+      if (!endpoint) return false;
+      const bodyPayload = JSON.stringify(payloadObj);
+
+      const fbUrl = buildFirebaseJsonUrl(endpoint);
+      if (fbUrl) {
+        try {
+          const metaUrl = buildFirebaseMetaUrl(endpoint);
+          if (metaUrl) {
+            fetch(metaUrl, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(Number(payloadObj.updatedAtMs || payloadObj.snapshot?.updatedAtMs || Date.now()))
+            }).catch(() => {});
+          }
+          const fbRes = await fetch(fbUrl, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: bodyPayload
+          });
+          if (fbRes.ok) return true;
         } catch (e) {}
+      }
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: bodyPayload
+        });
+        return res.ok;
+      } catch (e) {
+        return false;
       }
     }
 
@@ -2729,8 +2851,9 @@
 
     function ownerAddNewMenuItem(e) {
       e.preventDefault();
-      const item = { id: 'ITEM_' + Date.now(), name: document.getElementById('new-item-name').value.trim(), category: document.getElementById('new-item-cat').value, price: Number(document.getElementById('new-item-price').value) || 0, recipe: [{ ingId: document.getElementById('new-item-recipe-ing').value, qty: 1 }] };
-      appState.menu.unshift(item);
+      const maxSort = (appState.menu || []).reduce((m, x) => Math.max(m, Number(x.sortOrder || 0)), 0);
+      const item = { id: 'ITEM_' + Date.now(), sortOrder: maxSort + 1, name: document.getElementById('new-item-name').value.trim(), category: document.getElementById('new-item-cat').value, price: Number(document.getElementById('new-item-price').value) || 0, recipe: [{ ingId: document.getElementById('new-item-recipe-ing').value, qty: 1 }] };
+      appState.menu.push(item);
       document.getElementById('new-item-name').value = ''; document.getElementById('new-item-price').value = '';
       saveState(); enqueueSharedRecord('MENU_ADDED', item, true); renderOwnerMenuTable(); renderPosMenu();
     }
@@ -2740,17 +2863,20 @@
       const price = Number(document.getElementById('drink-price-input').value) || 0;
       const openQ = Number(document.getElementById('drink-opening-qty').value) || 0;
       const id = 'DRK_' + Date.now();
-      appState.ingredients.unshift({ id, name, category: 'Cold Drinks', unit: 'Pcs' });
+      const maxIngSort = (appState.ingredients || []).reduce((m, x) => Math.max(m, Number(x.sortOrder || 0)), 0);
+      const maxMenuSort = (appState.menu || []).reduce((m, x) => Math.max(m, Number(x.sortOrder || 0)), 0);
+      appState.ingredients.push({ id, sortOrder: maxIngSort + 1, name, category: 'Cold Drinks', unit: 'Pcs' });
       appState.inventory[id] = { added: openQ, used: 0 };
       appState.fridgeInventory[id] = { added: 0, used: 0 };
-      appState.menu.unshift({ id: 'ITEM_' + Date.now(), name, category: 'Drinks & Cakes', price, recipe: [{ ingId: id, qty: 1 }] });
+      appState.menu.push({ id: 'ITEM_' + Date.now(), sortOrder: maxMenuSort + 1, name, category: 'Drinks & Cakes', price, recipe: [{ ingId: id, qty: 1 }] });
       document.getElementById('drink-company-input').value = ''; document.getElementById('drink-size-input').value = ''; document.getElementById('drink-price-input').value = '';
       saveState(); renderOwnerMenuTable(); renderStockTab(); renderPosMenu();
     }
     function ownerAddRawIngredient(e) {
       e.preventDefault();
       const id = 'ING_' + Date.now();
-      appState.ingredients.unshift({ id, name: document.getElementById('new-ing-name').value.trim(), category: document.getElementById('new-ing-cat').value, unit: document.getElementById('new-ing-unit').value });
+      const maxIngSort = (appState.ingredients || []).reduce((m, x) => Math.max(m, Number(x.sortOrder || 0)), 0);
+      appState.ingredients.push({ id, sortOrder: maxIngSort + 1, name: document.getElementById('new-ing-name').value.trim(), category: document.getElementById('new-ing-cat').value, unit: document.getElementById('new-ing-unit').value });
       appState.inventory[id] = { added: Number(document.getElementById('new-ing-opening').value) || 0, used: 0 };
       document.getElementById('new-ing-name').value = '';
       saveState(); renderMenuOwnerTab(); renderStockTab();
