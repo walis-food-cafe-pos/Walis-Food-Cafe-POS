@@ -2314,6 +2314,27 @@
       runAutoSyncCycle();
       setInterval(runAutoSyncCycle, 3000);
     });
-  </script>
+  <script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js";
+  import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-database.js";
+
+  const firebaseConfig = {
+  apiKey: "AIzaSyCc6xzw1dobTf89i4tnKSgorKfFeZiWnPY",
+  authDomain: "cafe-pos-sync1.firebaseapp.com",
+  databaseURL: "https://cafe-pos-sync1-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "cafe-pos-sync1",
+  storageBucket: "cafe-pos-sync1.firebasestorage.app",
+  messagingSenderId: "100645712259",
+  appId: "1:100645712259:web:b3df0ce04239195bb786b6",
+  measurementId: "G-Q217TTEQ5G"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
+
+  // Agar aapke purane JS functions bahar likhe hain to unhein yahan se access karne ke liye:
+  window.firebaseDB = { db, ref, set, onValue };
+</script> 
+</script>
 </body>
 </html>
