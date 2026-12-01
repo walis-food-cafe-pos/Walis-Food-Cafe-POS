@@ -126,7 +126,7 @@
         <button id="network-sync-badge" type="button" onclick="syncOfflineQueueNow(false)"
           class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1.5">
           <span id="network-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
-          <span id="network-status-text">Online • Smart-Sync</span>
+          <span id="network-status-text">Online • Auto-Sync</span>
         </button>
 
         <span id="owner-status-badge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-zinc-800 text-zinc-300 border border-zinc-700">
@@ -599,11 +599,11 @@
         <div class="bg-zinc-900 text-white rounded-2xl p-4 sm:p-5 border border-zinc-800 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 class="text-sm sm:text-base font-extrabold text-amber-400">⚡ Smart Real-Time Cloud Sync (Low Bandwidth • Laptop + Mobile)</h3>
-              <p class="text-xs text-zinc-400">Har 10 second mein sirf timestamp check hota hai — data sirf tabhi download hota hai jab kahin koi naya bill ya stock change save ho!</p>
+              <h3 class="text-sm sm:text-base font-extrabold text-amber-400">⚡ Auto Real-Time Cloud Sync (Laptop + Mobile)</h3>
+              <p class="text-xs text-zinc-400">Har change par khud push aur har 4 second mein smart timestamp check ke sath live pull hota rehta hai.</p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v5.10.0 AppLock + SmartSync</span>
+              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v5.14.0 AutoSync</span>
               <button type="button" onclick="pullLatestFromCloudNow(false)" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">⬇️ Pull Latest Data</button>
               <button type="button" onclick="syncOfflineQueueNow(false)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">🔄 Push / Sync Now</button>
             </div>
@@ -995,7 +995,7 @@
     const CAFE_GATE_VERIFIED_KEY = 'walis_food_cafe_gate_verified_v1';
     const LIVE_BROADCAST_CHANNEL = 'walis_food_cafe_live_channel_v1';
     const LIVE_WINDOW_NAME_PREFIX = 'WALIS_CAFE_SHARED_STATE_V1::';
-    const CURRENT_APP_VERSION = '5.13.0';
+    const CURRENT_APP_VERSION = '5.14.0';
     const NOTE_DENOMS = [5000, 1000, 500, 100, 50, 20, 10, 1];
 
     function createFreshState() {
@@ -1515,7 +1515,7 @@
           txt.textContent = `Syncing (${offlineQueue.length})...`;
           if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
         } else {
-          txt.textContent = 'Online • Smart-Sync';
+          txt.textContent = 'Online • Auto-Sync';
           if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
         }
       }
@@ -1617,6 +1617,17 @@
     function saveState() {
       persistAllMirrors(appState);
       window.appState = appState;
+      if (!appState.syncConfig) {
+        appState.syncConfig = {
+          groupCode: 'WALIS-FOOD-CAFE',
+          endpointUrl: '',
+          accessKey: '',
+          lastSyncedAt: null
+        };
+      }
+      if (!appState.syncConfig.groupCode) {
+        appState.syncConfig.groupCode = 'WALIS-FOOD-CAFE';
+      }
       notifyLiveBroadcast('SAVE_STATE');
       if (window.__walisCloudEngine && window.__walisCloudEngine.ready) {
         window.__walisCloudEngine.pushState(appState);
@@ -1629,6 +1640,14 @@
           updatedAtMs: appState.updatedAtMs,
           snapshot: appState
         });
+      } else if (ep && !navigator.onLine) {
+        offlineQueue.push({
+          id: 'AUTO-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          type: 'AUTO_SNAPSHOT',
+          at: new Date().toISOString()
+        });
+        saveOfflineQueue(offlineQueue);
+        updateNetworkStatusUI();
       }
     }
 
@@ -1842,113 +1861,6 @@
       persistAllMirrors(appState);
       updateNetworkStatusUI();
       if (!silent) showToast(count > 0 ? `${count} records pushed!` : 'Live data pushed to cloud!', '☁️');
-    }
-
-    function buildFirebaseMetaUrl(rawEndpoint) {
-      const clean = String(rawEndpoint || '').trim().replace(/\/+$/, '');
-      if (!/firebaseio\.com|firebasedatabase\.app/i.test(clean)) return '';
-      const group = String(appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE')
-        .trim()
-        .replace(/[^a-zA-Z0-9_-]/g, '_');
-      if (clean.endsWith('.json')) return clean.replace(/\.json$/, '/updatedAtMs.json');
-      return `${clean}/${group}/updatedAtMs.json`;
-    }
-
-    async function pushSnapshotToEndpoint(endpoint, payloadObj) {
-      if (!endpoint) return false;
-      const bodyPayload = JSON.stringify(payloadObj);
-
-      const fbUrl = buildFirebaseJsonUrl(endpoint);
-      if (fbUrl) {
-        try {
-          const metaUrl = buildFirebaseMetaUrl(endpoint);
-          if (metaUrl) {
-            fetch(metaUrl, {
-              method: 'PUT',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(Number(payloadObj.updatedAtMs || payloadObj.snapshot?.updatedAtMs || Date.now()))
-            }).catch(() => {});
-          }
-          const fbRes = await fetch(fbUrl, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: bodyPayload
-          });
-          if (fbRes.ok) return true;
-        } catch (e) {}
-      }
-      try {
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: bodyPayload
-        });
-        return res.ok;
-      } catch (e) {
-        return false;
-      }
-    }
-
-    async function syncOfflineQueueNow(silent = false) {
-      updateNetworkStatusUI();
-      if (!navigator.onLine) {
-        if (!silent) showToast(`Offline: ${offlineQueue.length} queued`, '📴');
-        return;
-      }
-      if (window.__walisCloudEngine && window.__walisCloudEngine.ready) {
-        const pushedBuiltIn = await window.__walisCloudEngine.pushState(appState);
-        if (pushedBuiltIn) {
-          offlineQueue = [];
-          saveOfflineQueue(offlineQueue);
-          const nowTime = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-          appState.syncConfig.lastSyncedAt = nowTime;
-          lastPushStatus = `Built-In Cloud @ ${nowTime}`;
-          persistAllMirrors(appState);
-          updateNetworkStatusUI();
-          if (!silent) showToast('Tamam devices par real-time data sync ho gaya!', '⚡');
-          return;
-        }
-      }
-      const endpoints = getActiveSyncEndpoints();
-      if (!endpoints.length) {
-        offlineQueue = [];
-        saveOfflineQueue(offlineQueue);
-        const nowTime = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        lastPushStatus = `Local Live @ ${nowTime}`;
-        updateNetworkStatusUI();
-        if (!silent) showToast('Data saved & synced across open tabs!', '✅');
-        return;
-      }
-      const payloadToSend = {
-        groupCode: appState.syncConfig.groupCode,
-        appVersion: CURRENT_APP_VERSION,
-        updatedAtMs: appState.updatedAtMs || Date.now(),
-        records: offlineQueue,
-        snapshot: appState
-      };
-
-      let anyPushed = false;
-      for (const ep of endpoints) {
-        const ok = await pushSnapshotToEndpoint(ep, payloadToSend);
-        if (ok) anyPushed = true;
-      }
-
-      if (offlineQueue.length > 0 && !anyPushed) {
-        lastPushStatus = 'Push retry scheduled';
-        if (!silent) showToast('Sync retry scheduled (saved offline)', '⏳');
-        updateNetworkStatusUI();
-        return;
-      }
-
-      const count = offlineQueue.length;
-      offlineQueue = [];
-      saveOfflineQueue(offlineQueue);
-      const nowTime = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      appState.syncConfig.lastSyncedAt = nowTime;
-      lastPushStatus = count > 0 ? `Pushed ${count} rec @ ${nowTime}` : `Synced @ ${nowTime}`;
-      persistAllMirrors(appState);
-      updateNetworkStatusUI();
-      if (!silent) showToast(count > 0 ? `${count} records synced!` : 'Already up-to-date!', '☁️');
     }
 
     /* POS & Customer Ledger Logic */
@@ -3010,6 +2922,7 @@
         }
         if (!navigator.onLine) return;
         if (offlineQueue.length > 0) await syncOfflineQueueNow(true);
+        else if (getActiveSyncEndpoints().length > 0 && !document.hidden) await syncOfflineQueueNow(true);
         if (document.hidden) return;
         await pullLatestFromCloudNow(true);
       } catch (e) {}
@@ -3020,7 +2933,10 @@
       setupLiveBroadcastListeners();
       renderAllTabs();
       runAutoSyncCycle();
-      setInterval(runAutoSyncCycle, 10000);
+      setInterval(runAutoSyncCycle, 4000);
+      window.addEventListener('online', () => {
+        runAutoSyncCycle();
+      });
     });
   </script>
 </body>
