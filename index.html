@@ -599,10 +599,10 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 class="text-sm sm:text-base font-extrabold text-amber-400">⚡ Auto Real-Time Cloud Sync (Laptop + Mobile)</h3>
-              <p class="text-xs text-zinc-400">Har change par khud push aur har 3 second mein smart timestamp check + live stream ke sath pull hota rehta hai.</p>
+              <p class="text-xs text-zinc-400">Har change par khud push aur har 10 second mein lightweight timestamp check + pull hota rehta hai (low MB usage).</p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.1.0 LiveSync</span>
+              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.1.0 LowMB Sync</span>
               <button type="button" onclick="pullLatestFromCloudNow(false)" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">⬇️ Pull Latest Data</button>
               <button type="button" onclick="syncOfflineQueueNow(false)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">🔄 Push / Sync Now</button>
             </div>
@@ -1058,6 +1058,7 @@
         inventory: inv,
         fridgeInventory: fridgeInv,
         orders: [],
+        deletedOrderIds: [],
         expenses: [],
         ownerFixedExpenses: [],
         billEditLogs: [],
@@ -1076,11 +1077,20 @@
       };
     }
 
-    function mergeById(a, b) {
+    function mergeById(a, b, deletedOrderSet = null) {
       const map = new Map();
-      (Array.isArray(b) ? b : []).forEach(x => { if (x) map.set(x.id || x.orderId || JSON.stringify(x), x); });
+      (Array.isArray(b) ? b : []).forEach(x => {
+        if (!x) return;
+        const oid = x.orderId || x.id;
+        if (deletedOrderSet && oid && deletedOrderSet.has(String(oid))) return;
+        if (x.status === 'Cancelled') return;
+        map.set(x.id || x.orderId || JSON.stringify(x), x);
+      });
       (Array.isArray(a) ? a : []).forEach(x => {
         if (!x) return;
+        const oid = x.orderId || x.id;
+        if (deletedOrderSet && oid && deletedOrderSet.has(String(oid))) return;
+        if (x.status === 'Cancelled') return;
         const k = x.id || x.orderId || JSON.stringify(x);
         map.set(k, map.has(k) ? { ...map.get(k), ...x } : x);
       });
@@ -1096,6 +1106,11 @@
       const secondaryTs = Number(b.updatedAtMs || 0);
       const newer = primaryTs >= secondaryTs ? a : b;
       const older = primaryTs >= secondaryTs ? b : a;
+
+      const deletedOrderSet = new Set([
+        ...(Array.isArray(a.deletedOrderIds) ? a.deletedOrderIds : []),
+        ...(Array.isArray(b.deletedOrderIds) ? b.deletedOrderIds : [])
+      ].map(String));
 
       const menuMap = new Map();
       base.menu.forEach(m => menuMap.set(m.id, { ...m }));
@@ -1129,7 +1144,7 @@
       const mergedIngredients = Array.from(ingMap.values()).sort((x, y) => (Number(x.sortOrder || 9999) - Number(y.sortOrder || 9999)));
 
       const mergedInventory = { ...base.inventory };
-      [b.inventory, a.inventory].forEach(invObj => {
+      [older.inventory, newer.inventory].forEach(invObj => {
         if (!invObj || typeof invObj !== 'object') return;
         Object.keys(invObj).forEach(k => {
           const cur = mergedInventory[k] || { added: 0, used: 0 };
@@ -1140,9 +1155,18 @@
           };
         });
       });
+      if (newer.inventory && typeof newer.inventory === 'object') {
+        Object.keys(newer.inventory).forEach(k => {
+          const inc = newer.inventory[k] || {};
+          mergedInventory[k] = {
+            added: Number(inc.added || 0),
+            used: Number(inc.used || 0)
+          };
+        });
+      }
 
       const mergedFridge = { ...base.fridgeInventory };
-      [b.fridgeInventory, a.fridgeInventory].forEach(fObj => {
+      [older.fridgeInventory, newer.fridgeInventory].forEach(fObj => {
         if (!fObj || typeof fObj !== 'object') return;
         Object.keys(fObj).forEach(k => {
           const cur = mergedFridge[k] || { added: 0, used: 0 };
@@ -1153,8 +1177,17 @@
           };
         });
       });
+      if (newer.fridgeInventory && typeof newer.fridgeInventory === 'object') {
+        Object.keys(newer.fridgeInventory).forEach(k => {
+          const inc = newer.fridgeInventory[k] || {};
+          mergedFridge[k] = {
+            added: Number(inc.added || 0),
+            used: Number(inc.used || 0)
+          };
+        });
+      }
 
-      const mergedOrders = mergeById(a.orders, b.orders);
+      const mergedOrders = mergeById(newer.orders, older.orders, deletedOrderSet);
       let nextOrderNum = Math.max(1001, Number(a.nextOrderNumber || 0), Number(b.nextOrderNumber || 0));
       mergedOrders.forEach(o => {
         const m = String(o.orderId || '').match(/(\d+)$/);
@@ -1174,18 +1207,19 @@
         inventory: mergedInventory,
         fridgeInventory: mergedFridge,
         orders: mergedOrders,
-        expenses: mergeById(a.expenses, b.expenses),
-        ownerFixedExpenses: mergeById(a.ownerFixedExpenses, b.ownerFixedExpenses),
-        billEditLogs: mergeById(a.billEditLogs, b.billEditLogs),
-        purchases: mergeById(a.purchases, b.purchases),
-        fridgeTransfers: mergeById(a.fridgeTransfers, b.fridgeTransfers),
-        dailyCashMeta: { ...(b.dailyCashMeta || {}), ...(a.dailyCashMeta || {}) },
+        deletedOrderIds: Array.from(deletedOrderSet),
+        expenses: mergeById(newer.expenses, older.expenses),
+        ownerFixedExpenses: mergeById(newer.ownerFixedExpenses, older.ownerFixedExpenses),
+        billEditLogs: mergeById(newer.billEditLogs, older.billEditLogs),
+        purchases: mergeById(newer.purchases, older.purchases),
+        fridgeTransfers: mergeById(newer.fridgeTransfers, older.fridgeTransfers),
+        dailyCashMeta: { ...(older.dailyCashMeta || {}), ...(newer.dailyCashMeta || {}) },
         updatedAtMs: Math.max(Number(a.updatedAtMs || 0), Number(b.updatedAtMs || 0), Date.now()),
         syncConfig: {
           ...base.syncConfig,
-          ...(b.syncConfig || {}),
-          ...(a.syncConfig || {}),
-          endpointUrl: String((a.syncConfig && a.syncConfig.endpointUrl) || (b.syncConfig && b.syncConfig.endpointUrl) || '').trim()
+          ...(older.syncConfig || {}),
+          ...(newer.syncConfig || {}),
+          endpointUrl: String((newer.syncConfig && newer.syncConfig.endpointUrl) || (older.syncConfig && older.syncConfig.endpointUrl) || '').trim()
         }
       };
     }
@@ -1234,6 +1268,7 @@
       try {
         stateObj.appVersion = CURRENT_APP_VERSION;
         stateObj.updatedAtMs = Math.max(Number(stateObj.updatedAtMs || 0), Date.now());
+        if (!Array.isArray(stateObj.deletedOrderIds)) stateObj.deletedOrderIds = [];
         const serialized = JSON.stringify(stateObj);
         localStorage.setItem(STORAGE_KEY, serialized);
         localStorage.setItem(AUTO_SNAPSHOT_KEY, serialized);
@@ -1334,6 +1369,10 @@
     let firebaseEventSource = null;
     let firebaseStreamUrlActive = '';
     let isApplyingRemoteSync = false;
+    let lastCheckedMetaTs = 0;
+    let lastDownloadedSnapshotTs = 0;
+    let lastPushedSnapshotTs = 0;
+    let isSyncCycleRunning = false;
 
     window.applyBuiltInCloudSnapshot = function (remoteState, updatedAtMs) {
       if (!remoteState || typeof remoteState !== 'object') return;
@@ -1619,8 +1658,10 @@
       const curGroup = appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE';
       if (incGroup !== curGroup) return;
       const incTs = Number(packet.updatedAtMs || packet.snapshot?.updatedAtMs || 0);
-      if (incTs <= Number(appState.updatedAtMs || 0)) return;
+      if (incTs < Number(appState.updatedAtMs || 0) || (incTs === Number(appState.updatedAtMs || 0) && incTs <= lastDownloadedSnapshotTs)) return;
+      lastDownloadedSnapshotTs = incTs;
       const typing = Boolean(document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName));
+      isApplyingRemoteSync = true;
       appState = mergeTwoStates(packet.snapshot, appState);
       appState.updatedAtMs = Math.max(incTs, Number(appState.updatedAtMs || 0));
       window.appState = appState;
@@ -1628,6 +1669,7 @@
       appState.syncConfig.lastSyncedAt = nowTime;
       lastPullStatus = `Live Sync @ ${nowTime}`;
       persistAllMirrors(appState);
+      isApplyingRemoteSync = false;
       updateNetworkStatusUI();
       if (!typing) {
         renderAllTabs();
@@ -1637,41 +1679,11 @@
     }
 
     function startFirebaseRealtimeStream() {
-      const ep = String(appState?.syncConfig?.endpointUrl || '').trim();
-      const fbUrl = buildFirebaseJsonUrl(ep);
-      if (!fbUrl || !('EventSource' in window)) {
-        if (firebaseEventSource) {
-          try { firebaseEventSource.close(); } catch (e) {}
-          firebaseEventSource = null;
-          firebaseStreamUrlActive = '';
-        }
-        return;
-      }
-      if (firebaseEventSource && firebaseStreamUrlActive === fbUrl && firebaseEventSource.readyState !== 2) {
-        return;
-      }
       if (firebaseEventSource) {
         try { firebaseEventSource.close(); } catch (e) {}
+        firebaseEventSource = null;
+        firebaseStreamUrlActive = '';
       }
-      firebaseStreamUrlActive = fbUrl;
-      try {
-        firebaseEventSource = new EventSource(fbUrl);
-        const handleFirebaseEvent = ev => {
-          try {
-            const parsed = JSON.parse(ev.data || '{}');
-            const payload = parsed && parsed.data !== undefined ? parsed.data : parsed;
-            if (!payload || typeof payload !== 'object') return;
-            isApplyingRemoteSync = true;
-            acceptIncomingLivePacket(payload);
-          } catch (e) {
-          } finally {
-            isApplyingRemoteSync = false;
-          }
-        };
-        firebaseEventSource.addEventListener('put', handleFirebaseEvent);
-        firebaseEventSource.addEventListener('patch', handleFirebaseEvent);
-        firebaseEventSource.onmessage = handleFirebaseEvent;
-      } catch (e) {}
     }
 
     function setupLiveBroadcastListeners() {
@@ -1731,11 +1743,13 @@
         window.__walisCloudEngine.pushState(appState);
       }
       const ep = String(appState.syncConfig?.endpointUrl || '').trim();
-      if (ep && navigator.onLine && !isApplyingRemoteSync) {
+      const curTs = Number(appState.updatedAtMs || Date.now());
+      if (ep && navigator.onLine && !isApplyingRemoteSync && curTs > lastPushedSnapshotTs) {
+        lastPushedSnapshotTs = curTs;
         pushSnapshotToEndpoint(ep, {
           groupCode: appState.syncConfig.groupCode || 'WALIS-FOOD-CAFE',
           appVersion: CURRENT_APP_VERSION,
-          updatedAtMs: appState.updatedAtMs,
+          updatedAtMs: curTs,
           snapshot: appState
         }).then(ok => {
           if (ok) {
@@ -1744,8 +1758,12 @@
             lastPushStatus = `Live @ ${nowTime}`;
             persistAllMirrors(appState);
             updateNetworkStatusUI();
+          } else {
+            lastPushedSnapshotTs = 0;
           }
-        }).catch(() => {});
+        }).catch(() => {
+          lastPushedSnapshotTs = 0;
+        });
       } else if (ep && !navigator.onLine) {
         offlineQueue.push({
           id: 'AUTO-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
@@ -1770,10 +1788,11 @@
       appState.syncConfig.groupCode = (groupInp?.value || 'WALIS-FOOD-CAFE').trim() || 'WALIS-FOOD-CAFE';
       appState.syncConfig.endpointUrl = (epInp?.value || '').trim();
       if (keyInp) appState.syncConfig.accessKey = (keyInp.value || '').trim();
+      appState.updatedAtMs = Date.now();
       saveState();
       startFirebaseRealtimeStream();
       updateNetworkStatusUI();
-      showToast('Sync settings saved & live stream connected!', '☁️');
+      showToast('Sync settings saved!', '☁️');
       syncOfflineQueueNow(false);
     }
 
@@ -1796,7 +1815,8 @@
               const metaRes = await fetch(metaUrl, { cache: 'no-store' });
               if (metaRes.ok) {
                 const remoteTs = Number(await metaRes.json()) || 0;
-                if (remoteTs > 0 && remoteTs <= Number(appState.updatedAtMs || 0)) {
+                lastCheckedMetaTs = remoteTs;
+                if (remoteTs <= 0 || remoteTs <= Number(appState.updatedAtMs || 0) || remoteTs <= lastDownloadedSnapshotTs) {
                   continue;
                 }
               }
@@ -1810,7 +1830,9 @@
           const remoteSnap = rawData && rawData.snapshot ? rawData.snapshot : rawData;
           if (!remoteSnap || typeof remoteSnap !== 'object') continue;
           const remoteTs = Number(rawData?.updatedAtMs || remoteSnap.updatedAtMs || 0);
+          if (remoteTs > 0) lastDownloadedSnapshotTs = Math.max(lastDownloadedSnapshotTs, remoteTs);
           if (remoteTs > Number(appState.updatedAtMs || 0) || !silent) {
+            isApplyingRemoteSync = true;
             appState = mergeTwoStates(remoteSnap, appState);
             appState.updatedAtMs = Math.max(remoteTs, Number(appState.updatedAtMs || 0));
             window.appState = appState;
@@ -1818,6 +1840,7 @@
             appState.syncConfig.lastSyncedAt = nowTime;
             lastPullStatus = `Pulled @ ${nowTime}`;
             persistAllMirrors(appState);
+            isApplyingRemoteSync = false;
             updateNetworkStatusUI();
             renderAllTabs();
             if (accessLevel === 'owner' || accessLevel === 'delegated') renderMenuOwnerTab();
@@ -1825,6 +1848,7 @@
             if (!silent) showToast('Latest cloud data pull & merge ho gaya!', '⬇️');
           }
         } catch (e) {
+          isApplyingRemoteSync = false;
           lastPullStatus = 'Pull error';
           updateNetworkStatusUI();
           if (!silent) showToast('Cloud pull mein masla aaya', '⚠️');
@@ -1930,8 +1954,10 @@
       };
 
       let builtInOk = false;
-      if (window.__walisCloudEngine && window.__walisCloudEngine.ready) {
+      const curTs = Number(appState.updatedAtMs || 0);
+      if (window.__walisCloudEngine && window.__walisCloudEngine.ready && (curTs > lastPushedSnapshotTs || !silent)) {
         builtInOk = await window.__walisCloudEngine.pushState(appState);
+        if (builtInOk) lastPushedSnapshotTs = Math.max(lastPushedSnapshotTs, curTs);
       }
 
       const endpoints = getActiveSyncEndpoints();
@@ -1949,8 +1975,15 @@
 
       let anyPushed = false;
       for (const ep of endpoints) {
+        if (silent && curTs > 0 && curTs <= lastPushedSnapshotTs && offlineQueue.length === 0) {
+          anyPushed = true;
+          continue;
+        }
         const ok = await pushSnapshotToEndpoint(ep, payloadToSend);
-        if (ok) anyPushed = true;
+        if (ok) {
+          anyPushed = true;
+          lastPushedSnapshotTs = Math.max(lastPushedSnapshotTs, curTs);
+        }
       }
 
       if (!anyPushed && !builtInOk) {
@@ -2353,7 +2386,8 @@
     function renderRecentCounterBillsBar() {
       const bar = document.getElementById('recent-counter-bills-bar');
       if (!bar) return;
-      const recent = (appState.orders || []).filter(o => o.status !== 'Cancelled').slice(0, 6);
+      const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
+      const recent = (appState.orders || []).filter(o => o.status !== 'Cancelled' && !deletedSet.has(String(o.orderId))).slice(0, 6);
       if (recent.length === 0) {
         bar.innerHTML = `<div class="text-[11px] text-zinc-400">Abhi tak koi bill save nahi hua</div>`;
         return;
@@ -2476,6 +2510,9 @@
         orderRecord.paymentMode = 'Cash';
       }
 
+      if (!Array.isArray(appState.deletedOrderIds)) appState.deletedOrderIds = [];
+      appState.deletedOrderIds = appState.deletedOrderIds.filter(x => String(x) !== String(orderRecord.orderId));
+
       if (editingSavedOrderOriginal) {
         const idx = appState.orders.findIndex(o => o.orderId === editingSavedOrderOriginal.orderId);
         if (idx !== -1) appState.orders[idx] = orderRecord;
@@ -2592,8 +2629,9 @@
       const pQ = String(phoneQuery || '').replace(/[^0-9]/g, '');
       if (!nQ && pQ.length < 4) return null;
 
+      const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
       const matchedOrders = (appState.orders || []).filter(o => {
-        if (o.status === 'Cancelled') return false;
+        if (o.status === 'Cancelled' || deletedSet.has(String(o.orderId))) return false;
         if (editingSavedOrderOriginal && o.orderId === editingSavedOrderOriginal.orderId) return false;
         const oName = normalizeCustomerKey(o.customerName);
         const oPhone = String(o.customerPhone || '').replace(/[^0-9]/g, '');
@@ -2750,9 +2788,10 @@
       if (!inp) return;
       if (!inp.value) inp.value = getTodayStr();
       const d = inp.value;
+      const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
       const meta = getCashMetaForDate(d);
       document.getElementById('prev-day-cash-input').value = meta.prevCash || '';
-      const cashSales = appState.orders.filter(o => o.date === d && o.status !== 'Cancelled').reduce((s, o) => s + Number(o.cashPaid || 0), 0);
+      const cashSales = appState.orders.filter(o => o.date === d && o.status !== 'Cancelled' && !deletedSet.has(String(o.orderId))).reduce((s, o) => s + Number(o.cashPaid || 0), 0);
       const cashExp = appState.expenses.filter(e => e.date === d && e.source === 'Cash').reduce((s, e) => s + e.amount, 0);
       const cashPur = appState.purchases.filter(p => p.date === d && p.payMode === 'Cash').reduce((s, p) => s + p.cost, 0);
       const expCash = (Number(meta.prevCash) || 0) + cashSales - cashExp - cashPur;
@@ -3026,7 +3065,8 @@
 
     function renderDaywiseItemSales() {
       const d = document.getElementById('owner-daywise-date')?.value || getTodayStr();
-      const orders = appState.orders.filter(o => o.date === d && o.status !== 'Cancelled');
+      const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
+      const orders = appState.orders.filter(o => o.date === d && o.status !== 'Cancelled' && !deletedSet.has(String(o.orderId)));
       const map = new Map();
       let qSum = 0, sSum = 0;
       orders.forEach(o => (o.items || []).forEach(it => {
@@ -3041,8 +3081,10 @@
     }
 
     function renderOwnerDashboard() {
+      const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
+      const validOrders = appState.orders.filter(o => o.status !== 'Cancelled' && !deletedSet.has(String(o.orderId)));
       let sales = 0, cash = 0, acct = 0;
-      appState.orders.filter(o => o.status !== 'Cancelled').forEach(o => {
+      validOrders.forEach(o => {
         sales += Number(o.totalAmount || 0);
         cash += Number(o.cashPaid || 0);
         acct += Number(o.accountPaid || 0);
@@ -3065,8 +3107,7 @@
       renderDaywiseItemSales();
       document.getElementById('owner-fixed-expenses-list').innerHTML = (appState.ownerFixedExpenses || []).map(f => `<div class="p-2.5 rounded-xl bg-zinc-50 border text-xs flex justify-between"><div><strong>${f.expType}: ${f.detail}</strong><div class="text-[10px] text-zinc-500">${f.date} • ${f.source}</div></div><strong class="text-rose-600">-Rs. ${f.amount}</strong></div>`).join('');
       document.getElementById('owner-audit-list').innerHTML = (appState.billEditLogs || []).map(l => `<div class="p-2.5 rounded-xl bg-amber-50 border text-xs"><strong>${l.orderId}</strong> • ${l.newSummary}</div>`).join('') || `<div class="text-xs text-zinc-400 text-center py-4">No audit logs</div>`;
-      const visibleOrders = appState.orders.filter(o => o.status !== 'Cancelled');
-      document.getElementById('owner-orders-tbody').innerHTML = visibleOrders.map(o => `
+      document.getElementById('owner-orders-tbody').innerHTML = validOrders.map(o => `
         <tr>
           <td class="py-2 px-3 font-extrabold">${o.orderId}</td>
           <td class="py-2 px-3 text-xs">${o.date} ${o.time}</td>
@@ -3078,7 +3119,7 @@
           </td>
         </tr>
       `).join('') || `<tr><td colspan="5" class="py-4 text-center text-xs text-zinc-400">No orders</td></tr>`;
-      const pend = appState.orders.filter(o => o.status !== 'Cancelled' && (Number(o.pendingAmount || 0) > 0 || Number(o.accountPaid || 0) > 0));
+      const pend = validOrders.filter(o => Number(o.pendingAmount || 0) > 0 || Number(o.accountPaid || 0) > 0);
       document.getElementById('owner-pending-summary-badge').textContent = `Pending Total: Rs. ${pend.reduce((s, o) => s + Number(o.pendingAmount || 0), 0).toLocaleString()}`;
       document.getElementById('owner-pending-verification-list').innerHTML = pend.map(o => `<div class="p-2.5 rounded-xl bg-zinc-50 border text-xs flex justify-between items-center"><span><strong>${o.orderId}</strong> • Pending: Rs. ${o.pendingAmount || 0} • Acct: Rs. ${o.accountPaid || 0}</span>${Number(o.pendingAmount || 0) > 0 ? `<button type="button" onclick="clearPendingBill('${o.orderId}', 'Cash')" class="px-2 py-1 rounded bg-emerald-600 text-white font-bold text-[11px]">Clear Cash</button>` : ''}</div>`).join('') || `<div class="text-xs text-zinc-400 text-center py-3">No pending bills</div>`;
     }
@@ -3092,14 +3133,34 @@
       if (idx === -1) return;
       const ord = appState.orders[idx];
       if (!confirm(`Kya aap waqai bill ${ord.orderId} (Rs. ${ord.totalAmount}) delete karna chahte hain? Stock wapis reverse ho jayega.`)) return;
+
       reverseStockForOrder(ord);
-      appState.orders.splice(idx, 1);
+      if (!Array.isArray(appState.deletedOrderIds)) appState.deletedOrderIds = [];
+      if (!appState.deletedOrderIds.includes(String(ord.orderId))) {
+        appState.deletedOrderIds.push(String(ord.orderId));
+      }
+      appState.orders = appState.orders.filter(o => o.orderId !== ord.orderId);
       appState.billEditLogs.unshift({
         id: 'LOG-' + Date.now(),
         orderId: ord.orderId,
         newSummary: `Owner DELETED bill ${ord.orderId} (Rs. ${ord.totalAmount}) & reversed stock`
       });
-      appState.updatedAtMs = Date.now();
+
+      const nextTs = Date.now();
+      appState.updatedAtMs = nextTs;
+      lastDownloadedSnapshotTs = nextTs;
+      lastPushedSnapshotTs = 0;
+
+      // Overwrite all local mirrors directly so stale mirrors cannot re-add the deleted order
+      try {
+        const serialized = JSON.stringify(appState);
+        [STORAGE_KEY, AUTO_SNAPSHOT_KEY, AUTO_SHADOW_BACKUP_KEY, PERMANENT_ARCHIVE_KEY].forEach(k => {
+          localStorage.setItem(k, serialized);
+        });
+        try { sessionStorage.setItem(PERMANENT_ARCHIVE_KEY, serialized); } catch (e) {}
+        try { window.name = LIVE_WINDOW_NAME_PREFIX + serialized; } catch (e) {}
+      } catch (e) {}
+
       saveState();
       enqueueSharedRecord('ORDER_DELETED_BY_OWNER', { orderId: ord.orderId, totalAmount: ord.totalAmount }, true);
       renderAllTabs();
@@ -3126,6 +3187,8 @@
     }
 
     async function runAutoSyncCycle() {
+      if (isSyncCycleRunning) return;
+      isSyncCycleRunning = true;
       try {
         const latestLocal = loadState();
         if (Number(latestLocal.updatedAtMs || 0) > Number(appState.updatedAtMs || 0)) {
@@ -3135,22 +3198,25 @@
             snapshot: latestLocal
           });
         }
-        if (!navigator.onLine) return;
-        if (offlineQueue.length > 0) await syncOfflineQueueNow(true);
-        else if (getActiveSyncEndpoints().length > 0 && !document.hidden) await syncOfflineQueueNow(true);
-        if (document.hidden) return;
-        if (getActiveSyncEndpoints().length > 0) startFirebaseRealtimeStream();
-        await pullLatestFromCloudNow(true);
-      } catch (e) {}
+        if (!navigator.onLine || document.hidden) return;
+        if (offlineQueue.length > 0) {
+          await syncOfflineQueueNow(true);
+        }
+        if (getActiveSyncEndpoints().length > 0) {
+          await pullLatestFromCloudNow(true);
+        }
+      } catch (e) {
+      } finally {
+        isSyncCycleRunning = false;
+      }
     }
 
     window.addEventListener('DOMContentLoaded', () => {
       checkCafeAccessGate();
       setupLiveBroadcastListeners();
-      startFirebaseRealtimeStream();
       renderAllTabs();
       runAutoSyncCycle();
-      setInterval(runAutoSyncCycle, 3000);
+      setInterval(runAutoSyncCycle, 10000);
       window.addEventListener('online', () => {
         runAutoSyncCycle();
       });
