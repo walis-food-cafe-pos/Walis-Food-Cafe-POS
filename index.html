@@ -602,7 +602,7 @@
               <p class="text-xs text-zinc-400">Har change par khud push aur har 3 second mein smart timestamp check + live stream ke sath pull hota rehta hai.</p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v5.18.0 LiveSync</span>
+              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.1.0 LiveSync</span>
               <button type="button" onclick="pullLatestFromCloudNow(false)" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">⬇️ Pull Latest Data</button>
               <button type="button" onclick="syncOfflineQueueNow(false)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">🔄 Push / Sync Now</button>
             </div>
@@ -932,33 +932,69 @@
       { name: "Deal 33 - Wings & Pizza Party", category: "Deals", price: 4800 },
       { name: "Deal 34 - The Birthday King", category: "Deals", price: 6500 },
       { name: "Deal 35 - Small Treat", category: "Deals", price: 2400 },
+      { name: "Deal 36 - Couples Feast", category: "Deals", price: 1650 },
+      { name: "Deal 37 - Midnight Craving", category: "Deals", price: 950 },
+      { name: "Deal 38 - Student Special", category: "Deals", price: 320 },
       { name: "Chicken Burger", category: "Burgers", price: 200 },
+      { name: "Chicken Cheese Burger", category: "Burgers", price: 260 },
       { name: "Zinger Burger", category: "Burgers", price: 320 },
       { name: "Zinger Cheese Burger", category: "Burgers", price: 400 },
       { name: "Double Zinger Burger", category: "Burgers", price: 550 },
+      { name: "Grill Burger", category: "Burgers", price: 350 },
+      { name: "Tower Zinger Burger", category: "Burgers", price: 480 },
       { name: "Chicken Shawarma", category: "Shawarma", price: 200 },
+      { name: "Chicken Cheese Shawarma", category: "Shawarma", price: 260 },
       { name: "Zinger Shawarma", category: "Shawarma", price: 300 },
+      { name: "Zinger Cheese Shawarma", category: "Shawarma", price: 360 },
+      { name: "Platter Shawarma", category: "Shawarma", price: 420 },
       { name: "Chicken Paratha Roll", category: "Paratha Roll", price: 250 },
+      { name: "Chicken Cheese Paratha Roll", category: "Paratha Roll", price: 310 },
       { name: "Zinger Paratha Roll", category: "Paratha Roll", price: 300 },
+      { name: "Zinger Cheese Paratha Roll", category: "Paratha Roll", price: 360 },
+      { name: "Kabab Paratha Roll", category: "Paratha Roll", price: 240 },
+      { name: "4 Pcs Wings/Nuggets", category: "Fried Chicken", price: 220 },
       { name: "6 Pcs Wings/Nuggets", category: "Fried Chicken", price: 300 },
+      { name: "12 Pcs Wings/Nuggets", category: "Fried Chicken", price: 580 },
       { name: "Leg Broast", category: "Fried Chicken", price: 380 },
+      { name: "Chest Broast", category: "Fried Chicken", price: 400 },
+      { name: "Quarter Broast", category: "Fried Chicken", price: 750 },
+      { name: "Half Broast (4 Pcs)", category: "Fried Chicken", price: 1450 },
+      { name: "Full Broast (8 Pcs)", category: "Fried Chicken", price: 2800 },
       { name: "French Fries (S)", category: "Snacks", price: 200 },
+      { name: "French Fries (M)", category: "Snacks", price: 300 },
       { name: "French Fries (L)", category: "Snacks", price: 400 },
+      { name: "Masala Fries", category: "Snacks", price: 250 },
+      { name: "Loaded Fries", category: "Snacks", price: 550 },
       { name: "Tikka Pizza (S)", category: "Pizza", price: 550 },
       { name: "Tikka Pizza (M)", category: "Pizza", price: 1000 },
       { name: "Tikka Pizza (L)", category: "Pizza", price: 1300 },
       { name: "Tikka Pizza (XL)", category: "Pizza", price: 1600 },
+      { name: "Fajita Pizza (S)", category: "Pizza", price: 550 },
       { name: "Fajita Pizza (M)", category: "Pizza", price: 1000 },
       { name: "Fajita Pizza (L)", category: "Pizza", price: 1300 },
+      { name: "Fajita Pizza (XL)", category: "Pizza", price: 1600 },
+      { name: "Crown Crust Pizza (M)", category: "Pizza", price: 1250 },
+      { name: "Crown Crust Pizza (L)", category: "Pizza", price: 1550 },
+      { name: "Creamy Tikka Pizza (M)", category: "Pizza", price: 1150 },
+      { name: "Creamy Tikka Pizza (L)", category: "Pizza", price: 1450 },
       { name: "Microni Pasta (S)", category: "Pastas", price: 400 },
+      { name: "Microni Pasta (L)", category: "Pastas", price: 680 },
+      { name: "Alfredo Pasta (S)", category: "Pastas", price: 450 },
       { name: "Alfredo Pasta (L)", category: "Pastas", price: 700 },
+      { name: "Baked Pasta", category: "Pastas", price: 750 },
+      { name: "Club Sandwich (S)", category: "Sandwich", price: 320 },
       { name: "Club Sandwich (L)", category: "Sandwich", price: 500 },
+      { name: "Chicken Sandwich", category: "Sandwich", price: 250 },
       { name: "Pepsi 345ml Can/Bottle", category: "Drinks & Cakes", price: 100 },
       { name: "Pepsi 1.5 Ltr Bottle", category: "Drinks & Cakes", price: 220 },
       { name: "Coca-Cola 345ml Can/Bottle", category: "Drinks & Cakes", price: 100 },
+      { name: "Coca-Cola 1.5 Ltr Bottle", category: "Drinks & Cakes", price: 220 },
       { name: "Sprite 345ml Can/Bottle", category: "Drinks & Cakes", price: 100 },
+      { name: "7Up 345ml Can/Bottle", category: "Drinks & Cakes", price: 100 },
+      { name: "Mountain Dew 345ml", category: "Drinks & Cakes", price: 100 },
       { name: "Mineral Water 500ml", category: "Drinks & Cakes", price: 70 },
-      { name: "1 Pound Cake", category: "Drinks & Cakes", price: 1200 }
+      { name: "1 Pound Cake", category: "Drinks & Cakes", price: 1200 },
+      { name: "2 Pound Cake", category: "Drinks & Cakes", price: 2350 }
     ];
 
     function getDefaultRecipeForItem(item) {
@@ -994,7 +1030,7 @@
     const CAFE_GATE_VERIFIED_KEY = 'walis_food_cafe_gate_verified_v1';
     const LIVE_BROADCAST_CHANNEL = 'walis_food_cafe_live_channel_v1';
     const LIVE_WINDOW_NAME_PREFIX = 'WALIS_CAFE_SHARED_STATE_V1::';
-    const CURRENT_APP_VERSION = '5.18.0';
+    const CURRENT_APP_VERSION = '6.1.0';
     const NOTE_DENOMS = [5000, 1000, 500, 100, 50, 20, 10, 1];
 
     function createFreshState() {
@@ -2317,17 +2353,68 @@
     function renderRecentCounterBillsBar() {
       const bar = document.getElementById('recent-counter-bills-bar');
       if (!bar) return;
-      const recent = (appState.orders || []).slice(0, 4);
+      const recent = (appState.orders || []).filter(o => o.status !== 'Cancelled').slice(0, 6);
       if (recent.length === 0) {
         bar.innerHTML = `<div class="text-[11px] text-zinc-400">Abhi tak koi bill save nahi hua</div>`;
         return;
       }
       bar.innerHTML = `
-        <div class="text-[10px] font-extrabold uppercase text-zinc-500 mb-1">Recent Bills (Tap to View/Print):</div>
+        <div class="text-[10px] font-extrabold uppercase text-zinc-500 mb-1">Recent Bills (View/Print ya Edit):</div>
         <div class="flex flex-wrap gap-1.5">
-          ${recent.map(o => `<button type="button" onclick="reopenReceiptById('${o.orderId}')" class="px-2 py-1 rounded-lg bg-white border border-zinc-200 hover:border-amber-400 text-[11px] font-bold">${o.orderId} • Rs.${o.totalAmount}</button>`).join('')}
+          ${recent.map(o => `
+            <div class="inline-flex items-center rounded-lg bg-white border border-zinc-200 overflow-hidden">
+              <button type="button" onclick="reopenReceiptById('${o.orderId}')" class="px-2 py-1 hover:bg-amber-50 text-[11px] font-bold">${o.orderId} • Rs.${o.totalAmount}</button>
+              <button type="button" onclick="startEditingSavedOrder('${o.orderId}')" class="px-1.5 py-1 bg-amber-100 hover:bg-amber-200 text-amber-950 border-l border-zinc-200 text-[10px] font-extrabold">✏️ Edit</button>
+            </div>
+          `).join('')}
         </div>
       `;
+    }
+
+    function reverseStockForOrder(orderRecord) {
+      if (!orderRecord) return;
+      const isParcel = orderRecord.orderType === 'Parcel';
+      (orderRecord.items || []).forEach(line => {
+        const qtyMult = Number(line.qty) || 1;
+        const recipe = line.customRecipe || line.recipe || [];
+        recipe.forEach(r => {
+          if (r.parcelOnly && !isParcel) return;
+          const rawQty = (Number(r.qty) || 0) * qtyMult;
+          const addBackAmt = r.inGrams ? (rawQty / 1000) : rawQty;
+          if (!appState.inventory[r.ingId]) appState.inventory[r.ingId] = { added: 0, used: 0 };
+          appState.inventory[r.ingId].used = Math.max(0, Number((Number(appState.inventory[r.ingId].used || 0) - addBackAmt).toFixed(4)));
+
+          const ingObj = appState.ingredients.find(x => x.id === r.ingId);
+          if (isColdDrinkIngredient(ingObj)) {
+            if (!appState.fridgeInventory[r.ingId]) appState.fridgeInventory[r.ingId] = { added: 0, used: 0 };
+            appState.fridgeInventory[r.ingId].used = Math.max(0, Number((Number(appState.fridgeInventory[r.ingId].used || 0) - addBackAmt).toFixed(4)));
+          }
+        });
+      });
+    }
+
+    function startEditingSavedOrder(orderId) {
+      const ord = (appState.orders || []).find(o => o.orderId === orderId);
+      if (!ord) return;
+      reverseStockForOrder(ord);
+      editingSavedOrderOriginal = JSON.parse(JSON.stringify(ord));
+      currentCart = JSON.parse(JSON.stringify(ord.items || []));
+      currentOrderType = ord.orderType === 'Parcel' ? 'Parcel' : 'Service';
+      if (document.getElementById('customer-name-input')) document.getElementById('customer-name-input').value = ord.customerName || '';
+      if (document.getElementById('customer-phone-input')) document.getElementById('customer-phone-input').value = ord.customerPhone || '';
+      if (document.getElementById('customer-address-input')) document.getElementById('customer-address-input').value = ord.customerAddress || '';
+      if (document.getElementById('cash-paid-input')) document.getElementById('cash-paid-input').value = ord.cashPaid || 0;
+      if (document.getElementById('account-paid-input')) document.getElementById('account-paid-input').value = ord.accountPaid || 0;
+      if (document.getElementById('pending-amount-input')) document.getElementById('pending-amount-input').value = ord.pendingAmount || 0;
+      const banner = document.getElementById('editing-bill-banner');
+      if (banner) {
+        banner.classList.remove('hidden');
+        banner.innerHTML = `<span>✏️ Editing Bill <strong>${ord.orderId}</strong> (Old Rs.${ord.totalAmount})</span><button type="button" onclick="clearCurrentCart()" class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-extrabold">Cancel Edit</button>`;
+      }
+      appState.updatedAtMs = Date.now();
+      saveState();
+      switchTab('pos');
+      showToast(`Bill ${ord.orderId} edit mode mein load ho gaya!`, '✏️');
     }
 
     function reopenReceiptById(orderId) {
@@ -2392,6 +2479,11 @@
       if (editingSavedOrderOriginal) {
         const idx = appState.orders.findIndex(o => o.orderId === editingSavedOrderOriginal.orderId);
         if (idx !== -1) appState.orders[idx] = orderRecord;
+        appState.billEditLogs.unshift({
+          id: 'LOG-' + Date.now(),
+          orderId: orderRecord.orderId,
+          newSummary: `Counter Boy edited bill ${orderRecord.orderId}: Rs.${editingSavedOrderOriginal.totalAmount} -> Rs.${orderRecord.totalAmount} (${new Date().toLocaleTimeString('en-PK')})`
+        });
       } else {
         appState.orders.unshift(orderRecord);
         appState.nextOrderNumber = Number(appState.nextOrderNumber || 1001) + 1;
@@ -2973,10 +3065,46 @@
       renderDaywiseItemSales();
       document.getElementById('owner-fixed-expenses-list').innerHTML = (appState.ownerFixedExpenses || []).map(f => `<div class="p-2.5 rounded-xl bg-zinc-50 border text-xs flex justify-between"><div><strong>${f.expType}: ${f.detail}</strong><div class="text-[10px] text-zinc-500">${f.date} • ${f.source}</div></div><strong class="text-rose-600">-Rs. ${f.amount}</strong></div>`).join('');
       document.getElementById('owner-audit-list').innerHTML = (appState.billEditLogs || []).map(l => `<div class="p-2.5 rounded-xl bg-amber-50 border text-xs"><strong>${l.orderId}</strong> • ${l.newSummary}</div>`).join('') || `<div class="text-xs text-zinc-400 text-center py-4">No audit logs</div>`;
-      document.getElementById('owner-orders-tbody').innerHTML = appState.orders.map(o => `<tr><td class="py-2 px-3 font-extrabold">${o.orderId}</td><td class="py-2 px-3 text-xs">${o.date} ${o.time}</td><td class="py-2 px-3 text-xs">${(o.items || []).map(i => `${i.qty}x ${i.name}`).join(', ')}</td><td class="py-2 px-3 text-center text-xs">${o.paymentMode}</td><td class="py-2 px-3 text-right font-extrabold">Rs. ${Number(o.totalAmount || 0).toLocaleString()}</td></tr>`).join('') || `<tr><td colspan="5" class="py-4 text-center text-xs text-zinc-400">No orders</td></tr>`;
+      const visibleOrders = appState.orders.filter(o => o.status !== 'Cancelled');
+      document.getElementById('owner-orders-tbody').innerHTML = visibleOrders.map(o => `
+        <tr>
+          <td class="py-2 px-3 font-extrabold">${o.orderId}</td>
+          <td class="py-2 px-3 text-xs">${o.date} ${o.time}</td>
+          <td class="py-2 px-3 text-xs">${(o.items || []).map(i => `${i.qty}x ${i.name}`).join(', ')}</td>
+          <td class="py-2 px-3 text-center text-xs">${o.paymentMode}</td>
+          <td class="py-2 px-3 text-right font-extrabold whitespace-nowrap">
+            <span>Rs. ${Number(o.totalAmount || 0).toLocaleString()}</span>
+            ${ownerUnlocked ? `<button type="button" onclick="ownerDeleteSavedOrder('${o.orderId}')" class="ml-2 px-2 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 text-[11px] font-extrabold">🗑️ Delete</button>` : ''}
+          </td>
+        </tr>
+      `).join('') || `<tr><td colspan="5" class="py-4 text-center text-xs text-zinc-400">No orders</td></tr>`;
       const pend = appState.orders.filter(o => o.status !== 'Cancelled' && (Number(o.pendingAmount || 0) > 0 || Number(o.accountPaid || 0) > 0));
       document.getElementById('owner-pending-summary-badge').textContent = `Pending Total: Rs. ${pend.reduce((s, o) => s + Number(o.pendingAmount || 0), 0).toLocaleString()}`;
       document.getElementById('owner-pending-verification-list').innerHTML = pend.map(o => `<div class="p-2.5 rounded-xl bg-zinc-50 border text-xs flex justify-between items-center"><span><strong>${o.orderId}</strong> • Pending: Rs. ${o.pendingAmount || 0} • Acct: Rs. ${o.accountPaid || 0}</span>${Number(o.pendingAmount || 0) > 0 ? `<button type="button" onclick="clearPendingBill('${o.orderId}', 'Cash')" class="px-2 py-1 rounded bg-emerald-600 text-white font-bold text-[11px]">Clear Cash</button>` : ''}</div>`).join('') || `<div class="text-xs text-zinc-400 text-center py-3">No pending bills</div>`;
+    }
+
+    function ownerDeleteSavedOrder(orderId) {
+      if (!ownerUnlocked) {
+        showToast('Sirf Owner bill delete kar sakta hai!', '🔒');
+        return;
+      }
+      const idx = appState.orders.findIndex(o => o.orderId === orderId);
+      if (idx === -1) return;
+      const ord = appState.orders[idx];
+      if (!confirm(`Kya aap waqai bill ${ord.orderId} (Rs. ${ord.totalAmount}) delete karna chahte hain? Stock wapis reverse ho jayega.`)) return;
+      reverseStockForOrder(ord);
+      appState.orders.splice(idx, 1);
+      appState.billEditLogs.unshift({
+        id: 'LOG-' + Date.now(),
+        orderId: ord.orderId,
+        newSummary: `Owner DELETED bill ${ord.orderId} (Rs. ${ord.totalAmount}) & reversed stock`
+      });
+      appState.updatedAtMs = Date.now();
+      saveState();
+      enqueueSharedRecord('ORDER_DELETED_BY_OWNER', { orderId: ord.orderId, totalAmount: ord.totalAmount }, true);
+      renderAllTabs();
+      renderOwnerDashboard();
+      showToast(`Bill ${ord.orderId} delete ho gaya & stock reverse ho gaya!`, '🗑️');
     }
 
     function clearPendingBill(orderId, via) {
