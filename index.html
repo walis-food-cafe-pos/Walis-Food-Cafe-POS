@@ -598,11 +598,11 @@
         <div class="bg-zinc-900 text-white rounded-2xl p-4 sm:p-5 border border-zinc-800 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 class="text-sm sm:text-base font-extrabold text-amber-400">⚡ Auto Real-Time Cloud Sync (Laptop + Mobile)</h3>
-              <p class="text-xs text-zinc-400">Har change par khud push aur har 10 second mein lightweight timestamp check + pull hota rehta hai (low MB usage).</p>
+              <h3 class="text-sm sm:text-base font-extrabold text-amber-400">⚡ Change-Only Real-Time Sync (Delta Push & Live Stream)</h3>
+              <p class="text-xs text-zinc-400">Sirf tab sync hota hai jab kisi device par change ho — aur sirf badla hua hissa (delta) upload/download hota hai.</p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.1.0 LowMB Sync</span>
+              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.2.0 Delta-Only Sync</span>
               <button type="button" onclick="pullLatestFromCloudNow(false)" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">⬇️ Pull Latest Data</button>
               <button type="button" onclick="syncOfflineQueueNow(false)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">🔄 Push / Sync Now</button>
             </div>
@@ -859,6 +859,23 @@
     </div>
   </div>
 
+  <!-- Custom Confirm Modal (Replaces native confirm) -->
+  <div id="custom-confirm-modal" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4 border-t-4 border-rose-600">
+      <div class="flex items-start gap-2.5">
+        <span class="text-2xl">⚠️</span>
+        <div>
+          <h3 id="custom-confirm-title" class="text-base font-extrabold text-zinc-900">Confirm Action</h3>
+          <p id="custom-confirm-msg" class="text-xs text-zinc-600 mt-1"></p>
+        </div>
+      </div>
+      <div class="flex gap-2">
+        <button type="button" onclick="closeCustomConfirm(false)" class="flex-1 py-2.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 font-bold text-xs">Cancel</button>
+        <button type="button" onclick="closeCustomConfirm(true)" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs">Yes, Proceed</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const DEFAULT_INGREDIENTS = [
       { id: 'ING_BURGER_BUN', name: 'Burger Buns', category: 'Buns & Breads', unit: 'Pcs', defaultCost: 0 },
@@ -1030,33 +1047,36 @@
     const CAFE_GATE_VERIFIED_KEY = 'walis_food_cafe_gate_verified_v1';
     const LIVE_BROADCAST_CHANNEL = 'walis_food_cafe_live_channel_v1';
     const LIVE_WINDOW_NAME_PREFIX = 'WALIS_CAFE_SHARED_STATE_V1::';
-    const CURRENT_APP_VERSION = '6.1.0';
+    const CURRENT_APP_VERSION = '6.2.1';
     const NOTE_DENOMS = [5000, 1000, 500, 100, 50, 20, 10, 1];
+    const DEVICE_INSTANCE_ID = 'DEV-' + Math.random().toString(36).slice(2, 8);
+    const DELTA_TRACKED_KEYS = [
+      'nextOrderNumber', 'menu', 'ingredients', 'inventory', 'fridgeInventory',
+      'orders', 'deletedOrderIds', 'expenses', 'ownerFixedExpenses',
+      'billEditLogs', 'purchases', 'fridgeTransfers', 'dailyCashMeta',
+      'ownerPin', 'managerPin'
+    ];
+    let lastSyncedShadowState = null;
+    let customConfirmCallback = null;
 
     function createFreshState() {
       const inv = {};
-      const fridgeInv = {};
-      const seededIngredients = JSON.parse(JSON.stringify(DEFAULT_INGREDIENTS)).map((ing, idx) => ({
-        ...ing,
-        sortOrder: idx + 1
-      }));
-      const seededMenu = JSON.parse(JSON.stringify(DEFAULT_MENU_ITEMS)).map((item, idx) => ({
-        ...item,
-        sortOrder: idx + 1
-      }));
-      seededIngredients.forEach(ing => {
+      const fridge = {};
+      DEFAULT_INGREDIENTS.forEach(ing => {
         inv[ing.id] = { added: 0, used: 0 };
-        if (ing.category === 'Cold Drinks') fridgeInv[ing.id] = { added: 0, used: 0 };
+        if (ing.category === 'Cold Drinks' || String(ing.id || '').startsWith('DRK_')) {
+          fridge[ing.id] = { added: 0, used: 0 };
+        }
       });
       return {
         appVersion: CURRENT_APP_VERSION,
         ownerPin: '1234',
         managerPin: '5678',
         nextOrderNumber: 1001,
-        menu: seededMenu,
-        ingredients: seededIngredients,
+        menu: DEFAULT_MENU_ITEMS.map((item, idx) => ({ ...item, sortOrder: idx + 1 })),
+        ingredients: DEFAULT_INGREDIENTS.map((ing, idx) => ({ ...ing, sortOrder: idx + 1 })),
         inventory: inv,
-        fridgeInventory: fridgeInv,
+        fridgeInventory: fridge,
         orders: [],
         deletedOrderIds: [],
         expenses: [],
@@ -1065,8 +1085,6 @@
         purchases: [],
         fridgeTransfers: [],
         dailyCashMeta: {},
-        deletedMenuIds: [],
-        deletedIngredientIds: [],
         updatedAtMs: Date.now(),
         syncConfig: {
           groupCode: 'WALIS-FOOD-CAFE',
@@ -1075,6 +1093,86 @@
           lastSyncedAt: null
         }
       };
+    }
+
+    function openCustomConfirm(title, message, onConfirm) {
+      customConfirmCallback = onConfirm;
+      const t = document.getElementById('custom-confirm-title');
+      const m = document.getElementById('custom-confirm-msg');
+      const box = document.getElementById('custom-confirm-modal');
+      if (t) t.textContent = title || 'Confirm';
+      if (m) m.textContent = message || '';
+      if (box) {
+        box.classList.remove('hidden');
+        box.classList.add('flex');
+      }
+    }
+
+    function closeCustomConfirm(confirmed) {
+      const box = document.getElementById('custom-confirm-modal');
+      if (box) {
+        box.classList.add('hidden');
+        box.classList.remove('flex');
+      }
+      const cb = customConfirmCallback;
+      customConfirmCallback = null;
+      if (confirmed && typeof cb === 'function') cb();
+    }
+
+    function computeStateDeltaPatch(prevSnap, currSnap) {
+      const patch = {};
+      const changedSections = [];
+      if (!prevSnap || typeof prevSnap !== 'object') {
+        DELTA_TRACKED_KEYS.forEach(k => {
+          if (currSnap[k] !== undefined) {
+            patch[k] = currSnap[k];
+            changedSections.push(k);
+          }
+        });
+        return { patch, changedSections, isFull: true };
+      }
+
+      DELTA_TRACKED_KEYS.forEach(k => {
+        const prevStr = JSON.stringify(prevSnap[k]);
+        const currStr = JSON.stringify(currSnap[k]);
+        if (prevStr !== currStr) {
+          changedSections.push(k);
+          if (Array.isArray(currSnap[k]) && Array.isArray(prevSnap[k])) {
+            const prevMap = new Map();
+            prevSnap[k].forEach(item => {
+              const id = item && (item.orderId || item.id);
+              if (id) prevMap.set(String(id), JSON.stringify(item));
+            });
+            const changedItems = currSnap[k].filter(item => {
+              const id = item && (item.orderId || item.id);
+              if (!id) return true;
+              return prevMap.get(String(id)) !== JSON.stringify(item);
+            });
+            patch[k] = changedItems.length > 0 ? changedItems : currSnap[k];
+          } else if (currSnap[k] && typeof currSnap[k] === 'object' && !Array.isArray(currSnap[k])) {
+            const subPatch = {};
+            Object.keys(currSnap[k]).forEach(subKey => {
+              if (JSON.stringify(prevSnap[k]?.[subKey]) !== JSON.stringify(currSnap[k][subKey])) {
+                subPatch[subKey] = currSnap[k][subKey];
+              }
+            });
+            patch[k] = Object.keys(subPatch).length > 0 ? subPatch : currSnap[k];
+          } else {
+            patch[k] = currSnap[k];
+          }
+        }
+      });
+      return { patch, changedSections, isFull: false };
+    }
+
+    function cloneShadowSnapshot(stateObj) {
+      const copy = {};
+      DELTA_TRACKED_KEYS.forEach(k => {
+        if (stateObj[k] !== undefined) {
+          copy[k] = JSON.parse(JSON.stringify(stateObj[k]));
+        }
+      });
+      return copy;
     }
 
     function mergeById(a, b, deletedOrderSet = null) {
@@ -1346,6 +1444,7 @@
     let offlineQueue = loadOfflineQueue();
     let appState = loadState();
     window.appState = appState;
+    lastSyncedShadowState = cloneShadowSnapshot(appState);
     let accessLevel = 'none';
     let ownerUnlocked = false;
     let pendingTargetTab = null;
@@ -1679,11 +1778,92 @@
     }
 
     function startFirebaseRealtimeStream() {
+      const ep = String(appState.syncConfig?.endpointUrl || '').trim();
+      const fbUrl = buildFirebaseJsonUrl(ep);
+      if (!fbUrl || typeof EventSource === 'undefined') {
+        if (firebaseEventSource) {
+          try { firebaseEventSource.close(); } catch (e) {}
+          firebaseEventSource = null;
+          firebaseStreamUrlActive = '';
+        }
+        return;
+      }
+      const deltaStreamUrl = fbUrl.replace(/\.json$/, '/liveDelta.json');
+      if (firebaseEventSource && firebaseStreamUrlActive === deltaStreamUrl && firebaseEventSource.readyState !== 2) {
+        return;
+      }
       if (firebaseEventSource) {
         try { firebaseEventSource.close(); } catch (e) {}
         firebaseEventSource = null;
-        firebaseStreamUrlActive = '';
       }
+      try {
+        firebaseStreamUrlActive = deltaStreamUrl;
+        const es = new EventSource(deltaStreamUrl);
+        firebaseEventSource = es;
+        const handleStreamEvent = (ev) => {
+          try {
+            if (!ev || !ev.data || ev.data === 'null') return;
+            const parsed = JSON.parse(ev.data);
+            const deltaObj = parsed && parsed.data !== undefined ? parsed.data : parsed;
+            if (!deltaObj || typeof deltaObj !== 'object') return;
+            if (deltaObj.sourceDevice === DEVICE_INSTANCE_ID) return;
+            const incTs = Number(deltaObj.updatedAtMs || 0);
+            if (incTs <= Number(appState.updatedAtMs || 0) || incTs <= lastDownloadedSnapshotTs) return;
+            const incomingPatch = deltaObj.patch || deltaObj.snapshot || deltaObj;
+            acceptIncomingLivePacket({
+              groupCode: deltaObj.groupCode || appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE',
+              updatedAtMs: incTs,
+              snapshot: incomingPatch
+            });
+          } catch (err) {}
+        };
+        es.addEventListener('put', handleStreamEvent);
+        es.addEventListener('patch', handleStreamEvent);
+        es.onerror = () => {
+          lastPullStatus = 'Stream reconnecting...';
+          updateNetworkStatusUI();
+        };
+      } catch (e) {}
+    }
+
+    function getActiveSyncEndpoints() {
+      const ep = String(appState.syncConfig?.endpointUrl || '').trim();
+      return ep ? [ep] : [];
+    }
+
+    function buildFirebaseJsonUrl(endpoint) {
+      const raw = String(endpoint || '').trim();
+      if (!raw || (!raw.includes('firebaseio.com') && !raw.includes('firebasedatabase.app'))) return null;
+      const base = raw.replace(/\/+$/, '').replace(/\.json$/, '');
+      const cleanGroup = String(appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE').trim().replace(/[^a-zA-Z0-9_-]/g, '_') || 'WALIS-FOOD-CAFE';
+      return `${base}/walis_cafe_sync/${cleanGroup}.json`;
+    }
+
+    function buildFirebaseMetaUrl(endpoint) {
+      const fbUrl = buildFirebaseJsonUrl(endpoint);
+      if (!fbUrl) return null;
+      return fbUrl.replace(/\.json$/, '/updatedAtMs.json');
+    }
+
+    function saveSyncSettings() {
+      const groupCode = (document.getElementById('shared-team-code')?.value || '').trim() || 'WALIS-FOOD-CAFE';
+      const endpointUrl = (document.getElementById('shared-sync-endpoint')?.value || '').trim();
+      const accessKey = (document.getElementById('shared-cafe-access-key')?.value || '').trim();
+      appState.syncConfig = {
+        ...appState.syncConfig,
+        groupCode,
+        endpointUrl,
+        accessKey
+      };
+      appState.updatedAtMs = Date.now();
+      persistAllMirrors(appState);
+      if (window.__walisCloudEngine && window.__walisCloudEngine.ready) {
+        window.__walisCloudEngine.subscribeToGroup(groupCode);
+      }
+      startFirebaseRealtimeStream();
+      updateNetworkStatusUI();
+      showToast('Sync settings saved!', '☁️');
+      syncOfflineQueueNow(false);
     }
 
     function setupLiveBroadcastListeners() {
@@ -1725,6 +1905,7 @@
     }
 
     function saveState() {
+      const { patch, changedSections } = computeStateDeltaPatch(lastSyncedShadowState, appState);
       persistAllMirrors(appState);
       window.appState = appState;
       if (!appState.syncConfig) {
@@ -1738,24 +1919,32 @@
       if (!appState.syncConfig.groupCode) {
         appState.syncConfig.groupCode = 'WALIS-FOOD-CAFE';
       }
-      notifyLiveBroadcast('SAVE_STATE');
+      if (changedSections.length === 0 && !isApplyingRemoteSync) {
+        return;
+      }
+      const deltaPacket = {
+        sourceDevice: DEVICE_INSTANCE_ID,
+        groupCode: appState.syncConfig.groupCode || 'WALIS-FOOD-CAFE',
+        appVersion: CURRENT_APP_VERSION,
+        updatedAtMs: Number(appState.updatedAtMs || Date.now()),
+        changedSections,
+        patch
+      };
+      lastSyncedShadowState = cloneShadowSnapshot(appState);
+      notifyLiveBroadcast('DELTA_UPDATED', deltaPacket);
       if (window.__walisCloudEngine && window.__walisCloudEngine.ready) {
         window.__walisCloudEngine.pushState(appState);
       }
       const ep = String(appState.syncConfig?.endpointUrl || '').trim();
-      const curTs = Number(appState.updatedAtMs || Date.now());
+      const curTs = deltaPacket.updatedAtMs;
       if (ep && navigator.onLine && !isApplyingRemoteSync && curTs > lastPushedSnapshotTs) {
         lastPushedSnapshotTs = curTs;
-        pushSnapshotToEndpoint(ep, {
-          groupCode: appState.syncConfig.groupCode || 'WALIS-FOOD-CAFE',
-          appVersion: CURRENT_APP_VERSION,
-          updatedAtMs: curTs,
-          snapshot: appState
-        }).then(ok => {
+        pushDeltaPatchToEndpoint(ep, deltaPacket).then(ok => {
           if (ok) {
             const nowTime = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
             appState.syncConfig.lastSyncedAt = nowTime;
-            lastPushStatus = `Live @ ${nowTime}`;
+            const kb = (JSON.stringify(deltaPacket).length / 1024).toFixed(1);
+            lastPushStatus = `Delta (${changedSections.join(',')}) ${kb}KB @ ${nowTime}`;
             persistAllMirrors(appState);
             updateNetworkStatusUI();
           } else {
@@ -1766,8 +1955,9 @@
         });
       } else if (ep && !navigator.onLine) {
         offlineQueue.push({
-          id: 'AUTO-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-          type: 'AUTO_SNAPSHOT',
+          id: 'DELTA-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          type: 'DELTA_PATCH',
+          data: deltaPacket,
           at: new Date().toISOString()
         });
         saveOfflineQueue(offlineQueue);
@@ -1775,135 +1965,65 @@
       }
     }
 
-    function getActiveSyncEndpoints() {
-      const ep = String(appState.syncConfig?.endpointUrl || '').trim();
-      return ep ? [ep] : [];
-    }
-
-    function saveSyncSettings() {
-      const groupInp = document.getElementById('shared-team-code');
-      const epInp = document.getElementById('shared-sync-endpoint');
-      const keyInp = document.getElementById('shared-cafe-access-key');
-      if (!appState.syncConfig) appState.syncConfig = {};
-      appState.syncConfig.groupCode = (groupInp?.value || 'WALIS-FOOD-CAFE').trim() || 'WALIS-FOOD-CAFE';
-      appState.syncConfig.endpointUrl = (epInp?.value || '').trim();
-      if (keyInp) appState.syncConfig.accessKey = (keyInp.value || '').trim();
-      appState.updatedAtMs = Date.now();
-      saveState();
-      startFirebaseRealtimeStream();
-      updateNetworkStatusUI();
-      showToast('Sync settings saved!', '☁️');
-      syncOfflineQueueNow(false);
-    }
-
-    async function pullLatestFromCloudNow(silent = false) {
-      if (!navigator.onLine) {
-        if (!silent) showToast('Internet offline hai', '📴');
-        return;
-      }
-      const endpoints = getActiveSyncEndpoints();
-      if (!endpoints.length) {
-        if (!silent) showToast('Pehle Cloud / Firebase URL save karein', '⚠️');
-        return;
-      }
-      for (const endpoint of endpoints) {
-        try {
-          const fbUrl = buildFirebaseJsonUrl(endpoint);
-          if (silent && fbUrl) {
-            const metaUrl = buildFirebaseMetaUrl(endpoint);
-            if (metaUrl) {
-              const metaRes = await fetch(metaUrl, { cache: 'no-store' });
-              if (metaRes.ok) {
-                const remoteTs = Number(await metaRes.json()) || 0;
-                lastCheckedMetaTs = remoteTs;
-                if (remoteTs <= 0 || remoteTs <= Number(appState.updatedAtMs || 0) || remoteTs <= lastDownloadedSnapshotTs) {
-                  continue;
-                }
-              }
-            }
-          }
-          const targetUrl = fbUrl || `${endpoint}${endpoint.includes('?') ? '&' : '?'}_t=${Date.now()}`;
-          const res = await fetch(targetUrl, { cache: 'no-store' });
-          if (!res.ok) continue;
-          const rawData = await res.json();
-          if (!rawData) continue;
-          const remoteSnap = rawData && rawData.snapshot ? rawData.snapshot : rawData;
-          if (!remoteSnap || typeof remoteSnap !== 'object') continue;
-          const remoteTs = Number(rawData?.updatedAtMs || remoteSnap.updatedAtMs || 0);
-          if (remoteTs > 0) lastDownloadedSnapshotTs = Math.max(lastDownloadedSnapshotTs, remoteTs);
-          if (remoteTs > Number(appState.updatedAtMs || 0) || !silent) {
-            isApplyingRemoteSync = true;
-            appState = mergeTwoStates(remoteSnap, appState);
-            appState.updatedAtMs = Math.max(remoteTs, Number(appState.updatedAtMs || 0));
-            window.appState = appState;
-            const nowTime = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-            appState.syncConfig.lastSyncedAt = nowTime;
-            lastPullStatus = `Pulled @ ${nowTime}`;
-            persistAllMirrors(appState);
-            isApplyingRemoteSync = false;
-            updateNetworkStatusUI();
-            renderAllTabs();
-            if (accessLevel === 'owner' || accessLevel === 'delegated') renderMenuOwnerTab();
-            if (ownerUnlocked) renderOwnerDashboard();
-            if (!silent) showToast('Latest cloud data pull & merge ho gaya!', '⬇️');
-          }
-        } catch (e) {
-          isApplyingRemoteSync = false;
-          lastPullStatus = 'Pull error';
-          updateNetworkStatusUI();
-          if (!silent) showToast('Cloud pull mein masla aaya', '⚠️');
+    function notifyLiveBroadcast(reason = 'STATE_UPDATED', customDeltaPacket = null) {
+      try {
+        const packet = customDeltaPacket ? {
+          reason,
+          groupCode: customDeltaPacket.groupCode,
+          updatedAtMs: customDeltaPacket.updatedAtMs,
+          snapshot: customDeltaPacket.patch
+        } : {
+          reason,
+          groupCode: appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE',
+          updatedAtMs: appState.updatedAtMs || Date.now(),
+          snapshot: appState
+        };
+        if (liveBroadcastChannel) {
+          liveBroadcastChannel.postMessage(packet);
         }
-      }
+        try {
+          if (window.opener && !window.opener.closed) {
+            window.opener.postMessage({ __walisLiveSync: true, packet }, '*');
+          }
+        } catch (e) {}
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage({ __walisLiveSync: true, packet }, '*');
+          }
+        } catch (e) {}
+      } catch (e) {}
     }
 
-    function buildFirebaseJsonUrl(rawEndpoint) {
-      let clean = String(rawEndpoint || '').trim().replace(/\/+$/, '');
-      if (!/firebaseio\.com|firebasedatabase\.app/i.test(clean)) return '';
-      const group = String(appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE')
-        .trim()
-        .replace(/[^a-zA-Z0-9_-]/g, '_');
-      if (clean.endsWith('.json')) return clean;
-      const groupSuffix = `/${group}`;
-      if (clean.endsWith(groupSuffix)) return `${clean}.json`;
-      return `${clean}/${group}.json`;
-    }
-
-    function buildFirebaseMetaUrl(rawEndpoint) {
-      const jsonUrl = buildFirebaseJsonUrl(rawEndpoint);
-      if (!jsonUrl) return '';
-      return jsonUrl.replace(/\.json$/, '/updatedAtMs.json');
-    }
-
-    async function pushSnapshotToEndpoint(endpoint, payloadObj) {
+    async function pushDeltaPatchToEndpoint(endpoint, deltaPacket) {
       if (!endpoint) return false;
-      const ts = Number(payloadObj?.updatedAtMs || payloadObj?.snapshot?.updatedAtMs || Date.now());
-      const safePayload = {
-        groupCode: String(payloadObj?.groupCode || appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE'),
-        appVersion: CURRENT_APP_VERSION,
-        updatedAtMs: ts,
-        snapshot: payloadObj?.snapshot || appState
-      };
-      const bodyPayload = JSON.stringify(safePayload);
-
       const fbUrl = buildFirebaseJsonUrl(endpoint);
       if (fbUrl) {
         try {
-          const fbRes = await fetch(fbUrl, {
+          // 1) Push lightweight delta node so listening devices receive ONLY what changed via SSE stream
+          const deltaUrl = fbUrl.replace(/\.json$/, '/liveDelta.json');
+          const deltaRes = await fetch(deltaUrl, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: bodyPayload
+            body: JSON.stringify(deltaPacket)
           });
-          if (!fbRes.ok) {
-            lastPushStatus = `Firebase HTTP ${fbRes.status}`;
+          if (!deltaRes.ok) {
+            lastPushStatus = `Firebase HTTP ${deltaRes.status}`;
             updateNetworkStatusUI();
             return false;
           }
+          // 2) Patch only the changed sections into cloud snapshot (no full state upload)
+          const snapPatchUrl = fbUrl.replace(/\.json$/, '/snapshot.json');
+          await fetch(snapPatchUrl, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(deltaPacket.patch)
+          }).catch(() => {});
           const metaUrl = buildFirebaseMetaUrl(endpoint);
           if (metaUrl) {
             await fetch(metaUrl, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(ts)
+              body: JSON.stringify(deltaPacket.updatedAtMs)
             }).catch(() => {});
           }
           return true;
@@ -1914,6 +2034,15 @@
         }
       }
 
+      // Google Apps Script / Custom Webhook: send delta packet instead of full state
+      const bodyPayload = JSON.stringify({
+        mode: 'DELTA_ONLY',
+        groupCode: deltaPacket.groupCode,
+        appVersion: CURRENT_APP_VERSION,
+        updatedAtMs: deltaPacket.updatedAtMs,
+        changedSections: deltaPacket.changedSections,
+        patch: deltaPacket.patch
+      });
       try {
         const res = await fetch(endpoint, {
           method: 'POST',
@@ -1937,11 +2066,94 @@
         }
       }
     }
+    async function pullLatestFromCloudNow(silent = false) {
+      if (!navigator.onLine) {
+        if (!silent) showToast('Internet offline hai', '📴');
+        return;
+      }
+      const endpoints = getActiveSyncEndpoints();
+      if (!endpoints.length) {
+        if (!silent) showToast('Pehle Cloud / Firebase URL save karein', '⚠️');
+        return;
+      }
+      for (const endpoint of endpoints) {
+        try {
+          const fbUrl = buildFirebaseJsonUrl(endpoint);
+          if (fbUrl) {
+            // Check only 13-byte timestamp first; if unchanged, download 0 bytes!
+            const metaUrl = buildFirebaseMetaUrl(endpoint);
+            if (metaUrl) {
+              const metaRes = await fetch(metaUrl, { cache: 'no-store' });
+              if (metaRes.ok) {
+                const remoteTs = Number(await metaRes.json()) || 0;
+                lastCheckedMetaTs = remoteTs;
+                if (remoteTs <= 0 || remoteTs <= Number(appState.updatedAtMs || 0) || remoteTs <= lastDownloadedSnapshotTs) {
+                  if (!silent) showToast('Data pehle se up-to-date hai (0 KB downloaded)', '✅');
+                  continue;
+                }
+              }
+            }
+            // Download ONLY liveDelta node if available (tiny diff), else full snapshot on first join
+            const deltaUrl = fbUrl.replace(/\.json$/, '/liveDelta.json');
+            const deltaRes = await fetch(deltaUrl, { cache: 'no-store' });
+            if (deltaRes.ok) {
+              const deltaObj = await deltaRes.json();
+              if (deltaObj && deltaObj.patch && Number(deltaObj.updatedAtMs || 0) > Number(appState.updatedAtMs || 0) && !isSyncedBehindMultipleChanges(deltaObj)) {
+                acceptIncomingLivePacket({
+                  groupCode: deltaObj.groupCode || appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE',
+                  updatedAtMs: Number(deltaObj.updatedAtMs),
+                  snapshot: deltaObj.patch
+                });
+                lastSyncedShadowState = cloneShadowSnapshot(appState);
+                if (!silent) showToast(`Sirf changed data (${(deltaObj.changedSections || []).join(', ')}) pull ho gaya!`, '⬇️');
+                continue;
+              }
+            }
+          }
+          const targetUrl = fbUrl || `${endpoint}${endpoint.includes('?') ? '&' : '?'}_t=${Date.now()}`;
+          const res = await fetch(targetUrl, { cache: 'no-store' });
+          if (!res.ok) continue;
+          const rawData = await res.json();
+          if (!rawData) continue;
+          const remoteSnap = rawData && (rawData.patch || rawData.snapshot) ? (rawData.patch || rawData.snapshot) : rawData;
+          if (!remoteSnap || typeof remoteSnap !== 'object') continue;
+          const remoteTs = Number(rawData?.updatedAtMs || remoteSnap.updatedAtMs || 0);
+          if (remoteTs > 0) lastDownloadedSnapshotTs = Math.max(lastDownloadedSnapshotTs, remoteTs);
+          if (remoteTs > Number(appState.updatedAtMs || 0) || !silent) {
+            isApplyingRemoteSync = true;
+            appState = mergeTwoStates(remoteSnap, appState);
+            appState.updatedAtMs = Math.max(remoteTs, Number(appState.updatedAtMs || 0));
+            window.appState = appState;
+            lastSyncedShadowState = cloneShadowSnapshot(appState);
+            const nowTime = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            appState.syncConfig.lastSyncedAt = nowTime;
+            lastPullStatus = `Pulled @ ${nowTime}`;
+            persistAllMirrors(appState);
+            isApplyingRemoteSync = false;
+            updateNetworkStatusUI();
+            renderAllTabs();
+            if (accessLevel === 'owner' || accessLevel === 'delegated') renderMenuOwnerTab();
+            if (ownerUnlocked) renderOwnerDashboard();
+            if (!silent) showToast('Latest cloud data pull & merge ho gaya!', '⬇️');
+          }
+        } catch (e) {
+          isApplyingRemoteSync = false;
+          lastPullStatus = 'Pull error';
+          updateNetworkStatusUI();
+          if (!silent) showToast('Cloud pull mein masla aaya', '⚠️');
+        }
+      }
+    }
+
+    function isSyncedBehindMultipleChanges(deltaObj) {
+      // If device was offline for a long time (more than 5 minutes behind), pull full snapshot once to catch up safely
+      const gapMs = Number(deltaObj.updatedAtMs || 0) - Number(appState.updatedAtMs || 0);
+      return gapMs > 5 * 60 * 1000;
+    }
 
     async function syncOfflineQueueNow(silent = false) {
-      updateNetworkStatusUI();
       if (!navigator.onLine) {
-        if (!silent) showToast(`Offline: ${offlineQueue.length} queued`, '📴');
+        if (!silent) showToast('Internet offline hai — queue mein save hai', '📴');
         return;
       }
 
@@ -1979,7 +2191,16 @@
           anyPushed = true;
           continue;
         }
-        const ok = await pushSnapshotToEndpoint(ep, payloadToSend);
+        const { patch, changedSections } = computeStateDeltaPatch(null, appState);
+        const deltaPacket = {
+          sourceDevice: DEVICE_INSTANCE_ID,
+          groupCode: payloadToSend.groupCode,
+          appVersion: CURRENT_APP_VERSION,
+          updatedAtMs: curTs || Date.now(),
+          changedSections,
+          patch
+        };
+        const ok = await pushDeltaPatchToEndpoint(ep, deltaPacket);
         if (ok) {
           anyPushed = true;
           lastPushedSnapshotTs = Math.max(lastPushedSnapshotTs, curTs);
@@ -3132,40 +3353,43 @@
       const idx = appState.orders.findIndex(o => o.orderId === orderId);
       if (idx === -1) return;
       const ord = appState.orders[idx];
-      if (!confirm(`Kya aap waqai bill ${ord.orderId} (Rs. ${ord.totalAmount}) delete karna chahte hain? Stock wapis reverse ho jayega.`)) return;
+      openCustomConfirm(
+        `Delete Bill ${ord.orderId}?`,
+        `Kya aap waqai bill ${ord.orderId} (Rs. ${ord.totalAmount}) delete karna chahte hain? Stock wapis reverse ho jayega.`,
+        () => {
+          reverseStockForOrder(ord);
+          if (!Array.isArray(appState.deletedOrderIds)) appState.deletedOrderIds = [];
+          if (!appState.deletedOrderIds.includes(String(ord.orderId))) {
+            appState.deletedOrderIds.push(String(ord.orderId));
+          }
+          appState.orders = appState.orders.filter(o => o.orderId !== ord.orderId);
+          appState.billEditLogs.unshift({
+            id: 'LOG-' + Date.now(),
+            orderId: ord.orderId,
+            newSummary: `Owner DELETED bill ${ord.orderId} (Rs. ${ord.totalAmount}) & reversed stock`
+          });
 
-      reverseStockForOrder(ord);
-      if (!Array.isArray(appState.deletedOrderIds)) appState.deletedOrderIds = [];
-      if (!appState.deletedOrderIds.includes(String(ord.orderId))) {
-        appState.deletedOrderIds.push(String(ord.orderId));
-      }
-      appState.orders = appState.orders.filter(o => o.orderId !== ord.orderId);
-      appState.billEditLogs.unshift({
-        id: 'LOG-' + Date.now(),
-        orderId: ord.orderId,
-        newSummary: `Owner DELETED bill ${ord.orderId} (Rs. ${ord.totalAmount}) & reversed stock`
-      });
+          const nextTs = Date.now();
+          appState.updatedAtMs = nextTs;
+          lastDownloadedSnapshotTs = nextTs;
+          lastPushedSnapshotTs = 0;
 
-      const nextTs = Date.now();
-      appState.updatedAtMs = nextTs;
-      lastDownloadedSnapshotTs = nextTs;
-      lastPushedSnapshotTs = 0;
+          try {
+            const serialized = JSON.stringify(appState);
+            [STORAGE_KEY, AUTO_SNAPSHOT_KEY, AUTO_SHADOW_BACKUP_KEY, PERMANENT_ARCHIVE_KEY].forEach(k => {
+              localStorage.setItem(k, serialized);
+            });
+            try { sessionStorage.setItem(PERMANENT_ARCHIVE_KEY, serialized); } catch (e) {}
+            try { window.name = LIVE_WINDOW_NAME_PREFIX + serialized; } catch (e) {}
+          } catch (e) {}
 
-      // Overwrite all local mirrors directly so stale mirrors cannot re-add the deleted order
-      try {
-        const serialized = JSON.stringify(appState);
-        [STORAGE_KEY, AUTO_SNAPSHOT_KEY, AUTO_SHADOW_BACKUP_KEY, PERMANENT_ARCHIVE_KEY].forEach(k => {
-          localStorage.setItem(k, serialized);
-        });
-        try { sessionStorage.setItem(PERMANENT_ARCHIVE_KEY, serialized); } catch (e) {}
-        try { window.name = LIVE_WINDOW_NAME_PREFIX + serialized; } catch (e) {}
-      } catch (e) {}
-
-      saveState();
-      enqueueSharedRecord('ORDER_DELETED_BY_OWNER', { orderId: ord.orderId, totalAmount: ord.totalAmount }, true);
-      renderAllTabs();
-      renderOwnerDashboard();
-      showToast(`Bill ${ord.orderId} delete ho gaya & stock reverse ho gaya!`, '🗑️');
+          saveState();
+          enqueueSharedRecord('ORDER_DELETED_BY_OWNER', { orderId: ord.orderId, totalAmount: ord.totalAmount }, true);
+          renderAllTabs();
+          renderOwnerDashboard();
+          showToast(`Bill ${ord.orderId} delete ho gaya & stock reverse ho gaya!`, '🗑️');
+        }
+      );
     }
 
     function clearPendingBill(orderId, via) {
@@ -3199,10 +3423,13 @@
           });
         }
         if (!navigator.onLine || document.hidden) return;
+        startFirebaseRealtimeStream();
         if (offlineQueue.length > 0) {
           await syncOfflineQueueNow(true);
         }
-        if (getActiveSyncEndpoints().length > 0) {
+        // Only run fallback timestamp check if Firebase live EventSource stream is not connected
+        const streamConnected = firebaseEventSource && firebaseEventSource.readyState === 1;
+        if (!streamConnected && getActiveSyncEndpoints().length > 0) {
           await pullLatestFromCloudNow(true);
         }
       } catch (e) {
@@ -3214,10 +3441,12 @@
     window.addEventListener('DOMContentLoaded', () => {
       checkCafeAccessGate();
       setupLiveBroadcastListeners();
+      startFirebaseRealtimeStream();
       renderAllTabs();
       runAutoSyncCycle();
-      setInterval(runAutoSyncCycle, 10000);
+      setInterval(runAutoSyncCycle, 15000);
       window.addEventListener('online', () => {
+        startFirebaseRealtimeStream();
         runAutoSyncCycle();
       });
     });
