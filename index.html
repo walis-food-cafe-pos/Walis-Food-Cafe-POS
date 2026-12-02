@@ -283,7 +283,6 @@
               <input type="text" id="customer-address-input" dir="auto" placeholder="Address / مکمل پتہ (اردو یا English میں لکھیں)"
                 class="urdu-input w-full px-2.5 py-1.5 rounded-xl border border-zinc-300 bg-white text-xs font-bold text-zinc-900" />
 
-              <!-- Live Customer Previous Bills & Khata / Payment Balance Card -->
               <div id="customer-history-live-box" class="hidden rounded-xl border p-2.5 space-y-2 transition-all"></div>
             </div>
 
@@ -600,10 +599,10 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 class="text-sm sm:text-base font-extrabold text-amber-400">⚡ Auto Real-Time Cloud Sync (Laptop + Mobile)</h3>
-              <p class="text-xs text-zinc-400">Har change par khud push aur har 4 second mein smart timestamp check ke sath live pull hota rehta hai.</p>
+              <p class="text-xs text-zinc-400">Har change par khud push aur har 3 second mein smart timestamp check + live stream ke sath pull hota rehta hai.</p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v5.14.0 AutoSync</span>
+              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v5.18.0 LiveSync</span>
               <button type="button" onclick="pullLatestFromCloudNow(false)" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">⬇️ Pull Latest Data</button>
               <button type="button" onclick="syncOfflineQueueNow(false)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">🔄 Push / Sync Now</button>
             </div>
@@ -995,7 +994,7 @@
     const CAFE_GATE_VERIFIED_KEY = 'walis_food_cafe_gate_verified_v1';
     const LIVE_BROADCAST_CHANNEL = 'walis_food_cafe_live_channel_v1';
     const LIVE_WINDOW_NAME_PREFIX = 'WALIS_CAFE_SHARED_STATE_V1::';
-    const CURRENT_APP_VERSION = '5.14.0';
+    const CURRENT_APP_VERSION = '5.18.0';
     const NOTE_DENOMS = [5000, 1000, 500, 100, 50, 20, 10, 1];
 
     function createFreshState() {
@@ -1088,7 +1087,7 @@
           const preservedSort = existing && typeof existing.sortOrder === 'number'
             ? existing.sortOrder
             : (typeof ing.sortOrder === 'number' ? ing.sortOrder : (1000 + idx));
-          ingMap.set(ing.id, { ...(existing || {}), ...ing, sortOrder: preservedSort });
+          ingMap.set(ing.id, { ...(existing || {}), ...ing, id: ing.id, sortOrder: preservedSort });
         });
       });
       const mergedIngredients = Array.from(ingMap.values()).sort((x, y) => (Number(x.sortOrder || 9999) - Number(y.sortOrder || 9999)));
@@ -1296,6 +1295,18 @@
     let lastPushStatus = 'Ready';
     let lastPullStatus = 'Ready';
     let liveBroadcastChannel = null;
+    let firebaseEventSource = null;
+    let firebaseStreamUrlActive = '';
+    let isApplyingRemoteSync = false;
+
+    window.applyBuiltInCloudSnapshot = function (remoteState, updatedAtMs) {
+      if (!remoteState || typeof remoteState !== 'object') return;
+      acceptIncomingLivePacket({
+        groupCode: remoteState.syncConfig?.groupCode || appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE',
+        updatedAtMs: updatedAtMs || remoteState.updatedAtMs || Date.now(),
+        snapshot: remoteState
+      });
+    };
 
     function getTodayStr() {
       const now = new Date();
@@ -1563,14 +1574,19 @@
     }
 
     function acceptIncomingLivePacket(incoming) {
-      if (!incoming || !incoming.snapshot) return;
-      const incGroup = incoming.groupCode || 'WALIS-FOOD-CAFE';
+      if (!incoming) return;
+      const packet = incoming.snapshot && typeof incoming.snapshot === 'object'
+        ? incoming
+        : { snapshot: incoming, updatedAtMs: incoming.updatedAtMs, groupCode: incoming.groupCode };
+      if (!packet.snapshot || typeof packet.snapshot !== 'object') return;
+      const incGroup = packet.groupCode || packet.snapshot?.syncConfig?.groupCode || 'WALIS-FOOD-CAFE';
       const curGroup = appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE';
       if (incGroup !== curGroup) return;
-      if (Number(incoming.updatedAtMs || 0) <= Number(appState.updatedAtMs || 0)) return;
+      const incTs = Number(packet.updatedAtMs || packet.snapshot?.updatedAtMs || 0);
+      if (incTs <= Number(appState.updatedAtMs || 0)) return;
       const typing = Boolean(document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName));
-      appState = mergeTwoStates(incoming.snapshot, appState);
-      appState.updatedAtMs = Math.max(Number(incoming.updatedAtMs || 0), Number(appState.updatedAtMs || 0));
+      appState = mergeTwoStates(packet.snapshot, appState);
+      appState.updatedAtMs = Math.max(incTs, Number(appState.updatedAtMs || 0));
       window.appState = appState;
       const nowTime = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       appState.syncConfig.lastSyncedAt = nowTime;
@@ -1582,6 +1598,44 @@
         if (accessLevel === 'owner' || accessLevel === 'delegated') renderMenuOwnerTab();
         if (ownerUnlocked) renderOwnerDashboard();
       }
+    }
+
+    function startFirebaseRealtimeStream() {
+      const ep = String(appState?.syncConfig?.endpointUrl || '').trim();
+      const fbUrl = buildFirebaseJsonUrl(ep);
+      if (!fbUrl || !('EventSource' in window)) {
+        if (firebaseEventSource) {
+          try { firebaseEventSource.close(); } catch (e) {}
+          firebaseEventSource = null;
+          firebaseStreamUrlActive = '';
+        }
+        return;
+      }
+      if (firebaseEventSource && firebaseStreamUrlActive === fbUrl && firebaseEventSource.readyState !== 2) {
+        return;
+      }
+      if (firebaseEventSource) {
+        try { firebaseEventSource.close(); } catch (e) {}
+      }
+      firebaseStreamUrlActive = fbUrl;
+      try {
+        firebaseEventSource = new EventSource(fbUrl);
+        const handleFirebaseEvent = ev => {
+          try {
+            const parsed = JSON.parse(ev.data || '{}');
+            const payload = parsed && parsed.data !== undefined ? parsed.data : parsed;
+            if (!payload || typeof payload !== 'object') return;
+            isApplyingRemoteSync = true;
+            acceptIncomingLivePacket(payload);
+          } catch (e) {
+          } finally {
+            isApplyingRemoteSync = false;
+          }
+        };
+        firebaseEventSource.addEventListener('put', handleFirebaseEvent);
+        firebaseEventSource.addEventListener('patch', handleFirebaseEvent);
+        firebaseEventSource.onmessage = handleFirebaseEvent;
+      } catch (e) {}
     }
 
     function setupLiveBroadcastListeners() {
@@ -1612,6 +1666,14 @@
           });
         } catch (e) {}
       });
+
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) runAutoSyncCycle();
+      });
+
+      window.addEventListener('focus', () => {
+        runAutoSyncCycle();
+      });
     }
 
     function saveState() {
@@ -1633,13 +1695,21 @@
         window.__walisCloudEngine.pushState(appState);
       }
       const ep = String(appState.syncConfig?.endpointUrl || '').trim();
-      if (ep && navigator.onLine) {
+      if (ep && navigator.onLine && !isApplyingRemoteSync) {
         pushSnapshotToEndpoint(ep, {
           groupCode: appState.syncConfig.groupCode || 'WALIS-FOOD-CAFE',
           appVersion: CURRENT_APP_VERSION,
           updatedAtMs: appState.updatedAtMs,
           snapshot: appState
-        });
+        }).then(ok => {
+          if (ok) {
+            const nowTime = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            appState.syncConfig.lastSyncedAt = nowTime;
+            lastPushStatus = `Live @ ${nowTime}`;
+            persistAllMirrors(appState);
+            updateNetworkStatusUI();
+          }
+        }).catch(() => {});
       } else if (ep && !navigator.onLine) {
         offlineQueue.push({
           id: 'AUTO-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
@@ -1665,8 +1735,9 @@
       appState.syncConfig.endpointUrl = (epInp?.value || '').trim();
       if (keyInp) appState.syncConfig.accessKey = (keyInp.value || '').trim();
       saveState();
+      startFirebaseRealtimeStream();
       updateNetworkStatusUI();
-      showToast('Sync settings saved!', '☁️');
+      showToast('Sync settings saved & live stream connected!', '☁️');
       syncOfflineQueueNow(false);
     }
 
@@ -1690,7 +1761,7 @@
               if (metaRes.ok) {
                 const remoteTs = Number(await metaRes.json()) || 0;
                 if (remoteTs > 0 && remoteTs <= Number(appState.updatedAtMs || 0)) {
-                  return;
+                  continue;
                 }
               }
             }
@@ -1699,6 +1770,7 @@
           const res = await fetch(targetUrl, { cache: 'no-store' });
           if (!res.ok) continue;
           const rawData = await res.json();
+          if (!rawData) continue;
           const remoteSnap = rawData && rawData.snapshot ? rawData.snapshot : rawData;
           if (!remoteSnap || typeof remoteSnap !== 'object') continue;
           const remoteTs = Number(rawData?.updatedAtMs || remoteSnap.updatedAtMs || 0);
@@ -2326,6 +2398,7 @@
       }
 
       deductStockForOrder(orderRecord);
+      appState.updatedAtMs = Date.now();
       saveState();
       enqueueSharedRecord('ORDER_COMPLETED', orderRecord, true);
       showOrderReceipt(orderRecord);
@@ -2566,6 +2639,7 @@
           o.pendingAmount = 0;
         }
       });
+      appState.updatedAtMs = Date.now();
       saveState();
       enqueueSharedRecord('CUSTOMER_DUE_CLEARED', { customerName: ledger.customerName, amount: totalCleared, via }, true);
       lookupCustomerHistoryLive();
@@ -2609,14 +2683,15 @@
       document.getElementById('notes-diff-badge').textContent = diff === 0 ? 'Rs. 0 (Exact Match)' : (diff > 0 ? `+Rs. ${diff} Excess` : `-Rs. ${Math.abs(diff)} Short`);
     }
 
-    function savePrevDayCash() { const d = document.getElementById('cash-tab-date').value || getTodayStr(); getCashMetaForDate(d).prevCash = Math.max(0, Number(document.getElementById('prev-day-cash-input').value) || 0); saveState(); renderCashTab(); }
-    function updateNoteCount(d, den, v) { getCashMetaForDate(d).notes[den] = Math.max(0, Number(v) || 0); saveState(); renderCashTab(); }
+    function savePrevDayCash() { const d = document.getElementById('cash-tab-date').value || getTodayStr(); getCashMetaForDate(d).prevCash = Math.max(0, Number(document.getElementById('prev-day-cash-input').value) || 0); appState.updatedAtMs = Date.now(); saveState(); renderCashTab(); }
+    function updateNoteCount(d, den, v) { getCashMetaForDate(d).notes[den] = Math.max(0, Number(v) || 0); appState.updatedAtMs = Date.now(); saveState(); renderCashTab(); }
     function addExpense(e) {
       e.preventDefault();
       const d = document.getElementById('cash-tab-date').value || getTodayStr();
       const rec = { id: 'EXP-' + Date.now(), date: d, desc: document.getElementById('exp-desc').value.trim(), amount: Math.max(1, Number(document.getElementById('exp-amount').value) || 0), source: document.getElementById('exp-source').value };
       appState.expenses.unshift(rec);
       document.getElementById('exp-desc').value = ''; document.getElementById('exp-amount').value = '';
+      appState.updatedAtMs = Date.now();
       saveState(); enqueueSharedRecord('DAILY_EXPENSE_ADDED', rec, true); renderCashTab();
     }
     function carryForwardClosingCash() {
@@ -2625,6 +2700,7 @@
       let tot = 0; NOTE_DENOMS.forEach(x => tot += x * (Number(meta.notes[x]) || 0));
       const dt = new Date(d); dt.setDate(dt.getDate() + 1);
       getCashMetaForDate(dt.toISOString().split('T')[0]).prevCash = tot;
+      appState.updatedAtMs = Date.now();
       saveState(); showToast(`Carried forward Rs. ${tot}`, '📌');
     }
 
@@ -2683,6 +2759,7 @@
       if (!appState.fridgeInventory[id]) appState.fridgeInventory[id] = { added: 0, used: 0 };
       appState.fridgeInventory[id].added = Number((appState.fridgeInventory[id].added + qty).toFixed(4));
       document.getElementById('fridge-transfer-qty').value = '';
+      appState.updatedAtMs = Date.now();
       saveState(); enqueueSharedRecord('FRIDGE_TRANSFERRED', { id, qty }, true); renderStockTab();
     }
 
@@ -2698,12 +2775,14 @@
       const rec = { id: 'PUR-' + Date.now(), date: getTodayStr(), ingId: id, ingName: ing?.name || id, unit: ing?.unit || 'Pcs', qty, cost, payMode };
       appState.purchases.unshift(rec);
       document.getElementById('stock-qty-input').value = ''; document.getElementById('stock-cost-input').value = '0';
+      appState.updatedAtMs = Date.now();
       saveState(); enqueueSharedRecord('STOCK_PURCHASE_ADDED', rec, true); renderStockTab();
     }
 
     function quickAddStock(id, qty) {
       if (!appState.inventory[id]) appState.inventory[id] = { added: 0, used: 0 };
       appState.inventory[id].added = Number((appState.inventory[id].added + qty).toFixed(4));
+      appState.updatedAtMs = Date.now();
       saveState(); renderStockTab(); showToast(`+${qty} added!`, '➕');
     }
 
@@ -2720,6 +2799,7 @@
         }
         appState.inventory[id].used = Number((Number(appState.inventory[id].used || 0) + Math.abs(step)).toFixed(3));
       }
+      appState.updatedAtMs = Date.now();
       saveState();
       enqueueSharedRecord('STOCK_ADJUSTED_ONE_BY_ONE', { id, delta: step }, true);
       renderStockTab();
@@ -2734,6 +2814,7 @@
       if (step < 0 && rem <= 0) { showToast('Fridge stock pehle hi 0 hai!', '⚠️'); return; }
       if (step > 0) f.added = Number((Number(f.added || 0) + step).toFixed(3));
       else f.used = Number((Number(f.used || 0) + Math.abs(step)).toFixed(3));
+      appState.updatedAtMs = Date.now();
       saveState();
       enqueueSharedRecord('FRIDGE_ADJUSTED_ONE_BY_ONE', { id, delta: step }, true);
       renderStockTab();
@@ -2767,6 +2848,7 @@
       const item = { id: 'ITEM_' + Date.now(), sortOrder: maxSort + 1, name: document.getElementById('new-item-name').value.trim(), category: document.getElementById('new-item-cat').value, price: Number(document.getElementById('new-item-price').value) || 0, recipe: [{ ingId: document.getElementById('new-item-recipe-ing').value, qty: 1 }] };
       appState.menu.push(item);
       document.getElementById('new-item-name').value = ''; document.getElementById('new-item-price').value = '';
+      appState.updatedAtMs = Date.now();
       saveState(); enqueueSharedRecord('MENU_ADDED', item, true); renderOwnerMenuTable(); renderPosMenu();
     }
     function ownerAddColdDrink(e) {
@@ -2782,6 +2864,7 @@
       appState.fridgeInventory[id] = { added: 0, used: 0 };
       appState.menu.push({ id: 'ITEM_' + Date.now(), sortOrder: maxMenuSort + 1, name, category: 'Drinks & Cakes', price, recipe: [{ ingId: id, qty: 1 }] });
       document.getElementById('drink-company-input').value = ''; document.getElementById('drink-size-input').value = ''; document.getElementById('drink-price-input').value = '';
+      appState.updatedAtMs = Date.now();
       saveState(); renderOwnerMenuTable(); renderStockTab(); renderPosMenu();
     }
     function ownerAddRawIngredient(e) {
@@ -2791,10 +2874,11 @@
       appState.ingredients.push({ id, sortOrder: maxIngSort + 1, name: document.getElementById('new-ing-name').value.trim(), category: document.getElementById('new-ing-cat').value, unit: document.getElementById('new-ing-unit').value });
       appState.inventory[id] = { added: Number(document.getElementById('new-ing-opening').value) || 0, used: 0 };
       document.getElementById('new-ing-name').value = '';
+      appState.updatedAtMs = Date.now();
       saveState(); renderMenuOwnerTab(); renderStockTab();
     }
-    function ownerUpdateMenuPrice(id, v) { const m = appState.menu.find(x => x.id === id); if (m) { m.price = Math.max(0, Number(v) || 0); saveState(); renderPosMenu(); } }
-    function ownerDeleteMenuItem(id) { appState.menu = appState.menu.filter(x => x.id !== id); saveState(); renderOwnerMenuTable(); renderPosMenu(); }
+    function ownerUpdateMenuPrice(id, v) { const m = appState.menu.find(x => x.id === id); if (m) { m.price = Math.max(0, Number(v) || 0); appState.updatedAtMs = Date.now(); saveState(); renderPosMenu(); } }
+    function ownerDeleteMenuItem(id) { appState.menu = appState.menu.filter(x => x.id !== id); appState.updatedAtMs = Date.now(); saveState(); renderOwnerMenuTable(); renderPosMenu(); }
 
     function openRecipeModal(id) {
       editingRecipeMenuId = id;
@@ -2820,9 +2904,10 @@
       if (!m) return;
       m.recipe = m.recipe || [];
       m.recipe.push({ ingId: document.getElementById('recipe-modal-ing-select').value, qty: Number(document.getElementById('recipe-modal-ing-qty').value) || 1, parcelOnly: document.getElementById('recipe-modal-parcel-only').value === 'true' });
+      appState.updatedAtMs = Date.now();
       saveState(); renderRecipeModalList(); renderOwnerMenuTable();
     }
-    function removeIngredientFromCurrentRecipe(idx) { const m = appState.menu.find(x => x.id === editingRecipeMenuId); if (m) { m.recipe.splice(idx, 1); saveState(); renderRecipeModalList(); renderOwnerMenuTable(); } }
+    function removeIngredientFromCurrentRecipe(idx) { const m = appState.menu.find(x => x.id === editingRecipeMenuId); if (m) { m.recipe.splice(idx, 1); appState.updatedAtMs = Date.now(); saveState(); renderRecipeModalList(); renderOwnerMenuTable(); } }
 
     function renderOwnerTab() {
       document.getElementById('owner-locked-banner').classList.toggle('hidden', ownerUnlocked);
@@ -2843,6 +2928,7 @@
       const rec = { id: 'FEXP-' + Date.now(), date: getTodayStr(), expType: document.getElementById('owner-exp-type').value, detail: document.getElementById('owner-exp-detail').value.trim(), amount: Number(document.getElementById('owner-exp-amount').value) || 0, source: document.getElementById('owner-exp-source').value };
       appState.ownerFixedExpenses.unshift(rec);
       document.getElementById('owner-exp-detail').value = ''; document.getElementById('owner-exp-amount').value = '';
+      appState.updatedAtMs = Date.now();
       saveState(); enqueueSharedRecord('OWNER_FIXED_EXPENSE_ADDED', rec, true); renderOwnerDashboard();
     }
 
@@ -2900,6 +2986,7 @@
       if (via === 'Account') o.accountPaid = Number(o.accountPaid || 0) + p;
       else o.cashPaid = Number(o.cashPaid || 0) + p;
       o.pendingAmount = 0;
+      appState.updatedAtMs = Date.now();
       saveState(); enqueueSharedRecord('PENDING_CLEARED', { orderId, via }, true); renderOwnerDashboard();
     }
 
@@ -2924,6 +3011,7 @@
         if (offlineQueue.length > 0) await syncOfflineQueueNow(true);
         else if (getActiveSyncEndpoints().length > 0 && !document.hidden) await syncOfflineQueueNow(true);
         if (document.hidden) return;
+        if (getActiveSyncEndpoints().length > 0) startFirebaseRealtimeStream();
         await pullLatestFromCloudNow(true);
       } catch (e) {}
     }
@@ -2931,9 +3019,10 @@
     window.addEventListener('DOMContentLoaded', () => {
       checkCafeAccessGate();
       setupLiveBroadcastListeners();
+      startFirebaseRealtimeStream();
       renderAllTabs();
       runAutoSyncCycle();
-      setInterval(runAutoSyncCycle, 4000);
+      setInterval(runAutoSyncCycle, 3000);
       window.addEventListener('online', () => {
         runAutoSyncCycle();
       });
