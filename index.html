@@ -498,9 +498,14 @@
         </div>
 
         <div class="bg-white rounded-2xl border border-zinc-200 p-4 sm:p-5 space-y-3">
-          <div class="flex items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="text-base font-extrabold">Edit Menu Prices & Recipes</h3>
-            <input type="text" id="owner-menu-search" oninput="renderOwnerMenuTable()" placeholder="Search menu..." class="px-3 py-2 rounded-xl border border-zinc-300 text-xs w-60" />
+            <div class="flex items-center gap-2 flex-wrap">
+              <button type="button" onclick="ownerResetToLatestMenuCard()" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-extrabold text-xs shadow">
+                🔄 Load Latest Menu Card (Deals + Menu)
+              </button>
+              <input type="text" id="owner-menu-search" oninput="renderOwnerMenuTable()" placeholder="Search menu..." class="px-3 py-2 rounded-xl border border-zinc-300 text-xs w-56" />
+            </div>
           </div>
           <div class="overflow-x-auto max-h-[52vh] overflow-y-auto border border-zinc-100 rounded-xl">
             <table class="w-full text-sm">
@@ -536,7 +541,7 @@
               <p class="text-xs text-zinc-400">Jab koi change ho tab turant push/merge hota hai — bina unnecessary downloading MBs waste kiye.</p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.3.0 LiveSync</span>
+              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.4.0 LiveSync</span>
               <button type="button" onclick="pullLatestFromCloudNow(false)" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">⬇️ Pull Latest Data</button>
               <button type="button" onclick="syncOfflineQueueNow(false)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">🔄 Push / Sync Now</button>
             </div>
@@ -686,7 +691,7 @@
     </section>
   </main>
 
-  <!-- Delete Order Confirmation Modal (No browser confirm() blocking) -->
+  <!-- Delete Order Confirmation Modal -->
   <div id="delete-order-modal" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4 border-t-4 border-rose-600">
       <div>
@@ -836,6 +841,7 @@
       { id: 'ING_PIZZA_TABLE', name: 'Pizza Tables (Tripod)', category: 'Packaging', unit: 'Pcs', defaultCost: 0 },
       { id: 'ING_KETCHUP_SACHET', name: 'Ketchup Sachets', category: 'Packaging', unit: 'Pcs', defaultCost: 0 },
       { id: 'ING_FOOD_BAG', name: 'Food Bags / Carry Shopper', category: 'Packaging', unit: 'Pcs', defaultCost: 0 },
+      { id: 'ING_FRESH_DRINK_CUP', name: 'Fresh Drink / Shake Disposable Cups', category: 'Packaging', unit: 'Pcs', defaultCost: 0 },
       { id: 'ING_CAKE_1LB', name: '1 Pound Cake', category: 'Bakery & Desserts', unit: 'Pcs', defaultCost: 0 },
       { id: 'ING_CAKE_2LB', name: '2 Pound Cake', category: 'Bakery & Desserts', unit: 'Pcs', defaultCost: 0 },
       { id: 'DRK_PEPSI_345', name: 'Pepsi 345ml Can/Bottle', category: 'Cold Drinks', unit: 'Pcs', defaultCost: 0 },
@@ -849,74 +855,64 @@
     ];
 
     const RAW_MENU_LIST = [
-      { name: "Deal 1 - Zinger Dhamaka", category: "Deals", price: 430 },
-      { name: "Deal 2 - Pizza Slice Deal", category: "Deals", price: 590 },
-      { name: "Deal 3 - Shawarma Roll Combo", category: "Deals", price: 520 },
-      { name: "Deal 4 - Pasta Craving", category: "Deals", price: 450 },
-      { name: "Deal 5 - Desi Twist", category: "Deals", price: 350 },
-      { name: "Deal 6 - Signature Solo", category: "Deals", price: 850 },
-      { name: "Deal 7 - Broast Box", category: "Deals", price: 620 },
-      { name: "Deal 8 - Economy Roll", category: "Deals", price: 420 },
-      { name: "Deal 9 - Petty Deal", category: "Deals", price: 380 },
-      { name: "Deal 10 - The Burger Pair", category: "Deals", price: 990 },
-      { name: "Deal 11 - Pizza Duo", category: "Deals", price: 1450 },
-      { name: "Deal 12 - The Signature Pair", category: "Deals", price: 1150 },
-      { name: "Deal 13 - Pasta Duo", category: "Deals", price: 1050 },
-      { name: "Deal 14 - Mix Plater Deal", category: "Deals", price: 1190 },
-      { name: "Deal 15 - Crispy Duo", category: "Deals", price: 1250 },
-      { name: "Deal 16 - Traditional Treat", category: "Deals", price: 1390 },
-      { name: "Deal 17 - Economy Family", category: "Deals", price: 2100 },
-      { name: "Deal 18 - Crown Family Deal", category: "Deals", price: 2990 },
-      { name: "Deal 19 - Burger Family Pack", category: "Deals", price: 1850 },
-      { name: "Deal 20 - Mix Family Feast", category: "Deals", price: 3200 },
-      { name: "Deal 21 - The Wali Mega Deal", category: "Deals", price: 3200 },
-      { name: "Deal 22 - Kids Favorite", category: "Deals", price: 2150 },
-      { name: "Deal 23 - Pasta & Pizza Party", category: "Deals", price: 2800 },
-      { name: "Deal 24 - Super Plater", category: "Deals", price: 2650 },
-      { name: "Deal 25 - Anniversary Special A", category: "Deals", price: 2250 },
-      { name: "Deal 26 - Romantic Pasta Night", category: "Deals", price: 1750 },
-      { name: "Deal 27 - The Royal Date", category: "Deals", price: 2300 },
-      { name: "Deal 28 - Sweet Anniversary", category: "Deals", price: 2990 },
-      { name: "Deal 29 - Mini Birthday", category: "Deals", price: 3100 },
-      { name: "Deal 30 - Teens Birthday", category: "Deals", price: 3200 },
-      { name: "Deal 31 - Ground Celebration", category: "Deals", price: 5900 },
-      { name: "Deal 32 - Signature Birthday", category: "Deals", price: 4990 },
-      { name: "Deal 33 - Wings & Pizza Party", category: "Deals", price: 4800 },
-      { name: "Deal 34 - The Birthday King", category: "Deals", price: 6500 },
-      { name: "Deal 35 - Small Treat", category: "Deals", price: 2400 },
-      { name: "Deal 36 - Couples Feast", category: "Deals", price: 1650 },
-      { name: "Deal 37 - Midnight Craving", category: "Deals", price: 950 },
-      { name: "Deal 38 - Student Special", category: "Deals", price: 320 },
-      { name: "Chicken Burger", category: "Burgers", price: 200 },
-      { name: "Chicken Cheese Burger", category: "Burgers", price: 260 },
-      { name: "Zinger Burger", category: "Burgers", price: 320 },
-      { name: "Zinger Cheese Burger", category: "Burgers", price: 400 },
-      { name: "Double Zinger Burger", category: "Burgers", price: 550 },
-      { name: "Grill Burger", category: "Burgers", price: 350 },
-      { name: "Tower Zinger Burger", category: "Burgers", price: 480 },
-      { name: "Chicken Shawarma", category: "Shawarma", price: 200 },
-      { name: "Chicken Cheese Shawarma", category: "Shawarma", price: 260 },
-      { name: "Zinger Shawarma", category: "Shawarma", price: 300 },
-      { name: "Zinger Cheese Shawarma", category: "Shawarma", price: 360 },
-      { name: "Platter Shawarma", category: "Shawarma", price: 420 },
-      { name: "Chicken Paratha Roll", category: "Paratha Roll", price: 250 },
-      { name: "Chicken Cheese Paratha Roll", category: "Paratha Roll", price: 310 },
-      { name: "Zinger Paratha Roll", category: "Paratha Roll", price: 300 },
-      { name: "Zinger Cheese Paratha Roll", category: "Paratha Roll", price: 360 },
-      { name: "Kabab Paratha Roll", category: "Paratha Roll", price: 240 },
-      { name: "4 Pcs Wings/Nuggets", category: "Fried Chicken", price: 220 },
-      { name: "6 Pcs Wings/Nuggets", category: "Fried Chicken", price: 300 },
-      { name: "12 Pcs Wings/Nuggets", category: "Fried Chicken", price: 580 },
-      { name: "Leg Broast", category: "Fried Chicken", price: 380 },
-      { name: "Chest Broast", category: "Fried Chicken", price: 400 },
-      { name: "Quarter Broast", category: "Fried Chicken", price: 750 },
-      { name: "Half Broast (4 Pcs)", category: "Fried Chicken", price: 1450 },
-      { name: "Full Broast (8 Pcs)", category: "Fried Chicken", price: 2800 },
-      { name: "French Fries (S)", category: "Snacks", price: 200 },
-      { name: "French Fries (M)", category: "Snacks", price: 300 },
-      { name: "French Fries (L)", category: "Snacks", price: 400 },
-      { name: "Masala Fries", category: "Snacks", price: 250 },
-      { name: "Loaded Fries", category: "Snacks", price: 550 },
+      // 1-PERSON DEALS
+      { name: "Deal 1 - Zinger Dhamaka (1 Zinger + Reg Fries + 300ml)", category: "Deals", price: 460 },
+      { name: "Deal 2 - Chicken Burger (1 Ch. Burger + 300ml)", category: "Deals", price: 310 },
+      { name: "Deal 3 - Singal Shawarma (1 Ch. Shawarma + 300ml)", category: "Deals", price: 310 },
+      { name: "Deal 4 - Pizza Slice Deal (1 Small Trad. Pizza + 300ml)", category: "Deals", price: 600 },
+      { name: "Deal 5 - Paratha Roll (1 Zinger Roll + Reg Fries + 300ml)", category: "Deals", price: 430 },
+      { name: "Deal 6 - Broast & Fries (1 Leg Broast + Reg Fries + 300ml)", category: "Deals", price: 480 },
+      { name: "Deal 7 - Shawarma Platter (1 Platter + 300ml)", category: "Deals", price: 590 },
+
+      // 2-PERSON DEALS
+      { name: "Deal 8 - Double Zinger Duo (2 Zinger + 1 Ltr Drink)", category: "Deals", price: 800 },
+      { name: "Deal 9 - Zinger, Fries & Wings (2 Zinger + 5 Wings + Fries S + 1 Ltr)", category: "Deals", price: 1320 },
+      { name: "Deal 10 - Double Ch. Burger (2 Ch. Burger + 1 Ltr Drink)", category: "Deals", price: 600 },
+      { name: "Deal 11 - Double Shawarma (2 Zinger/Wali Shawarma + 1 Ltr)", category: "Deals", price: 700 },
+      { name: "Deal 12 - Medium Pizza Feast (1 Med Trad. Pizza + 1 Ltr)", category: "Deals", price: 1100 },
+      { name: "Deal 13 - Couple Pizza & Zinger (1 Small Trad. + 1 Zinger + Reg Fries + 1 Ltr)", category: "Deals", price: 1030 },
+      { name: "Deal 14 - Zinger Paratha Roll (2 Zinger Roll + 2 Reg Fries + 1 Ltr)", category: "Deals", price: 830 },
+      { name: "Deal 15 - Zinger Tower Feast (2 Tower Burger + Fries S + 1 Ltr)", category: "Deals", price: 1370 },
+
+      // FAMILY DEALS
+      { name: "Deal 16 - Family Pure Zinger (4 Zinger + 1.5 Ltr Drink)", category: "Deals", price: 1500 },
+      { name: "Deal 17 - Family Feast (4 Zinger + 12 Wings + Fries L + 1.5 Ltr)", category: "Deals", price: 2450 },
+      { name: "Deal 18 - Burger Family Pack (4 Ch. Burger + 1.5 Ltr)", category: "Deals", price: 1120 },
+      { name: "Deal 19 - Mix Family Feast (4 Ch. Shawarma + 1.5 Ltr)", category: "Deals", price: 1120 },
+      { name: "Deal 20 - Family Burger, Shawarma Feast (3 Ch. Burger + 3 Shawarma + 12 Wings + 2.25 Ltr)", category: "Deals", price: 2220 },
+      { name: "Deal 21 - Family Pure Pizza Bonanza (2 Large Trad. Pizza + 2.25 Ltr)", category: "Deals", price: 2690 },
+      { name: "Deal 22 - Wali's Grand Pizza & Wings (1 XL Trad. + 1 Med Trad. + 12 Wings + 2.25 Ltr)", category: "Deals", price: 2800 },
+      { name: "Deal 23 - Family Crispy Broast (4 Chest Broast + 12 Wings + Fries L + 1.5 Ltr)", category: "Deals", price: 2650 },
+      { name: "Deal 24 - Family Premium Feast (1 Large Prem. + 1 Med Trad. + 1 Alfredo L + 2.25 Ltr)", category: "Deals", price: 3410 },
+
+      // BIRTHDAY PARTY DEALS
+      { name: "Deal 25 - Mini Birthday (1lb Cake + 4 Zinger + 1.5 Ltr)", category: "Deals", price: 2850 },
+      { name: "Deal 26 - Teens Birthday (1lb Cake + 4 Zinger + 12 Wings + Garlic Mayo Fries L + 2.25 Ltr)", category: "Deals", price: 3880 },
+      { name: "Deal 27 - Ground Celebration (1lb Cake + 2 Large Trad. Pizza + 2.25 Ltr)", category: "Deals", price: 4020 },
+      { name: "Deal 28 - Signature Birthday (1lb Cake + 3 Ch. Burger + 3 Ch. Shawarma + 2.25 Ltr)", category: "Deals", price: 2980 },
+      { name: "Deal 29 - Budget Zinger & Shawarma (1lb Cake + 2 Zinger + 2 Ch. Shawarma + 1.5 Ltr)", category: "Deals", price: 2650 },
+      { name: "Deal 30 - Mega Birthday Grand Celebration (2lb Cake + 2 XL Trad. + 4 Zinger + 12 Wings + 2.25 Ltr)", category: "Deals", price: 7250 },
+
+      // ANNIVERSARY DEALS & ADD-ONS
+      { name: "Deal 31 - Anniversary Special A (1lb Cake + 1 Med Prem. Pizza + 1 Ltr)", category: "Deals", price: 2650 },
+      { name: "Deal 32 - Romantic Pasta Night (1lb Cake + 2 Zinger Cheese + 6 Wings + Reg Fries + 1 Ltr)", category: "Deals", price: 2610 },
+      { name: "Deal 33 - The Royal Date (1lb Cake + 1 Club Sandwich + 1 Alfredo S + 1 Ltr)", category: "Deals", price: 2460 },
+      { name: "Deal 34 - Sweet Anniversary (2lb Cake + 1 XL Sig. + 1 Large Pizza + 10 Honey Wings + 2.25 Ltr)", category: "Deals", price: 6200 },
+      { name: "Deal Add-On: 6 Pcs Wings/Nuggets", category: "Deals", price: 300 },
+      { name: "Deal Add-On: Upgrade to Large Drink", category: "Deals", price: 50 },
+
+      // PIZZA - CLASSIC (S: 550, M: 1000, L: 1300)
+      { name: "Cheese Lover Pizza (S)", category: "Pizza", price: 550 },
+      { name: "Cheese Lover Pizza (M)", category: "Pizza", price: 1000 },
+      { name: "Cheese Lover Pizza (L)", category: "Pizza", price: 1300 },
+      { name: "Vegetarian Pizza (S)", category: "Pizza", price: 550 },
+      { name: "Vegetarian Pizza (M)", category: "Pizza", price: 1000 },
+      { name: "Vegetarian Pizza (L)", category: "Pizza", price: 1300 },
+      { name: "Vegetarian Supreme Pizza (S)", category: "Pizza", price: 550 },
+      { name: "Vegetarian Supreme Pizza (M)", category: "Pizza", price: 1000 },
+      { name: "Vegetarian Supreme Pizza (L)", category: "Pizza", price: 1300 },
+
+      // PIZZA - TRADITIONAL (S: 550, M: 1000, L: 1300, XL: 1600)
       { name: "Tikka Pizza (S)", category: "Pizza", price: 550 },
       { name: "Tikka Pizza (M)", category: "Pizza", price: 1000 },
       { name: "Tikka Pizza (L)", category: "Pizza", price: 1300 },
@@ -925,18 +921,210 @@
       { name: "Fajita Pizza (M)", category: "Pizza", price: 1000 },
       { name: "Fajita Pizza (L)", category: "Pizza", price: 1300 },
       { name: "Fajita Pizza (XL)", category: "Pizza", price: 1600 },
-      { name: "Crown Crust Pizza (M)", category: "Pizza", price: 1250 },
-      { name: "Crown Crust Pizza (L)", category: "Pizza", price: 1550 },
-      { name: "Creamy Tikka Pizza (M)", category: "Pizza", price: 1150 },
-      { name: "Creamy Tikka Pizza (L)", category: "Pizza", price: 1450 },
+      { name: "Supreme Pizza (S)", category: "Pizza", price: 550 },
+      { name: "Supreme Pizza (M)", category: "Pizza", price: 1000 },
+      { name: "Supreme Pizza (L)", category: "Pizza", price: 1300 },
+      { name: "Supreme Pizza (XL)", category: "Pizza", price: 1600 },
+      { name: "Bar B. Que Pizza (S)", category: "Pizza", price: 550 },
+      { name: "Bar B. Que Pizza (M)", category: "Pizza", price: 1000 },
+      { name: "Bar B. Que Pizza (L)", category: "Pizza", price: 1300 },
+      { name: "Bar B. Que Pizza (XL)", category: "Pizza", price: 1600 },
+      { name: "Tandoori Pizza (S)", category: "Pizza", price: 550 },
+      { name: "Tandoori Pizza (M)", category: "Pizza", price: 1000 },
+      { name: "Tandoori Pizza (L)", category: "Pizza", price: 1300 },
+      { name: "Tandoori Pizza (XL)", category: "Pizza", price: 1600 },
+      { name: "Bonfire Pizza (S)", category: "Pizza", price: 550 },
+      { name: "Bonfire Pizza (M)", category: "Pizza", price: 1000 },
+      { name: "Bonfire Pizza (L)", category: "Pizza", price: 1300 },
+      { name: "Bonfire Pizza (XL)", category: "Pizza", price: 1600 },
+      { name: "Hawaien (Pine Apple + Sweet Corn) Pizza (S)", category: "Pizza", price: 550 },
+      { name: "Hawaien (Pine Apple + Sweet Corn) Pizza (M)", category: "Pizza", price: 1000 },
+      { name: "Hawaien (Pine Apple + Sweet Corn) Pizza (L)", category: "Pizza", price: 1300 },
+      { name: "Hawaien (Pine Apple + Sweet Corn) Pizza (XL)", category: "Pizza", price: 1600 },
+      { name: "Simple Malai Boti Pizza (S)", category: "Pizza", price: 550 },
+      { name: "Simple Malai Boti Pizza (M)", category: "Pizza", price: 1000 },
+      { name: "Simple Malai Boti Pizza (L)", category: "Pizza", price: 1300 },
+      { name: "Simple Malai Boti Pizza (XL)", category: "Pizza", price: 1600 },
+      { name: "Achari Pizza (S)", category: "Pizza", price: 550 },
+      { name: "Achari Pizza (M)", category: "Pizza", price: 1000 },
+      { name: "Achari Pizza (L)", category: "Pizza", price: 1300 },
+      { name: "Achari Pizza (XL)", category: "Pizza", price: 1600 },
+
+      // PIZZA - PREMIUM (S: 700, M: 1250, L: 1650, XL: 2000)
+      { name: "Behari Pizza (S)", category: "Pizza", price: 700 },
+      { name: "Behari Pizza (M)", category: "Pizza", price: 1250 },
+      { name: "Behari Pizza (L)", category: "Pizza", price: 1650 },
+      { name: "Behari Pizza (XL)", category: "Pizza", price: 2000 },
+      { name: "Extreme Pizza (S)", category: "Pizza", price: 700 },
+      { name: "Extreme Pizza (M)", category: "Pizza", price: 1250 },
+      { name: "Extreme Pizza (L)", category: "Pizza", price: 1650 },
+      { name: "Extreme Pizza (XL)", category: "Pizza", price: 2000 },
+      { name: "Lazania Pizza (S)", category: "Pizza", price: 700 },
+      { name: "Lazania Pizza (M)", category: "Pizza", price: 1250 },
+      { name: "Lazania Pizza (L)", category: "Pizza", price: 1650 },
+      { name: "Lazania Pizza (XL)", category: "Pizza", price: 2000 },
+      { name: "Lazy Pizza (S)", category: "Pizza", price: 700 },
+      { name: "Lazy Pizza (M)", category: "Pizza", price: 1250 },
+      { name: "Lazy Pizza (L)", category: "Pizza", price: 1650 },
+      { name: "Lazy Pizza (XL)", category: "Pizza", price: 2000 },
+      { name: "Seekh Kabab Pizza (S)", category: "Pizza", price: 700 },
+      { name: "Seekh Kabab Pizza (M)", category: "Pizza", price: 1250 },
+      { name: "Seekh Kabab Pizza (L)", category: "Pizza", price: 1650 },
+      { name: "Seekh Kabab Pizza (XL)", category: "Pizza", price: 2000 },
+      { name: "Hot & Spicy Pizza (S)", category: "Pizza", price: 700 },
+      { name: "Hot & Spicy Pizza (M)", category: "Pizza", price: 1250 },
+      { name: "Hot & Spicy Pizza (L)", category: "Pizza", price: 1650 },
+      { name: "Hot & Spicy Pizza (XL)", category: "Pizza", price: 2000 },
+      { name: "Cheese Crust Pizza (S)", category: "Pizza", price: 700 },
+      { name: "Cheese Crust Pizza (M)", category: "Pizza", price: 1250 },
+      { name: "Cheese Crust Pizza (L)", category: "Pizza", price: 1650 },
+      { name: "Cheese Crust Pizza (XL)", category: "Pizza", price: 2000 },
+      { name: "Kabab Crust Pizza (S)", category: "Pizza", price: 700 },
+      { name: "Kabab Crust Pizza (M)", category: "Pizza", price: 1250 },
+      { name: "Kabab Crust Pizza (L)", category: "Pizza", price: 1650 },
+      { name: "Kabab Crust Pizza (XL)", category: "Pizza", price: 2000 },
+      { name: "Special Malai Boti Pizza (S)", category: "Pizza", price: 700 },
+      { name: "Special Malai Boti Pizza (M)", category: "Pizza", price: 1250 },
+      { name: "Special Malai Boti Pizza (L)", category: "Pizza", price: 1650 },
+      { name: "Special Malai Boti Pizza (XL)", category: "Pizza", price: 2000 },
+      { name: "4X Pizza (Any 4 Flavours) (S)", category: "Pizza", price: 700 },
+      { name: "4X Pizza (Any 4 Flavours) (M)", category: "Pizza", price: 1250 },
+      { name: "4X Pizza (Any 4 Flavours) (L)", category: "Pizza", price: 1650 },
+      { name: "4X Pizza (Any 4 Flavours) (XL)", category: "Pizza", price: 2000 },
+
+      // SIGNATURE PIZZA (S: 800, M: 1450, L: 1850, XL: 2200)
+      { name: "Wali's Special Pizza (S)", category: "Pizza", price: 800 },
+      { name: "Wali's Special Pizza (M)", category: "Pizza", price: 1450 },
+      { name: "Wali's Special Pizza (L)", category: "Pizza", price: 1850 },
+      { name: "Wali's Special Pizza (XL)", category: "Pizza", price: 2200 },
+      { name: "Special Malai Donat Pizza (S)", category: "Pizza", price: 800 },
+      { name: "Special Malai Donat Pizza (M)", category: "Pizza", price: 1450 },
+      { name: "Special Malai Donat Pizza (L)", category: "Pizza", price: 1850 },
+      { name: "Special Malai Donat Pizza (XL)", category: "Pizza", price: 2200 },
+      { name: "Special Creamy Pizza (S)", category: "Pizza", price: 800 },
+      { name: "Special Creamy Pizza (M)", category: "Pizza", price: 1450 },
+      { name: "Special Creamy Pizza (L)", category: "Pizza", price: 1850 },
+      { name: "Special Creamy Pizza (XL)", category: "Pizza", price: 2200 },
+      { name: "Special Crown Crust Pizza (S)", category: "Pizza", price: 800 },
+      { name: "Special Crown Crust Pizza (M)", category: "Pizza", price: 1450 },
+      { name: "Special Crown Crust Pizza (L)", category: "Pizza", price: 1850 },
+      { name: "Special Crown Crust Pizza (XL)", category: "Pizza", price: 2200 },
+      { name: "Special Donat Pizza (S)", category: "Pizza", price: 800 },
+      { name: "Special Donat Pizza (M)", category: "Pizza", price: 1450 },
+      { name: "Special Donat Pizza (L)", category: "Pizza", price: 1850 },
+      { name: "Special Donat Pizza (XL)", category: "Pizza", price: 2200 },
+      { name: "Special Crunchy Zinger Pizza (S)", category: "Pizza", price: 800 },
+      { name: "Special Crunchy Zinger Pizza (M)", category: "Pizza", price: 1450 },
+      { name: "Special Crunchy Zinger Pizza (L)", category: "Pizza", price: 1850 },
+      { name: "Special Crunchy Zinger Pizza (XL)", category: "Pizza", price: 2200 },
+      { name: "Special Kabab Crust Pizza (S)", category: "Pizza", price: 800 },
+      { name: "Special Kabab Crust Pizza (M)", category: "Pizza", price: 1450 },
+      { name: "Special Kabab Crust Pizza (L)", category: "Pizza", price: 1850 },
+      { name: "Special Kabab Crust Pizza (XL)", category: "Pizza", price: 2200 },
+      { name: "Special Cheese Crust Pizza (S)", category: "Pizza", price: 800 },
+      { name: "Special Cheese Crust Pizza (M)", category: "Pizza", price: 1450 },
+      { name: "Special Cheese Crust Pizza (L)", category: "Pizza", price: 1850 },
+      { name: "Special Cheese Crust Pizza (XL)", category: "Pizza", price: 2200 },
+      { name: "Special Lazania Pizza (S)", category: "Pizza", price: 800 },
+      { name: "Special Lazania Pizza (M)", category: "Pizza", price: 1450 },
+      { name: "Special Lazania Pizza (L)", category: "Pizza", price: 1850 },
+      { name: "Special Lazania Pizza (XL)", category: "Pizza", price: 2200 },
+
+      // EXTRA TOPPING
+      { name: "Extra Topping Chicken/Cheese (S)", category: "Pizza", price: 150 },
+      { name: "Extra Topping Chicken/Cheese (M)", category: "Pizza", price: 250 },
+      { name: "Extra Topping Chicken/Cheese (L)", category: "Pizza", price: 300 },
+      { name: "Extra Topping Chicken/Cheese (XL)", category: "Pizza", price: 350 },
+
+      // BURGERS
+      { name: "Chicken Burger", category: "Burgers", price: 250 },
+      { name: "Tikka Boti Burger", category: "Burgers", price: 280 },
+      { name: "Petty Burger", category: "Burgers", price: 300 },
+      { name: "Crispy Petty Burger", category: "Burgers", price: 300 },
+      { name: "Chapli Burger", category: "Burgers", price: 300 },
+      { name: "Zinger Burger", category: "Burgers", price: 350 },
+      { name: "Zinger Cheese Burger", category: "Burgers", price: 400 },
+      { name: "Double Zinger Burger", category: "Burgers", price: 550 },
+      { name: "Zinger Tower Burger", category: "Burgers", price: 750 },
+      { name: "Pizza Zinger Burger", category: "Burgers", price: 550 },
+      { name: "Pizza Burger", category: "Burgers", price: 450 },
+      { name: "Wali's Special Burger", category: "Burgers", price: 380 },
+      { name: "B.B.Q Burger", category: "Burgers", price: 450 },
+      { name: "Supreme Burger", category: "Burgers", price: 480 },
+      { name: "Mighty Burger", category: "Burgers", price: 600 },
+      { name: "Chicken Grilled Burger", category: "Burgers", price: 450 },
+      { name: "Grilled Superduper Burger", category: "Burgers", price: 600 },
+      { name: "Special Lawa Burger", category: "Burgers", price: 600 },
+      { name: "Shami Burger", category: "Burgers", price: 150 },
+
+      // SNACKS (S & L)
+      { name: "French Fries (S)", category: "Snacks", price: 200 },
+      { name: "French Fries (L)", category: "Snacks", price: 400 },
+      { name: "Garlic Mayo Fries (S)", category: "Snacks", price: 250 },
+      { name: "Garlic Mayo Fries (L)", category: "Snacks", price: 450 },
+      { name: "Loaded Fries (S)", category: "Snacks", price: 450 },
+      { name: "Loaded Fries (L)", category: "Snacks", price: 700 },
+      { name: "B.B.Q Fries (S)", category: "Snacks", price: 250 },
+      { name: "B.B.Q Fries (L)", category: "Snacks", price: 450 },
+      { name: "Special Zinger Fries (L)", category: "Snacks", price: 600 },
+
+      // PARATHA ROLL
+      { name: "Chicken Paratha Roll", category: "Paratha Roll", price: 280 },
+      { name: "Kabab Paratha Roll", category: "Paratha Roll", price: 280 },
+      { name: "Zinger Paratha Roll", category: "Paratha Roll", price: 320 },
+      { name: "Malai Boti Paratha Roll", category: "Paratha Roll", price: 300 },
+      { name: "Zinger Cheese Paratha Roll", category: "Paratha Roll", price: 350 },
+      { name: "Wali's Special Roll", category: "Paratha Roll", price: 380 },
+      { name: "Behari Roll", category: "Paratha Roll", price: 400 },
+      { name: "Chicken Cheese Paratha Roll", category: "Paratha Roll", price: 320 },
+
+      // PASTAS (S & L)
       { name: "Microni Pasta (S)", category: "Pastas", price: 400 },
-      { name: "Microni Pasta (L)", category: "Pastas", price: 680 },
-      { name: "Alfredo Pasta (S)", category: "Pastas", price: 450 },
+      { name: "Microni Pasta (L)", category: "Pastas", price: 700 },
+      { name: "Alfredo Pasta (S)", category: "Pastas", price: 500 },
       { name: "Alfredo Pasta (L)", category: "Pastas", price: 700 },
-      { name: "Baked Pasta", category: "Pastas", price: 750 },
-      { name: "Club Sandwich (S)", category: "Sandwich", price: 320 },
-      { name: "Club Sandwich (L)", category: "Sandwich", price: 500 },
-      { name: "Chicken Sandwich", category: "Sandwich", price: 250 },
+      { name: "Crispy Zinger Pasta (S)", category: "Pastas", price: 500 },
+      { name: "Crispy Zinger Pasta (L)", category: "Pastas", price: 750 },
+      { name: "Wali's Special Pasta (S)", category: "Pastas", price: 500 },
+      { name: "Wali's Special Pasta (L)", category: "Pastas", price: 800 },
+      { name: "Pyni Pasta (L)", category: "Pastas", price: 700 },
+
+      // SANDWICH
+      { name: "Chicken Sandwich", category: "Sandwich", price: 500 },
+      { name: "Club Sandwich", category: "Sandwich", price: 550 },
+      { name: "B.B.Q Sandwich", category: "Sandwich", price: 500 },
+      { name: "Grilled Sandwich", category: "Sandwich", price: 550 },
+      { name: "Teriyaki Sandwich", category: "Sandwich", price: 500 },
+      { name: "Tikka Sandwich", category: "Sandwich", price: 500 },
+      { name: "Pizza Sandwich", category: "Sandwich", price: 800 },
+
+      // FRIED CHICKEN
+      { name: "12 Pcs Wings/Nuggets", category: "Fried Chicken", price: 600 },
+      { name: "6 Pcs Wings/Nuggets", category: "Fried Chicken", price: 350 },
+      { name: "10 Pcs Honey Wings", category: "Fried Chicken", price: 700 },
+      { name: "Leg Broast", category: "Fried Chicken", price: 350 },
+      { name: "Chest Broast", category: "Fried Chicken", price: 400 },
+
+      // SHAWARMAS
+      { name: "Chicken Shawarma", category: "Shawarma", price: 250 },
+      { name: "Cheese Shawarma", category: "Shawarma", price: 300 },
+      { name: "Grilled Shawarma", category: "Shawarma", price: 280 },
+      { name: "Malai Boti Shawarma", category: "Shawarma", price: 280 },
+      { name: "Wali's Special Shawarma", category: "Shawarma", price: 300 },
+      { name: "Zinger Shawarma", category: "Shawarma", price: 300 },
+      { name: "Zinger Cheese Shawarma", category: "Shawarma", price: 350 },
+      { name: "Pizza Shawarma", category: "Shawarma", price: 430 },
+      { name: "Wali's Shawarma Platter", category: "Shawarma", price: 550 },
+      { name: "B.B.Q Shawarma", category: "Shawarma", price: 300 },
+
+      // SPECIAL FRESH DRINKS, SHAKES, ICE CREAM, CAKES & COLD DRINKS
+      { name: "Fresh Lime", category: "Drinks & Cakes", price: 150 },
+      { name: "Mint Margrita", category: "Drinks & Cakes", price: 150 },
+      { name: "Ice Cream Shake (Vanilla/Kulfa/Mango/Strawberry/Choc/Oreo)", category: "Drinks & Cakes", price: 250 },
+      { name: "Fresh Shake (Mango/Banana/Dates/Apple/Strawberry/Khoya Khajoor)", category: "Drinks & Cakes", price: 220 },
+      { name: "Ice Cream Scoop (Vanilla/Kulfa/Mango/Strawberry/Choc/Oreo)", category: "Drinks & Cakes", price: 150 },
+      { name: "1 Pound Cake", category: "Drinks & Cakes", price: 1400 },
+      { name: "2 Pound Cake", category: "Drinks & Cakes", price: 2200 },
       { name: "Pepsi 345ml Can/Bottle", category: "Drinks & Cakes", price: 100 },
       { name: "Pepsi 1.5 Ltr Bottle", category: "Drinks & Cakes", price: 220 },
       { name: "Coca-Cola 345ml Can/Bottle", category: "Drinks & Cakes", price: 100 },
@@ -944,20 +1132,90 @@
       { name: "Sprite 345ml Can/Bottle", category: "Drinks & Cakes", price: 100 },
       { name: "7Up 345ml Can/Bottle", category: "Drinks & Cakes", price: 100 },
       { name: "Mountain Dew 345ml", category: "Drinks & Cakes", price: 100 },
-      { name: "Mineral Water 500ml", category: "Drinks & Cakes", price: 70 },
-      { name: "1 Pound Cake", category: "Drinks & Cakes", price: 1200 },
-      { name: "2 Pound Cake", category: "Drinks & Cakes", price: 2350 }
+      { name: "Mineral Water 500ml", category: "Drinks & Cakes", price: 70 }
     ];
 
     function getDefaultRecipeForItem(item) {
-      if (item.category === 'Burgers') return [{ ingId: 'ING_BURGER_BUN', qty: 1 }, { ingId: 'ING_ZINGER_THIGH', qty: 1 }, { ingId: 'ING_ZINGER_BOX', qty: 1, parcelOnly: true }];
-      if (item.category === 'Pizza') return [{ ingId: 'ING_PIZZA_M', qty: 1 }, { ingId: 'ING_MOZZARELLA_KG', qty: 150, inGrams: true }, { ingId: 'ING_PIZZA_BOX', qty: 1, parcelOnly: true }];
-      if (item.category === 'Shawarma') return [{ ingId: 'ING_SHAWARMA_BREAD', qty: 1 }, { ingId: 'ING_CHICKEN_BONELESS', qty: 120, inGrams: true }];
-      if (item.category === 'Paratha Roll') return [{ ingId: 'ING_PARATHA', qty: 1 }, { ingId: 'ING_CHICKEN_BONELESS', qty: 120, inGrams: true }];
-      if (item.category === 'Snacks') return [{ ingId: 'ING_FRIES', qty: 200, inGrams: true }];
-      if (item.category === 'Pastas') return [{ ingId: 'ING_PASTA', qty: 220, inGrams: true }];
-      if (item.category === 'Deals') return [{ ingId: 'ING_BURGER_BUN', qty: 1 }, { ingId: 'ING_ZINGER_THIGH', qty: 1 }, { ingId: 'ING_FRIES', qty: 150, inGrams: true }, { ingId: 'DRK_PEPSI_345', qty: 1 }];
       const n = String(item.name || '').toLowerCase();
+      if (item.category === 'Deals') {
+        if (n.startsWith('deal 1 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 1 }, { ingId: 'ING_ZINGER_THIGH', qty: 1 }, { ingId: 'ING_FRIES', qty: 150, inGrams: true }, { ingId: 'DRK_PEPSI_345', qty: 1 }];
+        if (n.startsWith('deal 2 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 1 }, { ingId: 'ING_CHICKEN_PATTY', qty: 1 }, { ingId: 'DRK_PEPSI_345', qty: 1 }];
+        if (n.startsWith('deal 3 ')) return [{ ingId: 'ING_SHAWARMA_BREAD', qty: 1 }, { ingId: 'ING_CHICKEN_BONELESS', qty: 120, inGrams: true }, { ingId: 'DRK_PEPSI_345', qty: 1 }];
+        if (n.startsWith('deal 4 ')) return [{ ingId: 'ING_PIZZA_S', qty: 1 }, { ingId: 'ING_MOZZARELLA_KG', qty: 100, inGrams: true }, { ingId: 'DRK_PEPSI_345', qty: 1 }];
+        if (n.startsWith('deal 5 ')) return [{ ingId: 'ING_PARATHA', qty: 1 }, { ingId: 'ING_ZINGER_THIGH', qty: 1 }, { ingId: 'ING_FRIES', qty: 150, inGrams: true }, { ingId: 'DRK_PEPSI_345', qty: 1 }];
+        if (n.startsWith('deal 6 ')) return [{ ingId: 'ING_BROAST_LEG', qty: 1 }, { ingId: 'ING_FRIES', qty: 150, inGrams: true }, { ingId: 'DRK_PEPSI_345', qty: 1 }];
+        if (n.startsWith('deal 7 ')) return [{ ingId: 'ING_SHAWARMA_BREAD', qty: 2 }, { ingId: 'ING_CHICKEN_BONELESS', qty: 200, inGrams: true }, { ingId: 'DRK_PEPSI_345', qty: 1 }];
+        if (n.startsWith('deal 8 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 2 }, { ingId: 'ING_ZINGER_THIGH', qty: 2 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 9 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 2 }, { ingId: 'ING_ZINGER_THIGH', qty: 2 }, { ingId: 'ING_WINGS_NUGGETS', qty: 5 }, { ingId: 'ING_FRIES', qty: 200, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 10 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 2 }, { ingId: 'ING_CHICKEN_PATTY', qty: 2 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 11 ')) return [{ ingId: 'ING_SHAWARMA_BREAD', qty: 2 }, { ingId: 'ING_ZINGER_THIGH', qty: 2 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 12 ')) return [{ ingId: 'ING_PIZZA_M', qty: 1 }, { ingId: 'ING_MOZZARELLA_KG', qty: 150, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 13 ')) return [{ ingId: 'ING_PIZZA_S', qty: 1 }, { ingId: 'ING_BURGER_BUN', qty: 1 }, { ingId: 'ING_ZINGER_THIGH', qty: 1 }, { ingId: 'ING_FRIES', qty: 150, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 14 ')) return [{ ingId: 'ING_PARATHA', qty: 2 }, { ingId: 'ING_ZINGER_THIGH', qty: 2 }, { ingId: 'ING_FRIES', qty: 300, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 15 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 2 }, { ingId: 'ING_ZINGER_THIGH', qty: 4 }, { ingId: 'ING_FRIES', qty: 200, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 16 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 4 }, { ingId: 'ING_ZINGER_THIGH', qty: 4 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 17 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 4 }, { ingId: 'ING_ZINGER_THIGH', qty: 4 }, { ingId: 'ING_WINGS_NUGGETS', qty: 12 }, { ingId: 'ING_FRIES', qty: 350, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 18 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 4 }, { ingId: 'ING_CHICKEN_PATTY', qty: 4 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 19 ')) return [{ ingId: 'ING_SHAWARMA_BREAD', qty: 4 }, { ingId: 'ING_CHICKEN_BONELESS', qty: 480, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 20 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 3 }, { ingId: 'ING_CHICKEN_PATTY', qty: 3 }, { ingId: 'ING_SHAWARMA_BREAD', qty: 3 }, { ingId: 'ING_CHICKEN_BONELESS', qty: 360, inGrams: true }, { ingId: 'ING_WINGS_NUGGETS', qty: 12 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 21 ')) return [{ ingId: 'ING_PIZZA_L', qty: 2 }, { ingId: 'ING_MOZZARELLA_KG', qty: 440, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 22 ')) return [{ ingId: 'ING_PIZZA_XL', qty: 1 }, { ingId: 'ING_PIZZA_M', qty: 1 }, { ingId: 'ING_WINGS_NUGGETS', qty: 12 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 23 ')) return [{ ingId: 'ING_BROAST_CHEST', qty: 4 }, { ingId: 'ING_WINGS_NUGGETS', qty: 12 }, { ingId: 'ING_FRIES', qty: 350, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 24 ')) return [{ ingId: 'ING_PIZZA_L', qty: 1 }, { ingId: 'ING_PIZZA_M', qty: 1 }, { ingId: 'ING_PASTA', qty: 350, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 25 ')) return [{ ingId: 'ING_CAKE_1LB', qty: 1 }, { ingId: 'ING_BURGER_BUN', qty: 4 }, { ingId: 'ING_ZINGER_THIGH', qty: 4 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 26 ')) return [{ ingId: 'ING_CAKE_1LB', qty: 1 }, { ingId: 'ING_BURGER_BUN', qty: 4 }, { ingId: 'ING_ZINGER_THIGH', qty: 4 }, { ingId: 'ING_WINGS_NUGGETS', qty: 12 }, { ingId: 'ING_FRIES', qty: 350, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 27 ')) return [{ ingId: 'ING_CAKE_1LB', qty: 1 }, { ingId: 'ING_PIZZA_L', qty: 2 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 28 ')) return [{ ingId: 'ING_CAKE_1LB', qty: 1 }, { ingId: 'ING_BURGER_BUN', qty: 3 }, { ingId: 'ING_CHICKEN_PATTY', qty: 3 }, { ingId: 'ING_SHAWARMA_BREAD', qty: 3 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 29 ')) return [{ ingId: 'ING_CAKE_1LB', qty: 1 }, { ingId: 'ING_BURGER_BUN', qty: 2 }, { ingId: 'ING_ZINGER_THIGH', qty: 2 }, { ingId: 'ING_SHAWARMA_BREAD', qty: 2 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 30 ')) return [{ ingId: 'ING_CAKE_2LB', qty: 1 }, { ingId: 'ING_PIZZA_XL', qty: 2 }, { ingId: 'ING_BURGER_BUN', qty: 4 }, { ingId: 'ING_ZINGER_THIGH', qty: 4 }, { ingId: 'ING_WINGS_NUGGETS', qty: 12 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 31 ')) return [{ ingId: 'ING_CAKE_1LB', qty: 1 }, { ingId: 'ING_PIZZA_M', qty: 1 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 32 ')) return [{ ingId: 'ING_CAKE_1LB', qty: 1 }, { ingId: 'ING_BURGER_BUN', qty: 2 }, { ingId: 'ING_ZINGER_THIGH', qty: 2 }, { ingId: 'ING_WINGS_NUGGETS', qty: 6 }, { ingId: 'ING_FRIES', qty: 150, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 33 ')) return [{ ingId: 'ING_CAKE_1LB', qty: 1 }, { ingId: 'ING_SANDWICH_BREAD', qty: 0.25 }, { ingId: 'ING_PASTA', qty: 220, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 34 ')) return [{ ingId: 'ING_CAKE_2LB', qty: 1 }, { ingId: 'ING_PIZZA_XL', qty: 1 }, { ingId: 'ING_PIZZA_L', qty: 1 }, { ingId: 'ING_WINGS_NUGGETS', qty: 10 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.includes('6 pcs wings')) return [{ ingId: 'ING_WINGS_NUGGETS', qty: 6 }];
+        if (n.includes('upgrade to large')) return [{ ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        return [{ ingId: 'ING_BURGER_BUN', qty: 1 }, { ingId: 'ING_ZINGER_THIGH', qty: 1 }, { ingId: 'DRK_PEPSI_345', qty: 1 }];
+      }
+      if (item.category === 'Burgers') {
+        const isDouble = n.includes('double') || n.includes('tower') || n.includes('mighty') || n.includes('superduper');
+        const isPatty = n.includes('chicken burger') || n.includes('petty') || n.includes('chapli') || n.includes('shami');
+        return [
+          { ingId: 'ING_BURGER_BUN', qty: 1 },
+          { ingId: isPatty ? 'ING_CHICKEN_PATTY' : 'ING_ZINGER_THIGH', qty: isDouble ? 2 : 1 },
+          { ingId: 'ING_ZINGER_BOX', qty: 1, parcelOnly: true }
+        ];
+      }
+      if (item.category === 'Pizza') {
+        if (n.includes('extra topping')) return [{ ingId: 'ING_MOZZARELLA_KG', qty: 80, inGrams: true }];
+        const baseId = n.includes('(xl)') ? 'ING_PIZZA_XL' : (n.includes('(l)') ? 'ING_PIZZA_L' : (n.includes('(m)') ? 'ING_PIZZA_M' : 'ING_PIZZA_S'));
+        const cheeseG = n.includes('(xl)') ? 280 : (n.includes('(l)') ? 220 : (n.includes('(m)') ? 150 : 100));
+        return [{ ingId: baseId, qty: 1 }, { ingId: 'ING_MOZZARELLA_KG', qty: cheeseG, inGrams: true }, { ingId: 'ING_PIZZA_BOX', qty: 1, parcelOnly: true }];
+      }
+      if (item.category === 'Shawarma') {
+        const isPlatter = n.includes('platter');
+        return [{ ingId: 'ING_SHAWARMA_BREAD', qty: isPlatter ? 2 : 1 }, { ingId: 'ING_CHICKEN_BONELESS', qty: isPlatter ? 200 : 120, inGrams: true }, { ingId: 'ING_PACKAGING', qty: 1, parcelOnly: true }];
+      }
+      if (item.category === 'Paratha Roll') {
+        return [{ ingId: 'ING_PARATHA', qty: 1 }, { ingId: 'ING_CHICKEN_BONELESS', qty: 120, inGrams: true }, { ingId: 'ING_PACKAGING', qty: 1, parcelOnly: true }];
+      }
+      if (item.category === 'Snacks') {
+        const grams = n.includes('(l)') ? 350 : 200;
+        return [{ ingId: 'ING_FRIES', qty: grams, inGrams: true }, { ingId: 'ING_PACKAGING', qty: 1, parcelOnly: true }];
+      }
+      if (item.category === 'Pastas') {
+        const grams = n.includes('(l)') ? 350 : 220;
+        return [{ ingId: 'ING_PASTA', qty: grams, inGrams: true }, { ingId: 'ING_PACKAGING', qty: 1, parcelOnly: true }];
+      }
+      if (item.category === 'Sandwich') {
+        return [{ ingId: 'ING_SANDWICH_BREAD', qty: 0.25 }, { ingId: 'ING_CHICKEN_BONELESS', qty: 120, inGrams: true }, { ingId: 'ING_PACKAGING', qty: 1, parcelOnly: true }];
+      }
+      if (item.category === 'Fried Chicken') {
+        if (n.includes('12 pcs')) return [{ ingId: 'ING_WINGS_NUGGETS', qty: 12 }];
+        if (n.includes('10 pcs')) return [{ ingId: 'ING_WINGS_NUGGETS', qty: 10 }];
+        if (n.includes('6 pcs')) return [{ ingId: 'ING_WINGS_NUGGETS', qty: 6 }];
+        if (n.includes('chest')) return [{ ingId: 'ING_BROAST_CHEST', qty: 1 }];
+        return [{ ingId: 'ING_BROAST_LEG', qty: 1 }];
+      }
       if (n.includes('pepsi 345')) return [{ ingId: 'DRK_PEPSI_345', qty: 1 }];
       if (n.includes('pepsi 1.5')) return [{ ingId: 'DRK_PEPSI_15L', qty: 1 }];
       if (n.includes('coca')) return [{ ingId: 'DRK_COKE_345', qty: 1 }];
@@ -965,6 +1223,9 @@
       if (n.includes('7up')) return [{ ingId: 'DRK_7UP_345', qty: 1 }];
       if (n.includes('dew')) return [{ ingId: 'DRK_DEW_345', qty: 1 }];
       if (n.includes('water')) return [{ ingId: 'DRK_WATER_500', qty: 1 }];
+      if (n.includes('1 pound cake')) return [{ ingId: 'ING_CAKE_1LB', qty: 1 }];
+      if (n.includes('2 pound cake')) return [{ ingId: 'ING_CAKE_2LB', qty: 1 }];
+      if (n.includes('lime') || n.includes('margrita') || n.includes('shake') || n.includes('ice cream')) return [{ ingId: 'ING_FRESH_DRINK_CUP', qty: 1 }];
       return [{ ingId: 'ING_PACKAGING', qty: 1, parcelOnly: true }];
     }
 
@@ -984,7 +1245,7 @@
     const CAFE_GATE_VERIFIED_KEY = 'walis_food_cafe_gate_verified_v1';
     const LIVE_BROADCAST_CHANNEL = 'walis_food_cafe_live_channel_v1';
     const LIVE_WINDOW_NAME_PREFIX = 'WALIS_CAFE_SHARED_STATE_V1::';
-    const CURRENT_APP_VERSION = '6.3.0';
+    const CURRENT_APP_VERSION = '6.4.0';
     const NOTE_DENOMS = [5000, 1000, 500, 100, 50, 20, 10, 1];
 
     function createFreshState() {
@@ -2824,6 +3085,24 @@
       if (!ok) return;
       document.getElementById('new-item-recipe-ing').innerHTML = appState.ingredients.map(i => `<option value="${i.id}">${i.name}</option>`).join('');
       renderOwnerMenuTable();
+    }
+
+    function ownerResetToLatestMenuCard() {
+      if (accessLevel !== 'owner' && accessLevel !== 'delegated') return;
+      const fresh = createFreshState();
+      appState.menu = fresh.menu;
+      const existingIngIds = new Set((appState.ingredients || []).map(i => i.id));
+      fresh.ingredients.forEach(ing => {
+        if (!existingIngIds.has(ing.id)) {
+          appState.ingredients.push(ing);
+          appState.inventory[ing.id] = { added: 0, used: 0 };
+        }
+      });
+      saveState(true);
+      renderOwnerMenuTable();
+      renderPosTab();
+      renderStockTab();
+      showToast('Naya Menu Card (Deals + Menu) load ho gaya!', '🍔');
     }
 
     function renderOwnerMenuTable() {
