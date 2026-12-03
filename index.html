@@ -38,7 +38,37 @@
       #pos-cart-list { max-height: 36vh !important; }
     }
     @media print {
-      body > *:not(#receipt-print-clone) { display: none !important; }
+      @page {
+        size: 80mm auto;
+        margin: 2mm;
+      }
+      html, body {
+        width: 80mm !important;
+        min-width: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+      }
+      body > *:not(#receipt-print-clone) {
+        display: none !important;
+      }
+      #receipt-print-clone {
+        display: block !important;
+        width: 76mm !important;
+        max-width: 76mm !important;
+        margin: 0 auto !important;
+        padding: 2mm !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        font-size: 11px !important;
+        line-height: 1.35 !important;
+      }
+      #receipt-print-clone * {
+        color: #000000 !important;
+        border-color: #000000 !important;
+        box-shadow: none !important;
+      }
     }
   </style>
 </head>
@@ -1148,38 +1178,38 @@
     function getDefaultRecipeForItem(item) {
       const n = String(item.name || '').toLowerCase();
       if (item.category === 'Deals') {
-        if (n.startsWith('deal 1 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 1 }, { ingId: 'ING_ZINGER_THIGH', qty: 1 }, { ingId: 'ING_FRIES', qty: 150, inGrams: true }, { ingId: 'DRK_PEPSI_345', qty: 1 }];
-        if (n.startsWith('deal 2 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 1 }, { ingId: 'ING_CHICKEN_PATTY', qty: 1 }, { ingId: 'DRK_PEPSI_345', qty: 1 }];
+        if (n.startsWith('deal 1 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 1 }, { ingId: 'ING_ZINGER_THIGH', qty: 1 }, { ingId: 'ING_ZINGER_BOX', qty: 1, parcelOnly: true }, { ingId: 'ING_FRIES', qty: 150, inGrams: true }, { ingId: 'DRK_PEPSI_345', qty: 1 }];
+        if (n.startsWith('deal 2 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 1 }, { ingId: 'ING_CHICKEN_PATTY', qty: 1 }, { ingId: 'ING_PACKAGING', qty: 1, parcelOnly: true }, { ingId: 'DRK_PEPSI_345', qty: 1 }];
         if (n.startsWith('deal 3 ')) return [{ ingId: 'ING_SHAWARMA_BREAD', qty: 1 }, { ingId: 'ING_CHICKEN_BONELESS', qty: 120, inGrams: true }, { ingId: 'DRK_PEPSI_345', qty: 1 }];
         if (n.startsWith('deal 4 ')) return [{ ingId: 'ING_PIZZA_S', qty: 1 }, { ingId: 'ING_MOZZARELLA_KG', qty: 100, inGrams: true }, { ingId: 'DRK_PEPSI_345', qty: 1 }];
         if (n.startsWith('deal 5 ')) return [{ ingId: 'ING_PARATHA', qty: 1 }, { ingId: 'ING_ZINGER_THIGH', qty: 1 }, { ingId: 'ING_FRIES', qty: 150, inGrams: true }, { ingId: 'DRK_PEPSI_345', qty: 1 }];
         if (n.startsWith('deal 6 ')) return [{ ingId: 'ING_BROAST_LEG', qty: 1 }, { ingId: 'ING_FRIES', qty: 150, inGrams: true }, { ingId: 'DRK_PEPSI_345', qty: 1 }];
         if (n.startsWith('deal 7 ')) return [{ ingId: 'ING_SHAWARMA_BREAD', qty: 2 }, { ingId: 'ING_CHICKEN_BONELESS', qty: 200, inGrams: true }, { ingId: 'DRK_PEPSI_345', qty: 1 }];
-        if (n.startsWith('deal 8 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 2 }, { ingId: 'ING_ZINGER_THIGH', qty: 2 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
-        if (n.startsWith('deal 9 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 2 }, { ingId: 'ING_ZINGER_THIGH', qty: 2 }, { ingId: 'ING_WINGS_NUGGETS', qty: 5 }, { ingId: 'ING_FRIES', qty: 200, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
-        if (n.startsWith('deal 10 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 2 }, { ingId: 'ING_CHICKEN_PATTY', qty: 2 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 8 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 2 }, { ingId: 'ING_ZINGER_THIGH', qty: 2 }, { ingId: 'ING_ZINGER_BOX', qty: 2, parcelOnly: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 9 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 2 }, { ingId: 'ING_ZINGER_THIGH', qty: 2 }, { ingId: 'ING_ZINGER_BOX', qty: 2, parcelOnly: true }, { ingId: 'ING_WINGS_NUGGETS', qty: 5 }, { ingId: 'ING_FRIES', qty: 200, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 10 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 2 }, { ingId: 'ING_CHICKEN_PATTY', qty: 2 }, { ingId: 'ING_PACKAGING', qty: 2, parcelOnly: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
         if (n.startsWith('deal 11 ')) return [{ ingId: 'ING_SHAWARMA_BREAD', qty: 2 }, { ingId: 'ING_ZINGER_THIGH', qty: 2 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
         if (n.startsWith('deal 12 ')) return [{ ingId: 'ING_PIZZA_M', qty: 1 }, { ingId: 'ING_MOZZARELLA_KG', qty: 150, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
-        if (n.startsWith('deal 13 ')) return [{ ingId: 'ING_PIZZA_S', qty: 1 }, { ingId: 'ING_BURGER_BUN', qty: 1 }, { ingId: 'ING_ZINGER_THIGH', qty: 1 }, { ingId: 'ING_FRIES', qty: 150, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 13 ')) return [{ ingId: 'ING_PIZZA_S', qty: 1 }, { ingId: 'ING_BURGER_BUN', qty: 1 }, { ingId: 'ING_ZINGER_THIGH', qty: 1 }, { ingId: 'ING_ZINGER_BOX', qty: 1, parcelOnly: true }, { ingId: 'ING_FRIES', qty: 150, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
         if (n.startsWith('deal 14 ')) return [{ ingId: 'ING_PARATHA', qty: 2 }, { ingId: 'ING_ZINGER_THIGH', qty: 2 }, { ingId: 'ING_FRIES', qty: 300, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
-        if (n.startsWith('deal 15 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 2 }, { ingId: 'ING_ZINGER_THIGH', qty: 4 }, { ingId: 'ING_FRIES', qty: 200, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
-        if (n.startsWith('deal 16 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 4 }, { ingId: 'ING_ZINGER_THIGH', qty: 4 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
-        if (n.startsWith('deal 17 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 4 }, { ingId: 'ING_ZINGER_THIGH', qty: 4 }, { ingId: 'ING_WINGS_NUGGETS', qty: 12 }, { ingId: 'ING_FRIES', qty: 350, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
-        if (n.startsWith('deal 18 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 4 }, { ingId: 'ING_CHICKEN_PATTY', qty: 4 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 15 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 2 }, { ingId: 'ING_ZINGER_THIGH', qty: 4 }, { ingId: 'ING_ZINGER_BOX', qty: 2, parcelOnly: true }, { ingId: 'ING_FRIES', qty: 200, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 16 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 4 }, { ingId: 'ING_ZINGER_THIGH', qty: 4 }, { ingId: 'ING_ZINGER_BOX', qty: 4, parcelOnly: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 17 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 4 }, { ingId: 'ING_ZINGER_THIGH', qty: 4 }, { ingId: 'ING_ZINGER_BOX', qty: 4, parcelOnly: true }, { ingId: 'ING_WINGS_NUGGETS', qty: 12 }, { ingId: 'ING_FRIES', qty: 350, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 18 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 4 }, { ingId: 'ING_CHICKEN_PATTY', qty: 4 }, { ingId: 'ING_PACKAGING', qty: 4, parcelOnly: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
         if (n.startsWith('deal 19 ')) return [{ ingId: 'ING_SHAWARMA_BREAD', qty: 4 }, { ingId: 'ING_CHICKEN_BONELESS', qty: 480, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
-        if (n.startsWith('deal 20 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 3 }, { ingId: 'ING_CHICKEN_PATTY', qty: 3 }, { ingId: 'ING_SHAWARMA_BREAD', qty: 3 }, { ingId: 'ING_CHICKEN_BONELESS', qty: 360, inGrams: true }, { ingId: 'ING_WINGS_NUGGETS', qty: 12 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 20 ')) return [{ ingId: 'ING_BURGER_BUN', qty: 3 }, { ingId: 'ING_CHICKEN_PATTY', qty: 3 }, { ingId: 'ING_PACKAGING', qty: 3, parcelOnly: true }, { ingId: 'ING_SHAWARMA_BREAD', qty: 3 }, { ingId: 'ING_CHICKEN_BONELESS', qty: 360, inGrams: true }, { ingId: 'ING_WINGS_NUGGETS', qty: 12 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
         if (n.startsWith('deal 21 ')) return [{ ingId: 'ING_PIZZA_L', qty: 2 }, { ingId: 'ING_MOZZARELLA_KG', qty: 440, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
         if (n.startsWith('deal 22 ')) return [{ ingId: 'ING_PIZZA_XL', qty: 1 }, { ingId: 'ING_PIZZA_M', qty: 1 }, { ingId: 'ING_WINGS_NUGGETS', qty: 12 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
         if (n.startsWith('deal 23 ')) return [{ ingId: 'ING_BROAST_CHEST', qty: 4 }, { ingId: 'ING_WINGS_NUGGETS', qty: 12 }, { ingId: 'ING_FRIES', qty: 350, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
         if (n.startsWith('deal 24 ')) return [{ ingId: 'ING_PIZZA_L', qty: 1 }, { ingId: 'ING_PIZZA_M', qty: 1 }, { ingId: 'ING_PASTA', qty: 350, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
-        if (n.startsWith('deal 25 ')) return [{ ingId: 'ING_CAKE_1LB', qty: 1 }, { ingId: 'ING_BURGER_BUN', qty: 4 }, { ingId: 'ING_ZINGER_THIGH', qty: 4 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
-        if (n.startsWith('deal 26 ')) return [{ ingId: 'ING_CAKE_1LB', qty: 1 }, { ingId: 'ING_BURGER_BUN', qty: 4 }, { ingId: 'ING_ZINGER_THIGH', qty: 4 }, { ingId: 'ING_WINGS_NUGGETS', qty: 12 }, { ingId: 'ING_FRIES', qty: 350, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 25 ')) return [{ ingId: 'ING_CAKE_1LB', qty: 1 }, { ingId: 'ING_BURGER_BUN', qty: 4 }, { ingId: 'ING_ZINGER_THIGH', qty: 4 }, { ingId: 'ING_ZINGER_BOX', qty: 4, parcelOnly: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 26 ')) return [{ ingId: 'ING_CAKE_1LB', qty: 1 }, { ingId: 'ING_BURGER_BUN', qty: 4 }, { ingId: 'ING_ZINGER_THIGH', qty: 4 }, { ingId: 'ING_ZINGER_BOX', qty: 4, parcelOnly: true }, { ingId: 'ING_WINGS_NUGGETS', qty: 12 }, { ingId: 'ING_FRIES', qty: 350, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
         if (n.startsWith('deal 27 ')) return [{ ingId: 'ING_CAKE_1LB', qty: 1 }, { ingId: 'ING_PIZZA_L', qty: 2 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
-        if (n.startsWith('deal 28 ')) return [{ ingId: 'ING_CAKE_1LB', qty: 1 }, { ingId: 'ING_BURGER_BUN', qty: 3 }, { ingId: 'ING_CHICKEN_PATTY', qty: 3 }, { ingId: 'ING_SHAWARMA_BREAD', qty: 3 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
-        if (n.startsWith('deal 29 ')) return [{ ingId: 'ING_CAKE_1LB', qty: 1 }, { ingId: 'ING_BURGER_BUN', qty: 2 }, { ingId: 'ING_ZINGER_THIGH', qty: 2 }, { ingId: 'ING_SHAWARMA_BREAD', qty: 2 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
-        if (n.startsWith('deal 30 ')) return [{ ingId: 'ING_CAKE_2LB', qty: 1 }, { ingId: 'ING_PIZZA_XL', qty: 2 }, { ingId: 'ING_BURGER_BUN', qty: 4 }, { ingId: 'ING_ZINGER_THIGH', qty: 4 }, { ingId: 'ING_WINGS_NUGGETS', qty: 12 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 28 ')) return [{ ingId: 'ING_CAKE_1LB', qty: 1 }, { ingId: 'ING_BURGER_BUN', qty: 3 }, { ingId: 'ING_CHICKEN_PATTY', qty: 3 }, { ingId: 'ING_PACKAGING', qty: 3, parcelOnly: true }, { ingId: 'ING_SHAWARMA_BREAD', qty: 3 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 29 ')) return [{ ingId: 'ING_CAKE_1LB', qty: 1 }, { ingId: 'ING_BURGER_BUN', qty: 2 }, { ingId: 'ING_ZINGER_THIGH', qty: 2 }, { ingId: 'ING_ZINGER_BOX', qty: 2, parcelOnly: true }, { ingId: 'ING_SHAWARMA_BREAD', qty: 2 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 30 ')) return [{ ingId: 'ING_CAKE_2LB', qty: 1 }, { ingId: 'ING_PIZZA_XL', qty: 2 }, { ingId: 'ING_BURGER_BUN', qty: 4 }, { ingId: 'ING_ZINGER_THIGH', qty: 4 }, { ingId: 'ING_ZINGER_BOX', qty: 4, parcelOnly: true }, { ingId: 'ING_WINGS_NUGGETS', qty: 12 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
         if (n.startsWith('deal 31 ')) return [{ ingId: 'ING_CAKE_1LB', qty: 1 }, { ingId: 'ING_PIZZA_M', qty: 1 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
-        if (n.startsWith('deal 32 ')) return [{ ingId: 'ING_CAKE_1LB', qty: 1 }, { ingId: 'ING_BURGER_BUN', qty: 2 }, { ingId: 'ING_ZINGER_THIGH', qty: 2 }, { ingId: 'ING_WINGS_NUGGETS', qty: 6 }, { ingId: 'ING_FRIES', qty: 150, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
+        if (n.startsWith('deal 32 ')) return [{ ingId: 'ING_CAKE_1LB', qty: 1 }, { ingId: 'ING_BURGER_BUN', qty: 2 }, { ingId: 'ING_ZINGER_THIGH', qty: 2 }, { ingId: 'ING_ZINGER_BOX', qty: 2, parcelOnly: true }, { ingId: 'ING_WINGS_NUGGETS', qty: 6 }, { ingId: 'ING_FRIES', qty: 150, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
         if (n.startsWith('deal 33 ')) return [{ ingId: 'ING_CAKE_1LB', qty: 1 }, { ingId: 'ING_SANDWICH_BREAD', qty: 0.25 }, { ingId: 'ING_PASTA', qty: 220, inGrams: true }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
         if (n.startsWith('deal 34 ')) return [{ ingId: 'ING_CAKE_2LB', qty: 1 }, { ingId: 'ING_PIZZA_XL', qty: 1 }, { ingId: 'ING_PIZZA_L', qty: 1 }, { ingId: 'ING_WINGS_NUGGETS', qty: 10 }, { ingId: 'DRK_PEPSI_15L', qty: 1 }];
         if (n.includes('6 pcs wings')) return [{ ingId: 'ING_WINGS_NUGGETS', qty: 6 }];
@@ -3034,14 +3064,16 @@
       if (existing) existing.remove();
       const clone = document.createElement('div');
       clone.id = 'receipt-print-clone';
-      clone.className = 'p-4 text-zinc-950 bg-white max-w-xs mx-auto';
+      clone.className = 'p-2 text-zinc-950 bg-white';
       clone.innerHTML = printable.innerHTML;
       document.body.appendChild(clone);
-      window.print();
+      setTimeout(() => {
+        window.print();
+      }, 60);
       setTimeout(() => {
         const c = document.getElementById('receipt-print-clone');
         if (c) c.remove();
-      }, 400);
+      }, 1500);
     }
 
     function copyReceiptTextForMobile() {
