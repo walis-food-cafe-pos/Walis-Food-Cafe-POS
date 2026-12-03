@@ -541,7 +541,7 @@
               <p class="text-xs text-zinc-400">Jab koi change ho tab turant push/merge hota hai — bina unnecessary downloading MBs waste kiye.</p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.5.0 LiveSync</span>
+              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.6.0 LiveSync</span>
               <button type="button" onclick="pullLatestFromCloudNow(false)" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">⬇️ Pull Latest Data</button>
               <button type="button" onclick="syncOfflineQueueNow(false)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">🔄 Push / Sync Now</button>
             </div>
@@ -1246,7 +1246,7 @@
     const CAFE_GATE_VERIFIED_KEY = 'walis_food_cafe_gate_verified_v1';
     const LIVE_BROADCAST_CHANNEL = 'walis_food_cafe_live_channel_v1';
     const LIVE_WINDOW_NAME_PREFIX = 'WALIS_CAFE_SHARED_STATE_V1::';
-    const CURRENT_APP_VERSION = '6.5.0';
+    const CURRENT_APP_VERSION = '6.6.0';
     const NOTE_DENOMS = [5000, 1000, 500, 100, 50, 20, 10, 1];
 
     function createFreshState() {
@@ -1275,6 +1275,7 @@
         fridgeInventory: fridgeInv,
         orders: [],
         deletedOrderIds: [],
+        deletedIngredientIds: [],
         expenses: [],
         ownerFixedExpenses: [],
         billEditLogs: [],
@@ -1324,6 +1325,11 @@
         ...(Array.isArray(b.deletedOrderIds) ? b.deletedOrderIds.map(String) : [])
       ]);
 
+      const deletedIngSet = new Set([
+        ...(Array.isArray(a.deletedIngredientIds) ? a.deletedIngredientIds.map(String) : []),
+        ...(Array.isArray(b.deletedIngredientIds) ? b.deletedIngredientIds.map(String) : [])
+      ]);
+
       const menuMap = new Map();
       base.menu.forEach(m => menuMap.set(m.id, { ...m }));
       [older.menu, newer.menu].forEach(list => {
@@ -1341,11 +1347,14 @@
       const mergedMenu = Array.from(menuMap.values()).sort((x, y) => (Number(x.sortOrder || 9999) - Number(y.sortOrder || 9999)));
 
       const ingMap = new Map();
-      base.ingredients.forEach(i => ingMap.set(i.id, { ...i }));
+      base.ingredients.forEach(i => {
+        if (!deletedIngSet.has(String(i.id))) ingMap.set(i.id, { ...i });
+      });
       [older.ingredients, newer.ingredients].forEach(list => {
         if (!Array.isArray(list)) return;
         list.forEach((ing, idx) => {
           if (!ing || !ing.id) return;
+          if (deletedIngSet.has(String(ing.id))) return;
           const existing = ingMap.get(ing.id);
           const preservedSort = existing && typeof existing.sortOrder === 'number'
             ? existing.sortOrder
@@ -1359,6 +1368,7 @@
       [older.inventory, newer.inventory].forEach(invObj => {
         if (!invObj || typeof invObj !== 'object') return;
         Object.keys(invObj).forEach(k => {
+          if (deletedIngSet.has(String(k))) return;
           const cur = mergedInventory[k] || { added: 0, used: 0 };
           const inc = invObj[k] || {};
           mergedInventory[k] = {
@@ -1367,11 +1377,13 @@
           };
         });
       });
+      deletedIngSet.forEach(delId => { delete mergedInventory[delId]; });
 
       const mergedFridge = { ...base.fridgeInventory };
       [older.fridgeInventory, newer.fridgeInventory].forEach(fObj => {
         if (!fObj || typeof fObj !== 'object') return;
         Object.keys(fObj).forEach(k => {
+          if (deletedIngSet.has(String(k))) return;
           const cur = mergedFridge[k] || { added: 0, used: 0 };
           const inc = fObj[k] || {};
           mergedFridge[k] = {
@@ -1380,6 +1392,7 @@
           };
         });
       });
+      deletedIngSet.forEach(delId => { delete mergedFridge[delId]; });
 
       const mergedOrders = mergeById(a.orders, b.orders, deletedSet).filter(o => {
         if (!o || o.status === 'Cancelled') return false;
@@ -1407,6 +1420,7 @@
         fridgeInventory: mergedFridge,
         orders: mergedOrders,
         deletedOrderIds: Array.from(deletedSet),
+        deletedIngredientIds: Array.from(deletedIngSet),
         expenses: mergeById(a.expenses, b.expenses),
         ownerFixedExpenses: mergeById(a.ownerFixedExpenses, b.ownerFixedExpenses),
         billEditLogs: mergeById(a.billEditLogs, b.billEditLogs),
@@ -1604,6 +1618,8 @@
       if (!appState.fridgeInventory || typeof appState.fridgeInventory !== 'object') {
         appState.fridgeInventory = {};
       }
+      const deletedIngSet = new Set((appState.deletedIngredientIds || []).map(String));
+      appState.ingredients = (appState.ingredients || []).filter(ing => ing && ing.id && !deletedIngSet.has(String(ing.id)));
       const coldDrinkIds = new Set();
       (appState.ingredients || []).forEach(ing => {
         if (!ing || !ing.id) return;
@@ -3043,6 +3059,10 @@
       const ing = (appState.ingredients || []).find(x => x.id === ingId);
       if (!ing) return;
       const wasDrink = isColdDrinkIngredient(ing);
+      if (!Array.isArray(appState.deletedIngredientIds)) appState.deletedIngredientIds = [];
+      if (!appState.deletedIngredientIds.includes(String(ingId))) {
+        appState.deletedIngredientIds.push(String(ingId));
+      }
       appState.ingredients = (appState.ingredients || []).filter(x => x.id !== ingId);
       if (appState.inventory && Object.prototype.hasOwnProperty.call(appState.inventory, ingId)) {
         delete appState.inventory[ingId];
@@ -3163,8 +3183,9 @@
       const fresh = createFreshState();
       appState.menu = fresh.menu;
       const existingIngIds = new Set((appState.ingredients || []).map(i => i.id));
+      const deletedIngSet = new Set((appState.deletedIngredientIds || []).map(String));
       fresh.ingredients.forEach(ing => {
-        if (!existingIngIds.has(ing.id)) {
+        if (!existingIngIds.has(ing.id) && !deletedIngSet.has(String(ing.id))) {
           appState.ingredients.push(ing);
           appState.inventory[ing.id] = { added: 0, used: 0 };
         }
@@ -3206,6 +3227,9 @@
       const id = 'DRK_' + Date.now();
       const maxIngSort = (appState.ingredients || []).reduce((m, x) => Math.max(m, Number(x.sortOrder || 0)), 0);
       const maxMenuSort = (appState.menu || []).reduce((m, x) => Math.max(m, Number(x.sortOrder || 0)), 0);
+      if (Array.isArray(appState.deletedIngredientIds)) {
+        appState.deletedIngredientIds = appState.deletedIngredientIds.filter(x => String(x) !== String(id));
+      }
       appState.ingredients.push({ id, sortOrder: maxIngSort + 1, name, category: 'Cold Drinks', unit: 'Pcs' });
       appState.inventory[id] = { added: openQ, used: 0 };
       appState.fridgeInventory[id] = { added: 0, used: 0 };
