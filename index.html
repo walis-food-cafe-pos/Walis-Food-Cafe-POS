@@ -1585,6 +1585,27 @@
       return Number(((Number(r.added) || 0) - (Number(r.used) || 0)).toFixed(3));
     }
 
+    function ensureFridgeLinkedToInventory() {
+      if (!appState.fridgeInventory || typeof appState.fridgeInventory !== 'object') {
+        appState.fridgeInventory = {};
+      }
+      const coldDrinkIds = new Set();
+      (appState.ingredients || []).forEach(ing => {
+        if (!ing || !ing.id) return;
+        if (isColdDrinkIngredient(ing)) {
+          coldDrinkIds.add(ing.id);
+          if (!appState.fridgeInventory[ing.id]) {
+            appState.fridgeInventory[ing.id] = { added: 0, used: 0 };
+          }
+        }
+      });
+      Object.keys(appState.fridgeInventory).forEach(fId => {
+        if (!coldDrinkIds.has(fId)) {
+          delete appState.fridgeInventory[fId];
+        }
+      });
+    }
+
     function formatStockAmount(val, unit) {
       const n = Number(val) || 0;
       const clean = Number.isInteger(n) ? n : Number(n.toFixed(2));
@@ -2968,6 +2989,7 @@
     }
 
     function renderStockTab() {
+      ensureFridgeLinkedToInventory();
       const sel = document.getElementById('stock-item-select');
       if (!sel) return;
       sel.innerHTML = appState.ingredients.map(i => `<option value="${i.id}">${i.name} (${i.unit || 'Pcs'})</option>`).join('');
@@ -2975,8 +2997,12 @@
       document.getElementById('inventory-table-body').innerHTML = appState.ingredients.filter(i => i.name.toLowerCase().includes(q)).map(ing => {
         const r = appState.inventory[ing.id] || { added: 0, used: 0 };
         const rem = Number((r.added - r.used).toFixed(3));
+        const isDrink = isColdDrinkIngredient(ing);
         return `<tr>
-          <td class="py-2 px-3 font-bold">${ing.name}</td>
+          <td class="py-2 px-3 font-bold">
+            <span>${ing.name}</span>
+            ${isDrink ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 text-[10px] font-extrabold">Fridge Linked</span>` : ''}
+          </td>
           <td class="py-2 px-3 text-center text-emerald-700">+${formatStockAmount(r.added, ing.unit)}</td>
           <td class="py-2 px-3 text-center text-rose-600">-${formatStockAmount(r.used, ing.unit)}</td>
           <td class="py-2 px-3 text-center font-extrabold">${formatStockAmount(rem, ing.unit)}</td>
@@ -2984,6 +3010,7 @@
             <button type="button" onclick="adjustStockOneByOne('${ing.id}', -1)" title="Decrease by 1" class="px-2 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 text-xs font-extrabold">-</button>
             <button type="button" onclick="adjustStockOneByOne('${ing.id}', 1)" title="Increase by 1" class="px-2 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-xs font-extrabold">+</button>
             <button type="button" onclick="quickAddStock('${ing.id}', 5)" class="px-2 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-xs font-bold">+5</button>
+            ${ownerUnlocked ? `<button type="button" onclick="ownerDeleteInventoryItem('${ing.id}')" title="Delete item from inventory" class="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold">🗑️</button>` : ''}
           </td>
         </tr>`;
       }).join('');
@@ -2991,9 +3018,36 @@
       renderFridgeInventorySection();
     }
 
+    function ownerDeleteInventoryItem(ingId) {
+      if (!ownerUnlocked) {
+        showToast('Sirf Owner inventory se item delete kar sakta hai!', '🔒');
+        return;
+      }
+      const ing = (appState.ingredients || []).find(x => x.id === ingId);
+      if (!ing) return;
+      const wasDrink = isColdDrinkIngredient(ing);
+      appState.ingredients = (appState.ingredients || []).filter(x => x.id !== ingId);
+      if (appState.inventory && Object.prototype.hasOwnProperty.call(appState.inventory, ingId)) {
+        delete appState.inventory[ingId];
+      }
+      if (appState.fridgeInventory && Object.prototype.hasOwnProperty.call(appState.fridgeInventory, ingId)) {
+        delete appState.fridgeInventory[ingId];
+      }
+      ensureFridgeLinkedToInventory();
+      saveState(true);
+      enqueueSharedRecord('INVENTORY_ITEM_DELETED', { ingId, name: ing.name, wasDrink }, true);
+      renderStockTab();
+      if (accessLevel === 'owner' || accessLevel === 'delegated') renderMenuOwnerTab();
+      showToast(wasDrink ? `"${ing.name}" Inventory aur Fridge dono se delete ho gaya!` : `"${ing.name}" Inventory se delete ho gaya!`, '🗑️');
+    }
+
     function renderFridgeInventorySection() {
+      ensureFridgeLinkedToInventory();
       const drinks = appState.ingredients.filter(i => isColdDrinkIngredient(i));
-      document.getElementById('fridge-drink-select').innerHTML = drinks.map(d => `<option value="${d.id}">${d.name} (Main: ${getRemainingIngredientStock(d.id)})</option>`).join('');
+      const selEl = document.getElementById('fridge-drink-select');
+      if (selEl) {
+        selEl.innerHTML = drinks.map(d => `<option value="${d.id}">${d.name} (Main: ${getRemainingIngredientStock(d.id)})</option>`).join('');
+      }
       let tot = 0;
       document.getElementById('fridge-inventory-tbody').innerHTML = drinks.map(d => {
         const f = appState.fridgeInventory[d.id] || { added: 0, used: 0 };
@@ -3145,8 +3199,13 @@
       e.preventDefault();
       const id = 'ING_' + Date.now();
       const maxIngSort = (appState.ingredients || []).reduce((m, x) => Math.max(m, Number(x.sortOrder || 0)), 0);
-      appState.ingredients.push({ id, sortOrder: maxIngSort + 1, name: document.getElementById('new-ing-name').value.trim(), category: document.getElementById('new-ing-cat').value, unit: document.getElementById('new-ing-unit').value });
+      const catVal = document.getElementById('new-ing-cat').value;
+      appState.ingredients.push({ id, sortOrder: maxIngSort + 1, name: document.getElementById('new-ing-name').value.trim(), category: catVal, unit: document.getElementById('new-ing-unit').value });
       appState.inventory[id] = { added: Number(document.getElementById('new-ing-opening').value) || 0, used: 0 };
+      if (catVal === 'Cold Drinks') {
+        appState.fridgeInventory[id] = { added: 0, used: 0 };
+      }
+      ensureFridgeLinkedToInventory();
       document.getElementById('new-ing-name').value = '';
       saveState(true); renderMenuOwnerTab(); renderStockTab();
     }
