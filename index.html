@@ -541,7 +541,7 @@
               <p class="text-xs text-zinc-400">Jab koi change ho tab turant push/merge hota hai — bina unnecessary downloading MBs waste kiye.</p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.4.0 LiveSync</span>
+              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.5.0 LiveSync</span>
               <button type="button" onclick="pullLatestFromCloudNow(false)" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">⬇️ Pull Latest Data</button>
               <button type="button" onclick="syncOfflineQueueNow(false)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">🔄 Push / Sync Now</button>
             </div>
@@ -1241,11 +1241,12 @@
     const AUTO_SNAPSHOT_KEY = 'walis_food_cafe_auto_snapshot_v1';
     const AUTO_SHADOW_BACKUP_KEY = 'walis_food_cafe_shadow_backup_v1';
     const PERMANENT_ARCHIVE_KEY = 'walis_food_cafe_permanent_archive_v1';
+    const SESSION_LIVE_STATE_KEY = 'walis_food_cafe_session_live_v1';
     const OFFLINE_QUEUE_KEY = 'walis_food_cafe_offline_queue_v1';
     const CAFE_GATE_VERIFIED_KEY = 'walis_food_cafe_gate_verified_v1';
     const LIVE_BROADCAST_CHANNEL = 'walis_food_cafe_live_channel_v1';
     const LIVE_WINDOW_NAME_PREFIX = 'WALIS_CAFE_SHARED_STATE_V1::';
-    const CURRENT_APP_VERSION = '6.4.0';
+    const CURRENT_APP_VERSION = '6.5.0';
     const NOTE_DENOMS = [5000, 1000, 500, 100, 50, 20, 10, 1];
 
     function createFreshState() {
@@ -1440,6 +1441,15 @@
           } catch (e) {}
         });
         try {
+          if (typeof sessionStorage !== 'undefined') {
+            const sRaw = sessionStorage.getItem(SESSION_LIVE_STATE_KEY);
+            if (sRaw) {
+              const sParsed = JSON.parse(sRaw);
+              if (sParsed && typeof sParsed === 'object') states.push(sParsed);
+            }
+          }
+        } catch (e) {}
+        try {
           if (typeof window.name === 'string' && window.name.startsWith(LIVE_WINDOW_NAME_PREFIX)) {
             const wnParsed = JSON.parse(window.name.slice(LIVE_WINDOW_NAME_PREFIX.length));
             if (wnParsed && typeof wnParsed === 'object') states.push(wnParsed);
@@ -1461,6 +1471,11 @@
         localStorage.setItem(AUTO_SNAPSHOT_KEY, serialized);
         localStorage.setItem(AUTO_SHADOW_BACKUP_KEY, serialized);
         localStorage.setItem(PERMANENT_ARCHIVE_KEY, serialized);
+        try {
+          if (typeof sessionStorage !== 'undefined') {
+            sessionStorage.setItem(SESSION_LIVE_STATE_KEY, serialized);
+          }
+        } catch (e) {}
         try {
           if (typeof window.name === 'string' && (!window.name || window.name.startsWith(LIVE_WINDOW_NAME_PREFIX))) {
             window.name = LIVE_WINDOW_NAME_PREFIX + serialized;
@@ -1850,6 +1865,7 @@
 
       const typing = Boolean(document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName));
       appState = mergeTwoStates(incoming.snapshot, appState);
+      ensureFridgeLinkedToInventory();
       appState.updatedAtMs = Math.max(incTs, curTs);
       const nowTime = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       appState.syncConfig.lastSyncedAt = nowTime;
@@ -1894,6 +1910,7 @@
     }
 
     function saveState(pushCloud = true) {
+      ensureFridgeLinkedToInventory();
       appState.updatedAtMs = Date.now();
       persistAllMirrors(appState);
       if (!appState.syncConfig) {
@@ -3152,6 +3169,7 @@
           appState.inventory[ing.id] = { added: 0, used: 0 };
         }
       });
+      ensureFridgeLinkedToInventory();
       saveState(true);
       renderOwnerMenuTable();
       renderPosTab();
@@ -3191,6 +3209,7 @@
       appState.ingredients.push({ id, sortOrder: maxIngSort + 1, name, category: 'Cold Drinks', unit: 'Pcs' });
       appState.inventory[id] = { added: openQ, used: 0 };
       appState.fridgeInventory[id] = { added: 0, used: 0 };
+      ensureFridgeLinkedToInventory();
       appState.menu.push({ id: 'ITEM_' + Date.now(), sortOrder: maxMenuSort + 1, name, category: 'Drinks & Cakes', price, recipe: [{ ingId: id, qty: 1 }] });
       document.getElementById('drink-company-input').value = ''; document.getElementById('drink-size-input').value = ''; document.getElementById('drink-price-input').value = '';
       saveState(true); renderOwnerMenuTable(); renderStockTab(); renderPosMenu();
@@ -3397,12 +3416,27 @@
 
     function safeInitApp() {
       try {
+        // Update ke foran baad har local mirror se pichla data recover & save karein
+        appState = loadState();
+        ensureFridgeLinkedToInventory();
+        persistAllMirrors(appState);
+        if (appState.syncConfig) {
+          const gEl = document.getElementById('shared-team-code');
+          const eEl = document.getElementById('shared-sync-endpoint');
+          const kEl = document.getElementById('shared-cafe-access-key');
+          if (gEl && !gEl.value) gEl.value = appState.syncConfig.groupCode || 'WALIS-FOOD-CAFE';
+          if (eEl && !eEl.value) eEl.value = appState.syncConfig.endpointUrl || '';
+          if (kEl && !kEl.value) kEl.value = appState.syncConfig.accessKey || '';
+        }
+
         checkCafeAccessGate();
         setupLiveBroadcastListeners();
         renderAllTabs();
         startFirebaseRealtimeStream();
         if (navigator.onLine && getActiveSyncEndpoints().length > 0) {
           pullLatestFromCloudNow(true);
+        } else if (offlineQueue.length > 0) {
+          updateNetworkStatusUI();
         }
         window.addEventListener('online', () => {
           updateNetworkStatusUI();
