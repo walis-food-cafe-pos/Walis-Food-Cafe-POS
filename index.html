@@ -1289,6 +1289,8 @@
     const LIVE_BROADCAST_CHANNEL = 'walis_food_cafe_live_channel_v1';
     const LIVE_WINDOW_NAME_PREFIX = 'WALIS_CAFE_SHARED_STATE_V1::';
     const CURRENT_APP_VERSION = '6.6.0';
+    // Optional: Apna Firebase Realtime Database URL yahan paste kar dein taake har naye laptop/mobile par khud-ba-khud connect ho jaye:
+    const DEFAULT_FIREBASE_URL = '';
     const NOTE_DENOMS = [5000, 1000, 500, 100, 50, 20, 10, 1];
 
     function createFreshState() {
@@ -1325,10 +1327,10 @@
         purchases: [],
         fridgeTransfers: [],
         dailyCashMeta: {},
-        updatedAtMs: Date.now(),
+        updatedAtMs: 0,
         syncConfig: {
           groupCode: 'WALIS-FOOD-CAFE',
-          endpointUrl: '',
+          endpointUrl: DEFAULT_FIREBASE_URL,
           accessKey: '',
           lastSyncedAt: null
         }
@@ -1351,6 +1353,15 @@
         map.set(k, map.has(k) ? { ...map.get(k), ...x } : x);
       });
       return Array.from(map.values());
+    }
+
+    function hasMeaningfulCafeData(st) {
+      if (!st || typeof st !== 'object') return false;
+      if (Array.isArray(st.orders) && st.orders.length > 0) return true;
+      if (Array.isArray(st.expenses) && st.expenses.length > 0) return true;
+      if (Array.isArray(st.purchases) && st.purchases.length > 0) return true;
+      if (Array.isArray(st.ownerFixedExpenses) && st.ownerFixedExpenses.length > 0) return true;
+      return Object.values(st.inventory || {}).some(v => v && ((Number(v.added) || 0) > 0 || (Number(v.used) || 0) > 0));
     }
 
     function mergeTwoStates(primary, secondary) {
@@ -1471,12 +1482,12 @@
         purchases: mergeById(a.purchases, b.purchases),
         fridgeTransfers: mergeById(a.fridgeTransfers, b.fridgeTransfers),
         dailyCashMeta: { ...(older.dailyCashMeta || {}), ...(newer.dailyCashMeta || {}) },
-        updatedAtMs: Math.max(primaryTs, secondaryTs, Date.now()),
+        updatedAtMs: Math.max(primaryTs, secondaryTs),
         syncConfig: {
           ...base.syncConfig,
           ...(older.syncConfig || {}),
           ...(newer.syncConfig || {}),
-          endpointUrl: String((newer.syncConfig && newer.syncConfig.endpointUrl) || (older.syncConfig && older.syncConfig.endpointUrl) || '').trim()
+          endpointUrl: String((newer.syncConfig && newer.syncConfig.endpointUrl) || (older.syncConfig && older.syncConfig.endpointUrl) || DEFAULT_FIREBASE_URL || '').trim()
         }
       };
     }
@@ -1948,12 +1959,14 @@
       if (incGroup !== curGroup) return;
       const incTs = Number(incoming.updatedAtMs || incoming.snapshot.updatedAtMs || 0);
       const curTs = Number(appState.updatedAtMs || 0);
-      if (incTs <= curTs) return;
+      const localEmpty = !hasMeaningfulCafeData(appState);
+      const remoteHasData = hasMeaningfulCafeData(incoming.snapshot);
+      if (!incoming.forceAccept && incTs <= curTs && !(localEmpty && remoteHasData)) return;
 
       const typing = Boolean(document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName));
       appState = mergeTwoStates(incoming.snapshot, appState);
       ensureFridgeLinkedToInventory();
-      appState.updatedAtMs = Math.max(incTs, curTs);
+      appState.updatedAtMs = Math.max(incTs, curTs, Date.now());
       const nowTime = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       appState.syncConfig.lastSyncedAt = nowTime;
       lastPullStatus = `Live @ ${nowTime}`;
@@ -2003,7 +2016,7 @@
       if (!appState.syncConfig) {
         appState.syncConfig = {
           groupCode: 'WALIS-FOOD-CAFE',
-          endpointUrl: '',
+          endpointUrl: DEFAULT_FIREBASE_URL,
           accessKey: '',
           lastSyncedAt: null
         };
@@ -2018,7 +2031,7 @@
     }
 
     function getActiveSyncEndpoints() {
-      const ep = String(appState.syncConfig?.endpointUrl || '').trim();
+      const ep = String(appState.syncConfig?.endpointUrl || DEFAULT_FIREBASE_URL || '').trim();
       return ep ? [ep] : [];
     }
 
@@ -2054,16 +2067,25 @@
         es.addEventListener('put', (ev) => {
           try {
             const parsed = JSON.parse(ev.data || '{}');
-            const remoteData = parsed && parsed.data && parsed.data.snapshot ? parsed.data.snapshot : (parsed && parsed.data ? parsed.data : null);
+            const raw = parsed && parsed.data ? parsed.data : null;
+            const remoteData = raw && raw.snapshot ? raw.snapshot : raw;
             if (remoteData && typeof remoteData === 'object') {
               acceptIncomingLivePacket({
-                groupCode: appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE',
-                updatedAtMs: Number(remoteData.updatedAtMs || 0),
-                snapshot: remoteData
+                groupCode: raw?.groupCode || appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE',
+                updatedAtMs: Number(raw?.updatedAtMs || remoteData.updatedAtMs || Date.now()),
+                snapshot: remoteData,
+                forceAccept: !hasMeaningfulCafeData(appState)
               });
             }
           } catch (err) {}
         });
+        es.addEventListener('patch', () => {
+          pullLatestFromCloudNow(true);
+        });
+        es.onerror = () => {
+          lastPullStatus = 'Polling (3s)';
+          updateNetworkStatusUI();
+        };
         firebaseStreamSource = es;
       } catch (e) {}
     }
@@ -2080,6 +2102,7 @@
       startFirebaseRealtimeStream();
       updateNetworkStatusUI();
       showToast('Sync settings saved!', '☁️');
+      pullLatestFromCloudNow(true);
       syncOfflineQueueNow(false);
     }
 
@@ -2096,7 +2119,7 @@
       for (const endpoint of endpoints) {
         try {
           const fbUrl = buildFirebaseJsonUrl(endpoint);
-          if (silent && fbUrl) {
+          if (silent && fbUrl && hasMeaningfulCafeData(appState)) {
             const metaUrl = buildFirebaseMetaUrl(endpoint);
             if (metaUrl) {
               const metaRes = await fetch(metaUrl, { cache: 'no-store' });
@@ -2112,14 +2135,20 @@
           const res = await fetch(targetUrl, { cache: 'no-store' });
           if (!res.ok) continue;
           const rawData = await res.json();
+          if (!rawData && hasMeaningfulCafeData(appState)) {
+            await syncOfflineQueueNow(true);
+            continue;
+          }
           const remoteSnap = rawData && rawData.snapshot ? rawData.snapshot : rawData;
           if (!remoteSnap || typeof remoteSnap !== 'object') continue;
           const remoteTs = Number(rawData?.updatedAtMs || remoteSnap.updatedAtMs || 0);
-          if (remoteTs > Number(appState.updatedAtMs || 0) || !silent) {
+          const localEmpty = !hasMeaningfulCafeData(appState);
+          if (remoteTs > Number(appState.updatedAtMs || 0) || localEmpty || !silent) {
             acceptIncomingLivePacket({
               groupCode: rawData?.groupCode || appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE',
               updatedAtMs: Math.max(remoteTs, Number(appState.updatedAtMs || 0) + 1),
-              snapshot: remoteSnap
+              snapshot: remoteSnap,
+              forceAccept: localEmpty || !silent
             });
             if (!silent) showToast('Latest cloud data pull & merge ho gaya!', '⬇️');
           }
@@ -2140,15 +2169,26 @@
         updatedAtMs: ts,
         snapshot: payloadObj?.snapshot || appState
       };
-      const bodyPayload = JSON.stringify(safePayload);
 
       const fbUrl = buildFirebaseJsonUrl(endpoint);
       if (fbUrl) {
         try {
+          const preRes = await fetch(fbUrl, { cache: 'no-store' }).catch(() => null);
+          if (preRes && preRes.ok) {
+            const preJson = await preRes.json().catch(() => null);
+            const preSnap = preJson && preJson.snapshot ? preJson.snapshot : preJson;
+            if (preSnap && typeof preSnap === 'object' && hasMeaningfulCafeData(preSnap)) {
+              appState = mergeTwoStates(appState, preSnap);
+              appState.updatedAtMs = Math.max(ts, Number(appState.updatedAtMs || 0));
+              persistAllMirrors(appState);
+              safePayload.snapshot = appState;
+              safePayload.updatedAtMs = appState.updatedAtMs;
+            }
+          }
           const fbRes = await fetch(fbUrl, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: bodyPayload
+            body: JSON.stringify(safePayload)
           });
           if (!fbRes.ok) {
             lastPushStatus = `Firebase HTTP ${fbRes.status}`;
@@ -2160,7 +2200,7 @@
             await fetch(metaUrl, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(ts)
+              body: JSON.stringify(safePayload.updatedAtMs)
             }).catch(() => {});
           }
           return true;
@@ -2171,6 +2211,7 @@
         }
       }
 
+      const bodyPayload = JSON.stringify(safePayload);
       try {
         const res = await fetch(endpoint, {
           method: 'POST',
@@ -4151,6 +4192,13 @@
     function safeInitApp() {
       try {
         appState = loadState();
+        if (!appState.syncConfig) appState.syncConfig = {};
+        if (!appState.syncConfig.endpointUrl && DEFAULT_FIREBASE_URL) {
+          appState.syncConfig.endpointUrl = DEFAULT_FIREBASE_URL;
+        }
+        if (!appState.syncConfig.groupCode) {
+          appState.syncConfig.groupCode = 'WALIS-FOOD-CAFE';
+        }
         ensureFridgeLinkedToInventory();
         persistAllMirrors(appState);
         if (appState.syncConfig) {
@@ -4158,7 +4206,7 @@
           const eEl = document.getElementById('shared-sync-endpoint');
           const kEl = document.getElementById('shared-cafe-access-key');
           if (gEl && !gEl.value) gEl.value = appState.syncConfig.groupCode || 'WALIS-FOOD-CAFE';
-          if (eEl && !eEl.value) eEl.value = appState.syncConfig.endpointUrl || '';
+          if (eEl && !eEl.value) eEl.value = appState.syncConfig.endpointUrl || DEFAULT_FIREBASE_URL || '';
           if (kEl && !kEl.value) kEl.value = appState.syncConfig.accessKey || '';
         }
 
@@ -4171,6 +4219,16 @@
         } else if (offlineQueue.length > 0) {
           updateNetworkStatusUI();
         }
+        setInterval(() => {
+          if (navigator.onLine && getActiveSyncEndpoints().length > 0 && !document.hidden) {
+            pullLatestFromCloudNow(true);
+          }
+        }, 3000);
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden && navigator.onLine && getActiveSyncEndpoints().length > 0) {
+            pullLatestFromCloudNow(true);
+          }
+        });
         window.addEventListener('online', () => {
           updateNetworkStatusUI();
           startFirebaseRealtimeStream();
