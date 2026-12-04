@@ -91,7 +91,7 @@
 
       <!-- Sync Status + App Lock + Owner Lock/Unlock Status -->
       <div class="flex items-center gap-2 flex-wrap">
-        <button id="network-sync-badge" type="button" onclick="syncOfflineQueueNow(false)"
+        <button id="network-sync-badge" type="button" onclick="syncOfflineQueueNow(false, true)"
           class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1.5">
           <span id="network-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
           <span id="network-status-text">Online • Live-Sync</span>
@@ -575,9 +575,9 @@
               <p class="text-xs text-zinc-400">Jab koi change ho tab turant push/merge hota hai — bina unnecessary downloading MBs waste kiye.</p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.6.0 LiveSync</span>
+              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.6.1 LiveSync</span>
               <button type="button" onclick="pullLatestFromCloudNow(false)" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">⬇️ Pull Latest Data</button>
-              <button type="button" onclick="syncOfflineQueueNow(false)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">🔄 Push / Sync Now</button>
+              <button type="button" onclick="syncOfflineQueueNow(false, true)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">🔄 Push / Sync Now</button>
             </div>
           </div>
 
@@ -895,7 +895,6 @@
     ];
 
     const RAW_MENU_LIST = [
-      // 1-PERSON DEALS
       { name: "Deal 1 - Zinger Dhamaka (1 Zinger + Reg Fries + 300ml)", category: "Deals", price: 460 },
       { name: "Deal 2 - Chicken Burger (1 Ch. Burger + 300ml)", category: "Deals", price: 310 },
       { name: "Deal 3 - Singal Shawarma (1 Ch. Shawarma + 300ml)", category: "Deals", price: 310 },
@@ -903,8 +902,6 @@
       { name: "Deal 5 - Paratha Roll (1 Zinger Roll + Reg Fries + 300ml)", category: "Deals", price: 430 },
       { name: "Deal 6 - Broast & Fries (1 Leg Broast + Reg Fries + 300ml)", category: "Deals", price: 480 },
       { name: "Deal 7 - Shawarma Platter (1 Platter + 300ml)", category: "Deals", price: 590 },
-
-      // 2-PERSON DEALS
       { name: "Deal 8 - Double Zinger Duo (2 Zinger + 1 Ltr Drink)", category: "Deals", price: 800 },
       { name: "Deal 9 - Zinger, Fries & Wings (2 Zinger + 5 Wings + Fries S + 1 Ltr)", category: "Deals", price: 1320 },
       { name: "Deal 10 - Double Ch. Burger (2 Ch. Burger + 1 Ltr Drink)", category: "Deals", price: 600 },
@@ -913,8 +910,6 @@
       { name: "Deal 13 - Couple Pizza & Zinger (1 Small Trad. + 1 Zinger + Reg Fries + 1 Ltr)", category: "Deals", price: 1030 },
       { name: "Deal 14 - Zinger Paratha Roll (2 Zinger Roll + 2 Reg Fries + 1 Ltr)", category: "Deals", price: 830 },
       { name: "Deal 15 - Zinger Tower Feast (2 Tower Burger + Fries S + 1 Ltr)", category: "Deals", price: 1370 },
-
-      // FAMILY DEALS
       { name: "Deal 16 - Family Pure Zinger (4 Zinger + 1.5 Ltr Drink)", category: "Deals", price: 1500 },
       { name: "Deal 17 - Family Feast (4 Zinger + 12 Wings + Fries L + 1.5 Ltr)", category: "Deals", price: 2450 },
       { name: "Deal 18 - Burger Family Pack (4 Ch. Burger + 1.5 Ltr)", category: "Deals", price: 1120 },
@@ -924,24 +919,18 @@
       { name: "Deal 22 - Wali's Grand Pizza & Wings (1 XL Trad. + 1 Med Trad. + 12 Wings + 2.25 Ltr)", category: "Deals", price: 2800 },
       { name: "Deal 23 - Family Crispy Broast (4 Chest Broast + 12 Wings + Fries L + 1.5 Ltr)", category: "Deals", price: 2650 },
       { name: "Deal 24 - Family Premium Feast (1 Large Prem. + 1 Med Trad. + 1 Alfredo L + 2.25 Ltr)", category: "Deals", price: 3410 },
-
-      // BIRTHDAY PARTY DEALS
       { name: "Deal 25 - Mini Birthday (1lb Cake + 4 Zinger + 1.5 Ltr)", category: "Deals", price: 2850 },
       { name: "Deal 26 - Teens Birthday (1lb Cake + 4 Zinger + 12 Wings + Garlic Mayo Fries L + 2.25 Ltr)", category: "Deals", price: 3880 },
       { name: "Deal 27 - Ground Celebration (1lb Cake + 2 Large Trad. Pizza + 2.25 Ltr)", category: "Deals", price: 4020 },
       { name: "Deal 28 - Signature Birthday (1lb Cake + 3 Ch. Burger + 3 Ch. Shawarma + 2.25 Ltr)", category: "Deals", price: 2980 },
       { name: "Deal 29 - Budget Zinger & Shawarma (1lb Cake + 2 Zinger + 2 Ch. Shawarma + 1.5 Ltr)", category: "Deals", price: 2650 },
       { name: "Deal 30 - Mega Birthday Grand Celebration (2lb Cake + 2 XL Trad. + 4 Zinger + 12 Wings + 2.25 Ltr)", category: "Deals", price: 7250 },
-
-      // ANNIVERSARY DEALS & ADD-ONS
       { name: "Deal 31 - Anniversary Special A (1lb Cake + 1 Med Prem. Pizza + 1 Ltr)", category: "Deals", price: 2650 },
       { name: "Deal 32 - Romantic Pasta Night (1lb Cake + 2 Zinger Cheese + 6 Wings + Reg Fries + 1 Ltr)", category: "Deals", price: 2610 },
       { name: "Deal 33 - The Royal Date (1lb Cake + 1 Club Sandwich + 1 Alfredo S + 1 Ltr)", category: "Deals", price: 2460 },
       { name: "Deal 34 - Sweet Anniversary (2lb Cake + 1 XL Sig. + 1 Large Pizza + 10 Honey Wings + 2.25 Ltr)", category: "Deals", price: 6200 },
       { name: "Deal Add-On: 6 Pcs Wings/Nuggets", category: "Deals", price: 300 },
       { name: "Deal Add-On: Upgrade to Large Drink", category: "Deals", price: 50 },
-
-      // PIZZA - CLASSIC
       { name: "Cheese Lover Pizza (S)", category: "Pizza", price: 550 },
       { name: "Cheese Lover Pizza (M)", category: "Pizza", price: 1000 },
       { name: "Cheese Lover Pizza (L)", category: "Pizza", price: 1300 },
@@ -951,8 +940,6 @@
       { name: "Vegetarian Supreme Pizza (S)", category: "Pizza", price: 550 },
       { name: "Vegetarian Supreme Pizza (M)", category: "Pizza", price: 1000 },
       { name: "Vegetarian Supreme Pizza (L)", category: "Pizza", price: 1300 },
-
-      // PIZZA - TRADITIONAL
       { name: "Tikka Pizza (S)", category: "Pizza", price: 550 },
       { name: "Tikka Pizza (M)", category: "Pizza", price: 1000 },
       { name: "Tikka Pizza (L)", category: "Pizza", price: 1300 },
@@ -989,8 +976,6 @@
       { name: "Achari Pizza (M)", category: "Pizza", price: 1000 },
       { name: "Achari Pizza (L)", category: "Pizza", price: 1300 },
       { name: "Achari Pizza (XL)", category: "Pizza", price: 1600 },
-
-      // PIZZA - PREMIUM
       { name: "Behari Pizza (S)", category: "Pizza", price: 700 },
       { name: "Behari Pizza (M)", category: "Pizza", price: 1250 },
       { name: "Behari Pizza (L)", category: "Pizza", price: 1650 },
@@ -1031,8 +1016,6 @@
       { name: "4X Pizza (Any 4 Flavours) (M)", category: "Pizza", price: 1250 },
       { name: "4X Pizza (Any 4 Flavours) (L)", category: "Pizza", price: 1650 },
       { name: "4X Pizza (Any 4 Flavours) (XL)", category: "Pizza", price: 2000 },
-
-      // SIGNATURE PIZZA
       { name: "Wali's Special Pizza (S)", category: "Pizza", price: 800 },
       { name: "Wali's Special Pizza (M)", category: "Pizza", price: 1450 },
       { name: "Wali's Special Pizza (L)", category: "Pizza", price: 1850 },
@@ -1069,14 +1052,10 @@
       { name: "Special Lazania Pizza (M)", category: "Pizza", price: 1450 },
       { name: "Special Lazania Pizza (L)", category: "Pizza", price: 1850 },
       { name: "Special Lazania Pizza (XL)", category: "Pizza", price: 2200 },
-
-      // EXTRA TOPPING
       { name: "Extra Topping Chicken/Cheese (S)", category: "Pizza", price: 150 },
       { name: "Extra Topping Chicken/Cheese (M)", category: "Pizza", price: 250 },
       { name: "Extra Topping Chicken/Cheese (L)", category: "Pizza", price: 300 },
       { name: "Extra Topping Chicken/Cheese (XL)", category: "Pizza", price: 350 },
-
-      // BURGERS
       { name: "Chicken Burger", category: "Burgers", price: 250 },
       { name: "Tikka Boti Burger", category: "Burgers", price: 280 },
       { name: "Petty Burger", category: "Burgers", price: 300 },
@@ -1096,8 +1075,6 @@
       { name: "Grilled Superduper Burger", category: "Burgers", price: 600 },
       { name: "Special Lawa Burger", category: "Burgers", price: 600 },
       { name: "Shami Burger", category: "Burgers", price: 150 },
-
-      // SNACKS
       { name: "French Fries (S)", category: "Snacks", price: 200 },
       { name: "French Fries (L)", category: "Snacks", price: 400 },
       { name: "Garlic Mayo Fries (S)", category: "Snacks", price: 250 },
@@ -1107,8 +1084,6 @@
       { name: "B.B.Q Fries (S)", category: "Snacks", price: 250 },
       { name: "B.B.Q Fries (L)", category: "Snacks", price: 450 },
       { name: "Special Zinger Fries (L)", category: "Snacks", price: 600 },
-
-      // PARATHA ROLL
       { name: "Chicken Paratha Roll", category: "Paratha Roll", price: 280 },
       { name: "Kabab Paratha Roll", category: "Paratha Roll", price: 280 },
       { name: "Zinger Paratha Roll", category: "Paratha Roll", price: 320 },
@@ -1117,8 +1092,6 @@
       { name: "Wali's Special Roll", category: "Paratha Roll", price: 380 },
       { name: "Behari Roll", category: "Paratha Roll", price: 400 },
       { name: "Chicken Cheese Paratha Roll", category: "Paratha Roll", price: 320 },
-
-      // PASTAS
       { name: "Microni Pasta (S)", category: "Pastas", price: 400 },
       { name: "Microni Pasta (L)", category: "Pastas", price: 700 },
       { name: "Alfredo Pasta (S)", category: "Pastas", price: 500 },
@@ -1128,8 +1101,6 @@
       { name: "Wali's Special Pasta (S)", category: "Pastas", price: 500 },
       { name: "Wali's Special Pasta (L)", category: "Pastas", price: 800 },
       { name: "Pyni Pasta (L)", category: "Pastas", price: 700 },
-
-      // SANDWICH
       { name: "Chicken Sandwich", category: "Sandwich", price: 500 },
       { name: "Club Sandwich", category: "Sandwich", price: 550 },
       { name: "B.B.Q Sandwich", category: "Sandwich", price: 500 },
@@ -1137,15 +1108,11 @@
       { name: "Teriyaki Sandwich", category: "Sandwich", price: 500 },
       { name: "Tikka Sandwich", category: "Sandwich", price: 500 },
       { name: "Pizza Sandwich", category: "Sandwich", price: 800 },
-
-      // FRIED CHICKEN
       { name: "12 Pcs Wings/Nuggets", category: "Fried Chicken", price: 600 },
       { name: "6 Pcs Wings/Nuggets", category: "Fried Chicken", price: 350 },
       { name: "10 Pcs Honey Wings", category: "Fried Chicken", price: 700 },
       { name: "Leg Broast", category: "Fried Chicken", price: 350 },
       { name: "Chest Broast", category: "Fried Chicken", price: 400 },
-
-      // SHAWARMAS
       { name: "Chicken Shawarma", category: "Shawarma", price: 250 },
       { name: "Cheese Shawarma", category: "Shawarma", price: 300 },
       { name: "Grilled Shawarma", category: "Shawarma", price: 280 },
@@ -1156,8 +1123,6 @@
       { name: "Pizza Shawarma", category: "Shawarma", price: 430 },
       { name: "Wali's Shawarma Platter", category: "Shawarma", price: 550 },
       { name: "B.B.Q Shawarma", category: "Shawarma", price: 300 },
-
-      // SPECIAL FRESH DRINKS, SHAKES, ICE CREAM, CAKES & COLD DRINKS
       { name: "Fresh Lime", category: "Drinks & Cakes", price: 150 },
       { name: "Mint Margrita", category: "Drinks & Cakes", price: 150 },
       { name: "Ice Cream Shake (Vanilla/Kulfa/Mango/Strawberry/Choc/Oreo)", category: "Drinks & Cakes", price: 250 },
@@ -1288,7 +1253,7 @@
     const CAFE_GATE_VERIFIED_KEY = 'walis_food_cafe_gate_verified_v1';
     const LIVE_BROADCAST_CHANNEL = 'walis_food_cafe_live_channel_v1';
     const LIVE_WINDOW_NAME_PREFIX = 'WALIS_CAFE_SHARED_STATE_V1::';
-    const CURRENT_APP_VERSION = '6.6.0';
+    const CURRENT_APP_VERSION = '6.6.1';
     // Optional: Apna Firebase Realtime Database URL yahan paste kar dein taake har naye laptop/mobile par khud-ba-khud connect ho jaye:
     const DEFAULT_FIREBASE_URL = '';
     const NOTE_DENOMS = [5000, 1000, 500, 100, 50, 20, 10, 1];
@@ -1426,8 +1391,8 @@
           const cur = mergedInventory[k] || { added: 0, used: 0 };
           const inc = invObj[k] || {};
           mergedInventory[k] = {
-            added: Number(inc.added ?? cur.added ?? 0),
-            used: Number(inc.used ?? cur.used ?? 0)
+            added: Math.max(Number(cur.added || 0), Number(inc.added ?? cur.added ?? 0)),
+            used: Math.max(Number(cur.used || 0), Number(inc.used ?? cur.used ?? 0))
           };
         });
       });
@@ -1441,8 +1406,8 @@
           const cur = mergedFridge[k] || { added: 0, used: 0 };
           const inc = fObj[k] || {};
           mergedFridge[k] = {
-            added: Number(inc.added ?? cur.added ?? 0),
-            used: Number(inc.used ?? cur.used ?? 0)
+            added: Math.max(Number(cur.added || 0), Number(inc.added ?? cur.added ?? 0)),
+            used: Math.max(Number(cur.used || 0), Number(inc.used ?? cur.used ?? 0))
           };
         });
       });
@@ -1636,6 +1601,8 @@
     let lastPullStatus = 'Ready';
     let liveBroadcastChannel = null;
     let firebaseStreamSource = null;
+    let isSyncingCloudNow = false;
+    let hasBootstrappedCloudData = false;
 
     function getTodayStr() {
       const now = new Date();
@@ -1961,8 +1928,11 @@
       const curTs = Number(appState.updatedAtMs || 0);
       const localEmpty = !hasMeaningfulCafeData(appState);
       const remoteHasData = hasMeaningfulCafeData(incoming.snapshot);
-      if (!incoming.forceAccept && incTs <= curTs && !(localEmpty && remoteHasData)) return;
+      if (!incoming.forceAccept && incTs <= curTs && !remoteHasData) return;
 
+      const prevOrderCount = (appState.orders || []).length;
+      const prevExpCount = (appState.expenses || []).length;
+      const prevPurchCount = (appState.purchases || []).length;
       const typing = Boolean(document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName));
       appState = mergeTwoStates(incoming.snapshot, appState);
       ensureFridgeLinkedToInventory();
@@ -1972,7 +1942,13 @@
       lastPullStatus = `Live @ ${nowTime}`;
       persistAllMirrors(appState);
       updateNetworkStatusUI();
-      if (!typing) {
+      const changedCounts =
+        (appState.orders || []).length !== prevOrderCount ||
+        (appState.expenses || []).length !== prevExpCount ||
+        (appState.purchases || []).length !== prevPurchCount ||
+        Boolean(incoming.forceAccept) ||
+        localEmpty;
+      if (!typing && changedCounts) {
         renderAllTabs();
         if (accessLevel === 'owner' || accessLevel === 'delegated') renderMenuOwnerTab();
         if (ownerUnlocked) renderOwnerDashboard();
@@ -2083,7 +2059,7 @@
           pullLatestFromCloudNow(true);
         });
         es.onerror = () => {
-          lastPullStatus = 'Polling (3s)';
+          lastPullStatus = 'Polling (2.5s)';
           updateNetworkStatusUI();
         };
         firebaseStreamSource = es;
@@ -2098,12 +2074,23 @@
       appState.syncConfig.groupCode = (groupInp?.value || 'WALIS-FOOD-CAFE').trim() || 'WALIS-FOOD-CAFE';
       appState.syncConfig.endpointUrl = (epInp?.value || '').trim();
       if (keyInp) appState.syncConfig.accessKey = (keyInp.value || '').trim();
-      saveState(false);
+      appState.updatedAtMs = Math.max(Number(appState.updatedAtMs || 0), Date.now());
+      persistAllMirrors(appState);
+      notifyLiveBroadcast('SYNC_SETTINGS_SAVED');
       startFirebaseRealtimeStream();
       updateNetworkStatusUI();
       showToast('Sync settings saved!', '☁️');
-      pullLatestFromCloudNow(true);
-      syncOfflineQueueNow(false);
+      bootstrapCloudSyncNow(false);
+    }
+
+    async function bootstrapCloudSyncNow(silent = true) {
+      if (!navigator.onLine || !getActiveSyncEndpoints().length) return;
+      const hadLocalData = hasMeaningfulCafeData(appState);
+      await pullLatestFromCloudNow(true);
+      if (hadLocalData) {
+        await syncOfflineQueueNow(silent, true);
+      }
+      hasBootstrappedCloudData = true;
     }
 
     async function pullLatestFromCloudNow(silent = false) {
@@ -2119,7 +2106,8 @@
       for (const endpoint of endpoints) {
         try {
           const fbUrl = buildFirebaseJsonUrl(endpoint);
-          if (silent && fbUrl && hasMeaningfulCafeData(appState)) {
+          const localEmpty = !hasMeaningfulCafeData(appState);
+          if (silent && fbUrl && !localEmpty && hasBootstrappedCloudData) {
             const metaUrl = buildFirebaseMetaUrl(endpoint);
             if (metaUrl) {
               const metaRes = await fetch(metaUrl, { cache: 'no-store' });
@@ -2136,19 +2124,19 @@
           if (!res.ok) continue;
           const rawData = await res.json();
           if (!rawData && hasMeaningfulCafeData(appState)) {
-            await syncOfflineQueueNow(true);
+            await syncOfflineQueueNow(true, true);
             continue;
           }
           const remoteSnap = rawData && rawData.snapshot ? rawData.snapshot : rawData;
           if (!remoteSnap || typeof remoteSnap !== 'object') continue;
           const remoteTs = Number(rawData?.updatedAtMs || remoteSnap.updatedAtMs || 0);
-          const localEmpty = !hasMeaningfulCafeData(appState);
-          if (remoteTs > Number(appState.updatedAtMs || 0) || localEmpty || !silent) {
+          const remoteHasData = hasMeaningfulCafeData(remoteSnap);
+          if (remoteTs > Number(appState.updatedAtMs || 0) || localEmpty || remoteHasData || !silent) {
             acceptIncomingLivePacket({
               groupCode: rawData?.groupCode || appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE',
               updatedAtMs: Math.max(remoteTs, Number(appState.updatedAtMs || 0) + 1),
               snapshot: remoteSnap,
-              forceAccept: localEmpty || !silent
+              forceAccept: localEmpty || remoteHasData || !silent
             });
             if (!silent) showToast('Latest cloud data pull & merge ho gaya!', '⬇️');
           }
@@ -2160,7 +2148,7 @@
       }
     }
 
-    async function pushSnapshotToEndpoint(endpoint, payloadObj) {
+    async function pushSnapshotToEndpoint(endpoint, payloadObj, forcePushLocal = false) {
       if (!endpoint) return false;
       const ts = Number(payloadObj?.updatedAtMs || payloadObj?.snapshot?.updatedAtMs || Date.now());
       const safePayload = {
@@ -2179,7 +2167,7 @@
             const preSnap = preJson && preJson.snapshot ? preJson.snapshot : preJson;
             if (preSnap && typeof preSnap === 'object' && hasMeaningfulCafeData(preSnap)) {
               appState = mergeTwoStates(appState, preSnap);
-              appState.updatedAtMs = Math.max(ts, Number(appState.updatedAtMs || 0));
+              appState.updatedAtMs = forcePushLocal ? Date.now() : Math.max(ts, Number(appState.updatedAtMs || 0));
               persistAllMirrors(appState);
               safePayload.snapshot = appState;
               safePayload.updatedAtMs = appState.updatedAtMs;
@@ -2236,56 +2224,62 @@
       }
     }
 
-    async function syncOfflineQueueNow(silent = false) {
-      updateNetworkStatusUI();
-      if (!navigator.onLine) {
-        if (!silent) showToast(`Offline: ${offlineQueue.length} queued`, '📴');
-        return;
-      }
+    async function syncOfflineQueueNow(silent = false, forcePushLocal = false) {
+      if (isSyncingCloudNow) return;
+      isSyncingCloudNow = true;
+      try {
+        updateNetworkStatusUI();
+        if (!navigator.onLine) {
+          if (!silent) showToast(`Offline: ${offlineQueue.length} queued`, '📴');
+          return;
+        }
 
-      const payloadToSend = {
-        groupCode: appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE',
-        appVersion: CURRENT_APP_VERSION,
-        updatedAtMs: Number(appState.updatedAtMs || Date.now()),
-        records: offlineQueue,
-        snapshot: appState
-      };
+        const payloadToSend = {
+          groupCode: appState.syncConfig?.groupCode || 'WALIS-FOOD-CAFE',
+          appVersion: CURRENT_APP_VERSION,
+          updatedAtMs: Number(appState.updatedAtMs || Date.now()),
+          records: offlineQueue,
+          snapshot: appState
+        };
 
-      const endpoints = getActiveSyncEndpoints();
-      if (!endpoints.length) {
+        const endpoints = getActiveSyncEndpoints();
+        if (!endpoints.length) {
+          offlineQueue = [];
+          saveOfflineQueue(offlineQueue);
+          const nowTime = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          appState.syncConfig.lastSyncedAt = nowTime;
+          lastPushStatus = `Local Live @ ${nowTime}`;
+          persistAllMirrors(appState);
+          updateNetworkStatusUI();
+          if (!silent) showToast('Local & open tabs sync ho gaye!', '✅');
+          return;
+        }
+
+        let anyPushed = false;
+        for (const ep of endpoints) {
+          const ok = await pushSnapshotToEndpoint(ep, payloadToSend, forcePushLocal);
+          if (ok) anyPushed = true;
+        }
+
+        if (!anyPushed) {
+          lastPushStatus = 'Push failed — check URL / Rules';
+          updateNetworkStatusUI();
+          if (!silent) showToast('Push error! Firebase URL aur Rules (.write: true) check karein.', '❌');
+          return;
+        }
+
+        const count = offlineQueue.length;
         offlineQueue = [];
         saveOfflineQueue(offlineQueue);
         const nowTime = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         appState.syncConfig.lastSyncedAt = nowTime;
-        lastPushStatus = `Local Live @ ${nowTime}`;
+        lastPushStatus = count > 0 ? `Pushed ${count} rec @ ${nowTime}` : `Pushed @ ${nowTime}`;
         persistAllMirrors(appState);
         updateNetworkStatusUI();
-        if (!silent) showToast('Local & open tabs sync ho gaye!', '✅');
-        return;
+        if (!silent) showToast(count > 0 ? `${count} records pushed!` : 'Live data pushed to cloud!', '☁️');
+      } finally {
+        isSyncingCloudNow = false;
       }
-
-      let anyPushed = false;
-      for (const ep of endpoints) {
-        const ok = await pushSnapshotToEndpoint(ep, payloadToSend);
-        if (ok) anyPushed = true;
-      }
-
-      if (!anyPushed) {
-        lastPushStatus = 'Push failed — check URL / Rules';
-        updateNetworkStatusUI();
-        if (!silent) showToast('Push error! Firebase URL aur Rules (.write: true) check karein.', '❌');
-        return;
-      }
-
-      const count = offlineQueue.length;
-      offlineQueue = [];
-      saveOfflineQueue(offlineQueue);
-      const nowTime = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      appState.syncConfig.lastSyncedAt = nowTime;
-      lastPushStatus = count > 0 ? `Pushed ${count} rec @ ${nowTime}` : `Pushed @ ${nowTime}`;
-      persistAllMirrors(appState);
-      updateNetworkStatusUI();
-      if (!silent) showToast(count > 0 ? `${count} records pushed!` : 'Live data pushed to cloud!', '☁️');
     }
 
     /* =========================================================================
@@ -3633,7 +3627,7 @@
             </td>
             <td class="py-2 px-3 text-center whitespace-nowrap">
               <button type="button" onclick="openRecipeModal('${item.id}')" class="px-2.5 py-1 rounded-lg bg-sky-100 text-sky-900 font-extrabold text-xs">Recipe</button>
-              <button type="button" onclick="ownerDeleteMenuItem('${item.id}')" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-800 font-extrabold text-xs ml-1">✕</button>
+              <button type="button" onclick="ownerDeleteMenuItem('${item.id}')" class="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-800 font-extrabold text-xs ml-1">✕</button>
             </td>
           </tr>
         `;
@@ -4215,7 +4209,7 @@
         renderAllTabs();
         startFirebaseRealtimeStream();
         if (navigator.onLine && getActiveSyncEndpoints().length > 0) {
-          pullLatestFromCloudNow(true);
+          bootstrapCloudSyncNow(true);
         } else if (offlineQueue.length > 0) {
           updateNetworkStatusUI();
         }
@@ -4223,7 +4217,7 @@
           if (navigator.onLine && getActiveSyncEndpoints().length > 0 && !document.hidden) {
             pullLatestFromCloudNow(true);
           }
-        }, 3000);
+        }, 2500);
         document.addEventListener('visibilitychange', () => {
           if (!document.hidden && navigator.onLine && getActiveSyncEndpoints().length > 0) {
             pullLatestFromCloudNow(true);
@@ -4232,8 +4226,7 @@
         window.addEventListener('online', () => {
           updateNetworkStatusUI();
           startFirebaseRealtimeStream();
-          if (offlineQueue.length > 0) syncOfflineQueueNow(true);
-          pullLatestFromCloudNow(true);
+          bootstrapCloudSyncNow(true);
         });
         window.addEventListener('offline', () => {
           if (firebaseStreamSource) {
