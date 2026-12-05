@@ -3386,12 +3386,18 @@
             } else {
               statusBadgeHtml = `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">Paid: Cash</span>`;
             }
+            const acctApprovalBadge = acctVal > 0
+              ? (o.accountApproved
+                  ? `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">✓ Acct Verified</span>`
+                  : `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-extrabold">⏳ Acct Approval</span>`)
+              : '';
             return `
             <div data-bill-search="${searchBlob.replace(/"/g, '&quot;')}" class="recent-bill-row px-2.5 py-1.5 rounded-xl bg-white border border-zinc-200 flex items-center justify-between gap-2 text-[11px]">
               <div class="min-w-0">
                 <div class="flex items-center gap-1.5 flex-wrap">
                   <button type="button" onclick="showOrderReceiptById('${o.orderId}')" class="font-extrabold text-zinc-900 hover:underline">${o.orderId}</button>
                   ${statusBadgeHtml}
+                  ${acctApprovalBadge}
                 </div>
                 <span class="text-[10px] text-zinc-500">${o.dateStr || ''} ${o.timeStr || ''}</span>
                 ${custTag ? `<span class="text-[10px] font-bold text-zinc-700 truncate block">${custTag}</span>` : ''}
@@ -3622,32 +3628,31 @@
       const prevAccountPaid = Number(prevOrder?.accountPaid) || 0;
       const prevPendingAmount = Number(prevOrder?.pendingAmount) || 0;
 
-      // Edit karne par cash aur account payment ka exact delta calculate karein
-      // taake payment kam ya zyada karne ya pending settle karne par Cash / Account sale sahi jumma ho
-      let collectedCashDuringEdit = effectiveCashPaid;
-      let collectedAccountDuringEdit = effectiveAccountPaid;
-      if (prevOrder) {
-        const rawCashDiff = Number((effectiveCashPaid - prevCashPaid).toFixed(2));
-        const rawAcctDiff = Number((effectiveAccountPaid - prevAccountPaid).toFixed(2));
-        if (prevPendingAmount > 0) {
-          collectedCashDuringEdit = Math.min(prevPendingAmount, Math.max(0, rawCashDiff));
-          const remAfterCash = Math.max(0, Number((prevPendingAmount - Math.max(0, collectedCashDuringEdit)).toFixed(2)));
-          collectedAccountDuringEdit = Math.min(remAfterCash, Math.max(0, rawAcctDiff));
-          if (collectedCashDuringEdit > 0) {
-            if (!Array.isArray(appState.pendingCashCollections)) appState.pendingCashCollections = [];
-            appState.pendingCashCollections.unshift({
-              id: 'PCOL-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
-              orderId,
-              dateStr: todayStr,
-              amount: collectedCashDuringEdit,
-              via: 'Cash'
-            });
-          }
-        } else {
-          collectedCashDuringEdit = rawCashDiff;
-          collectedAccountDuringEdit = rawAcctDiff;
+      // Bill number ke hisab se har order ki latest Cash aur Account payment direct track karein
+      // Aur agar pichle din ka pending bill aaj Cash mein settle hua hai to aaj ki cash collection mein record karein
+      if (prevOrder && prevPendingAmount > 0 && effectiveCashPaid > prevCashPaid) {
+        const newlyCollectedCash = Math.min(prevPendingAmount, Number((effectiveCashPaid - prevCashPaid).toFixed(2)));
+        if (newlyCollectedCash > 0 && (prevOrder.dateStr || todayStr) !== todayStr) {
+          if (!Array.isArray(appState.pendingCashCollections)) appState.pendingCashCollections = [];
+          appState.pendingCashCollections = appState.pendingCashCollections.filter(c => !(c && c.orderId === orderId && c.dateStr === todayStr && c.fromEdit));
+          appState.pendingCashCollections.unshift({
+            id: 'PCOL-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+            orderId,
+            dateStr: todayStr,
+            amount: newlyCollectedCash,
+            via: 'Cash',
+            fromEdit: true
+          });
         }
       }
+
+      // Agar customer ne half ya jitne bhi paise Account mein send kiye hon to Owner approval status set karein
+      const keepPrevApproval = prevOrder
+        && Boolean(prevOrder.accountApproved)
+        && Number(prevOrder.approvedAccountAmount || prevAccountPaid) === effectiveAccountPaid;
+      const isAccountApproved = effectiveAccountPaid <= 0
+        ? true
+        : (ownerUnlocked ? true : keepPrevApproval);
 
       return {
         id: orderId,
@@ -3667,9 +3672,9 @@
         totalAmount,
         paymentMode: currentPaymentMode,
         cashPaid: effectiveCashPaid,
-        collectedCash: collectedCashDuringEdit,
-        collectedAccount: collectedAccountDuringEdit,
         accountPaid: effectiveAccountPaid,
+        accountApproved: isAccountApproved,
+        approvedAccountAmount: isAccountApproved ? effectiveAccountPaid : 0,
         pendingAmount: pendingDueAmount,
         status: 'Completed'
       };
@@ -3682,25 +3687,14 @@
       const pend = Math.max(0, Number(orderObj.pendingAmount) || 0);
       const rawCash = Math.max(0, Number(orderObj.cashPaid) || 0);
       const maxCashForOrder = Math.max(0, total - acct - pend);
-      const normalizedCash = rawCash > 0 ? Math.min(rawCash, maxCashForOrder || rawCash) : 0;
-
-      if (typeof orderObj.collectedCash === 'number') {
-        const colCash = Number(orderObj.collectedCash) || 0;
-        if (normalizedCash === 0 && colCash < 0) return colCash;
-        return colCash;
-      }
-      return normalizedCash;
+      return rawCash > 0 ? Math.min(rawCash, maxCashForOrder || rawCash) : 0;
     }
 
     function getOrderAccountContribution(orderObj) {
       if (!orderObj) return 0;
       const total = Math.max(0, Number(orderObj.totalAmount) || 0);
       const rawAcct = Math.max(0, Number(orderObj.accountPaid) || 0);
-      const normalizedAcct = rawAcct > 0 ? Math.min(rawAcct, total || rawAcct) : 0;
-      if (typeof orderObj.collectedAccount === 'number') {
-        return Number(orderObj.collectedAccount) || 0;
-      }
-      return normalizedAcct;
+      return rawAcct > 0 ? Math.min(rawAcct, total || rawAcct) : 0;
     }
 
     function completeOrder() {
@@ -3757,7 +3751,11 @@
       enqueueSharedRecord('ORDER_SAVED', { orderId: orderObj.orderId, totalAmount: orderObj.totalAmount }, true);
       renderAllTabs();
       if (ownerUnlocked) renderOwnerDashboard();
-      showToast(`Bill ${orderObj.orderId} save ho gaya & stock update ho gaya!`, '✅');
+      if ((Number(orderObj.accountPaid) || 0) > 0 && !orderObj.accountApproved) {
+        showToast(`Bill ${orderObj.orderId} save! Account Rs. ${Number(orderObj.accountPaid).toLocaleString()} approval ke liye Owner ko bhej diya gaya!`, '📲');
+      } else {
+        showToast(`Bill ${orderObj.orderId} save ho gaya & stock update ho gaya!`, '✅');
+      }
       showOrderReceipt(orderObj);
       checkAndRunScheduledLowStockAlert();
     }
@@ -3815,7 +3813,7 @@
         <div class="text-[11px] space-y-0.5 text-zinc-800 pt-1">
           <div class="flex justify-between"><span>Pay Mode:</span><strong class="font-extrabold">${orderObj.paymentMode || 'Cash'}</strong></div>
           <div class="flex justify-between"><span>Cash Paid:</span><strong>Rs. ${(Number(orderObj.cashPaid) || 0).toLocaleString()}</strong></div>
-          <div class="flex justify-between"><span>Account Paid:</span><strong>Rs. ${(Number(orderObj.accountPaid) || 0).toLocaleString()}</strong></div>
+          <div class="flex justify-between"><span>Account Paid:</span><strong>Rs. ${(Number(orderObj.accountPaid) || 0).toLocaleString()} ${(Number(orderObj.accountPaid) || 0) > 0 ? (orderObj.accountApproved ? '(Verified)' : '(Pending Owner Approval)') : ''}</strong></div>
           <div class="flex justify-between"><span>Pending Due:</span><strong>Rs. ${(Number(orderObj.pendingAmount) || 0).toLocaleString()}</strong></div>
         </div>
         <div class="text-center text-[10px] font-bold text-zinc-600 pt-2 border-t border-dotted border-zinc-300">
@@ -5236,21 +5234,41 @@
       const badge = document.getElementById('owner-pending-summary-badge');
       if (!box) return;
       const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
-      const pendingOrders = (appState.orders || []).filter(o =>
-        o && o.status !== 'Cancelled' && !deletedSet.has(String(o.orderId || o.id || '')) && (Number(o.pendingAmount) || 0) > 0
+      const validOrders = (appState.orders || []).filter(o =>
+        o && o.status !== 'Cancelled' && !deletedSet.has(String(o.orderId || o.id || ''))
       );
+      const pendingOrders = validOrders.filter(o => (Number(o.pendingAmount) || 0) > 0);
+      const unapprovedAccountOrders = validOrders.filter(o => (Number(o.accountPaid) || 0) > 0 && !o.accountApproved);
       const totalPending = pendingOrders.reduce((s, o) => s + (Number(o.pendingAmount) || 0), 0);
-      if (badge) badge.textContent = `Pending Total: Rs. ${totalPending.toLocaleString()}`;
+      const totalUnapprovedAcct = unapprovedAccountOrders.reduce((s, o) => s + (Number(o.accountPaid) || 0), 0);
+      if (badge) {
+        badge.textContent = `Pending: Rs. ${totalPending.toLocaleString()} • Acct Approval: ${unapprovedAccountOrders.length} (Rs. ${totalUnapprovedAcct.toLocaleString()})`;
+      }
 
-      if (!pendingOrders.length) {
-        box.innerHTML = `<div class="text-xs text-zinc-400 py-3 text-center">Koi pending bill baqi nahi hai</div>`;
+      if (!pendingOrders.length && !unapprovedAccountOrders.length) {
+        box.innerHTML = `<div class="text-xs text-zinc-400 py-3 text-center">Koi pending bill ya unapproved account payment baqi nahi hai</div>`;
         return;
       }
 
-      box.innerHTML = pendingOrders.map(o => `
+      const acctCards = unapprovedAccountOrders.map(o => `
+        <div class="p-3 rounded-xl bg-amber-50 border border-amber-300 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div>
+            <div class="font-extrabold text-zinc-900">📲 Account Approval Request: ${o.orderId} ${o.customerName ? `• ${o.customerName}` : ''} ${o.customerPhone ? `(${o.customerPhone})` : ''}</div>
+            <div class="text-[11px] text-amber-900 font-bold">
+              Account Sent: Rs. ${(Number(o.accountPaid) || 0).toLocaleString()} • Cash: Rs. ${(Number(o.cashPaid) || 0).toLocaleString()} • Pending: Rs. ${(Number(o.pendingAmount) || 0).toLocaleString()} • Total: Rs. ${(Number(o.totalAmount) || 0).toLocaleString()}
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="approveAccountPayment('${o.orderId}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold">✅ Approve Account</button>
+            <button type="button" onclick="rejectAccountPaymentToPending('${o.orderId}')" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-extrabold">✕ Not Received (→ Pending)</button>
+          </div>
+        </div>
+      `).join('');
+
+      const pendCards = pendingOrders.map(o => `
         <div class="p-3 rounded-xl bg-rose-50/60 border border-rose-200 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div>
-            <div class="font-extrabold text-zinc-900">${o.orderId} ${o.customerName ? `• ${o.customerName}` : ''} ${o.customerPhone ? `(${o.customerPhone})` : ''}</div>
+            <div class="font-extrabold text-zinc-900">⏳ Pending Bill: ${o.orderId} ${o.customerName ? `• ${o.customerName}` : ''} ${o.customerPhone ? `(${o.customerPhone})` : ''}</div>
             <div class="text-[11px] text-rose-700 font-bold">Pending Due: Rs. ${(Number(o.pendingAmount) || 0).toLocaleString()} • Total: Rs. ${(Number(o.totalAmount) || 0).toLocaleString()}</div>
           </div>
           <div class="flex items-center gap-1.5">
@@ -5259,6 +5277,45 @@
           </div>
         </div>
       `).join('');
+
+      box.innerHTML = acctCards + pendCards;
+    }
+
+    function approveAccountPayment(orderId) {
+      if (!ownerUnlocked) return;
+      const o = (appState.orders || []).find(x => x.orderId === orderId);
+      if (!o) return;
+      const acctAmt = Number(o.accountPaid) || 0;
+      o.accountApproved = true;
+      o.approvedAccountAmount = acctAmt;
+      recordCounterChange('Account Approved', `Owner approved Account payment Rs. ${acctAmt.toLocaleString()} for Bill ${o.orderId}`);
+      saveState(true);
+      enqueueSharedRecord('ACCOUNT_APPROVED', { orderId: o.orderId, amount: acctAmt }, true);
+      renderAllTabs();
+      renderOwnerDashboard();
+      showToast(`Bill ${o.orderId} ki Account payment Rs. ${acctAmt.toLocaleString()} approve ho gayi!`, '✅');
+    }
+
+    function rejectAccountPaymentToPending(orderId) {
+      if (!ownerUnlocked) return;
+      const o = (appState.orders || []).find(x => x.orderId === orderId);
+      if (!o) return;
+      const acctAmt = Number(o.accountPaid) || 0;
+      if (acctAmt <= 0) return;
+      o.accountPaid = 0;
+      o.accountApproved = true;
+      o.approvedAccountAmount = 0;
+      o.pendingAmount = (Number(o.pendingAmount) || 0) + acctAmt;
+      const modes = [];
+      if ((Number(o.cashPaid) || 0) > 0) modes.push('Cash');
+      if ((Number(o.pendingAmount) || 0) > 0) modes.push('Pending');
+      o.paymentMode = modes.length ? modes.join(' + ') : 'Pending';
+      recordCounterChange('Account Rejected', `Owner rejected unreceived Account Rs. ${acctAmt.toLocaleString()} on Bill ${o.orderId} → moved to Pending`);
+      saveState(true);
+      enqueueSharedRecord('ACCOUNT_REJECTED', { orderId: o.orderId, amount: acctAmt }, true);
+      renderAllTabs();
+      renderOwnerDashboard();
+      showToast(`Bill ${o.orderId} ki Rs. ${acctAmt.toLocaleString()} Pending mein shift ho gayi!`, '⚠️');
     }
 
     function confirmDeleteSavedOrderNow() {
@@ -5296,18 +5353,20 @@
       const colDate = getTodayStr();
       if (via === 'Account') {
         o.accountPaid = Number(o.accountPaid || 0) + p;
-        o.collectedAccount = Number(o.collectedAccount || 0) + p;
+        o.accountApproved = Boolean(ownerUnlocked);
+        o.approvedAccountAmount = ownerUnlocked ? o.accountPaid : 0;
       } else {
         o.cashPaid = Number(o.cashPaid || 0) + p;
-        o.collectedCash = Number(o.collectedCash || 0) + p;
-        if (!Array.isArray(appState.pendingCashCollections)) appState.pendingCashCollections = [];
-        appState.pendingCashCollections.unshift({
-          id: 'PCOL-' + Date.now(),
-          orderId: o.orderId,
-          dateStr: colDate,
-          amount: p,
-          via: 'Cash'
-        });
+        if ((o.dateStr || colDate) !== colDate) {
+          if (!Array.isArray(appState.pendingCashCollections)) appState.pendingCashCollections = [];
+          appState.pendingCashCollections.unshift({
+            id: 'PCOL-' + Date.now(),
+            orderId: o.orderId,
+            dateStr: colDate,
+            amount: p,
+            via: 'Cash'
+          });
+        }
       }
       o.pendingAmount = 0;
       const modes = [];
@@ -5318,7 +5377,7 @@
       recordCounterChange('Pending Cleared', `Cleared Rs. ${p.toLocaleString()} pending on ${o.orderId} via ${via} on ${colDate}`);
       saveState(true);
       enqueueSharedRecord('PENDING_CLEARED', { orderId, via }, true);
-      renderCashTab();
+      renderAllTabs();
       renderOwnerDashboard();
       showToast(`Bill ${o.orderId} pending amount (${via}) clear ho gaya!`, '✅');
     }
