@@ -477,7 +477,7 @@
                   <th class="py-2.5 px-3 text-center">Added (+)</th>
                   <th class="py-2.5 px-3 text-center">Used (-)</th>
                   <th class="py-2.5 px-3 text-center">Remaining</th>
-                  <th class="py-2.5 px-3 text-right">Adjust Qty</th>
+                  <th class="py-2.5 px-3 text-right">Adjust Added / Used</th>
                 </tr>
               </thead>
               <tbody id="inventory-table-body" class="divide-y divide-zinc-100"></tbody>
@@ -509,7 +509,7 @@
                     <th class="py-2 px-3 text-center">Fridge Added (+)</th>
                     <th class="py-2 px-3 text-center">Fridge Sold (-)</th>
                     <th class="py-2 px-3 text-center">In Fridge Now</th>
-                    <th class="py-2 px-3 text-right">Adjust</th>
+                    <th class="py-2 px-3 text-right">Adjust Added / Used</th>
                   </tr>
                 </thead>
                 <tbody id="fridge-inventory-tbody" class="divide-y divide-sky-100"></tbody>
@@ -620,7 +620,7 @@
               <p class="text-xs text-zinc-400">Jab koi change ho tab turant push/merge hota hai — bina unnecessary downloading MBs waste kiye.</p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.6.4 LiveSync</span>
+              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.6.5 LiveSync</span>
               <button type="button" onclick="pullLatestFromCloudNow(false)" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">⬇️ Pull Latest Data</button>
               <button type="button" onclick="syncOfflineQueueNow(false, true)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">🔄 Push / Sync Now</button>
             </div>
@@ -1331,8 +1331,7 @@
     const CAFE_GATE_VERIFIED_KEY = 'walis_food_cafe_gate_verified_v1';
     const LIVE_BROADCAST_CHANNEL = 'walis_food_cafe_live_channel_v1';
     const LIVE_WINDOW_NAME_PREFIX = 'WALIS_CAFE_SHARED_STATE_V1::';
-    const CURRENT_APP_VERSION = '6.6.4';
-    // Optional: Apna Firebase Realtime Database URL yahan paste kar dein taake har naye laptop/mobile par khud-ba-khud connect ho jaye:
+    const CURRENT_APP_VERSION = '6.6.5';
     const DEFAULT_FIREBASE_URL = '';
     const NOTE_DENOMS = [5000, 1000, 500, 100, 50, 20, 10, 1];
 
@@ -1471,8 +1470,8 @@
           const cur = mergedInventory[k] || { added: 0, used: 0 };
           const inc = invObj[k] || {};
           mergedInventory[k] = {
-            added: Math.max(Number(cur.added || 0), Number(inc.added ?? cur.added ?? 0)),
-            used: Math.max(Number(cur.used || 0), Number(inc.used ?? cur.used ?? 0))
+            added: Number(inc.added ?? cur.added ?? 0),
+            used: Number(inc.used ?? cur.used ?? 0)
           };
         });
       });
@@ -1486,8 +1485,8 @@
           const cur = mergedFridge[k] || { added: 0, used: 0 };
           const inc = fObj[k] || {};
           mergedFridge[k] = {
-            added: Math.max(Number(cur.added || 0), Number(inc.added ?? cur.added ?? 0)),
-            used: Math.max(Number(cur.used || 0), Number(inc.used ?? cur.used ?? 0))
+            added: Number(inc.added ?? cur.added ?? 0),
+            used: Number(inc.used ?? cur.used ?? 0)
           };
         });
       });
@@ -3785,9 +3784,13 @@
               </td>
               <td class="py-2 px-3 text-right whitespace-nowrap">
                 ${ownerUnlocked ? `
-                  <button type="button" onclick="quickAdjustIngredientStock('${ing.id}', -1)" class="px-2 py-1 rounded bg-rose-100 text-rose-800 font-extrabold text-xs">-1</button>
-                  <button type="button" onclick="quickAdjustIngredientStock('${ing.id}', 1)" class="px-2 py-1 rounded bg-emerald-100 text-emerald-800 font-extrabold text-xs">+1</button>
-                  <button type="button" onclick="ownerDeleteInventoryItem('${ing.id}')" title="Delete Inventory Item" class="ml-1 px-2 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs">🗑️</button>
+                  <span class="text-[10px] font-bold text-emerald-800 mr-0.5">Add:</span>
+                  <button type="button" onclick="quickAdjustIngredientStock('${ing.id}', -1)" title="Decrease Added" class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-extrabold text-xs">-1</button>
+                  <button type="button" onclick="quickAdjustIngredientStock('${ing.id}', 1)" title="Increase Added" class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-extrabold text-xs">+1</button>
+                  <span class="text-[10px] font-bold text-amber-800 ml-1.5 mr-0.5">Used:</span>
+                  <button type="button" onclick="quickAdjustIngredientUsed('${ing.id}', -1)" title="Decrease Used" class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 font-extrabold text-xs">-1</button>
+                  <button type="button" onclick="quickAdjustIngredientUsed('${ing.id}', 1)" title="Increase Used" class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-950 font-extrabold text-xs">+1</button>
+                  <button type="button" onclick="ownerDeleteInventoryItem('${ing.id}')" title="Delete Inventory Item" class="ml-1 px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs">🗑️</button>
                 ` : `<span class="text-[11px] font-bold text-zinc-400">Owner Only</span>`}
               </td>
             </tr>
@@ -3812,6 +3815,11 @@
               <td class="py-2 px-3 text-right whitespace-nowrap">
                 <button type="button" onclick="counterAdjustFridgeDrink('${drk.id}', -1)" class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-extrabold text-xs">-1</button>
                 <button type="button" onclick="counterAdjustFridgeDrink('${drk.id}', 1)" class="px-2 py-0.5 rounded bg-sky-100 text-sky-900 font-extrabold text-xs">+1</button>
+                ${ownerUnlocked ? `
+                  <span class="text-[10px] font-bold text-amber-800 ml-1.5 mr-0.5">Sold:</span>
+                  <button type="button" onclick="ownerAdjustFridgeUsed('${drk.id}', -1)" title="Decrease Fridge Sold" class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-extrabold text-xs">-1</button>
+                  <button type="button" onclick="ownerAdjustFridgeUsed('${drk.id}', 1)" title="Increase Fridge Sold" class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-950 font-extrabold text-xs">+1</button>
+                ` : ''}
               </td>
             </tr>
           `;
@@ -3864,6 +3872,26 @@
       }
     }
 
+    function ownerAdjustFridgeUsed(drkId, delta) {
+      if (!ownerUnlocked) {
+        showToast('Sirf Owner fridge sold count adjust kar sakta hai (PIN: 1234)', '🔒');
+        return;
+      }
+      ensureFridgeLinkedToInventory();
+      const drk = (appState.ingredients || []).find(x => x.id === drkId);
+      if (!drk || !isColdDrinkIngredient(drk)) return;
+      if (!appState.fridgeInventory[drkId]) appState.fridgeInventory[drkId] = { added: 0, used: 0 };
+      const curUsed = Number(appState.fridgeInventory[drkId].used) || 0;
+      const nextUsed = Math.max(0, Number((curUsed + delta).toFixed(2)));
+      appState.fridgeInventory[drkId].used = nextUsed;
+      recordCounterChange(
+        'Fridge Used Adjust',
+        `Fridge ${drk.name}: Sold/Used ${delta > 0 ? '+' : ''}${delta} (New Sold: ${nextUsed})`
+      );
+      saveState(true);
+      renderStockTab();
+    }
+
     function counterAdjustFridgeFromMainInventory(delta) {
       const drkId = document.getElementById('fridge-drink-select')?.value;
       if (!drkId) return;
@@ -3883,6 +3911,24 @@
       recordCounterChange(
         'Stock Adjust',
         `${ing ? ing.name : ingId}: Added ${delta > 0 ? '+' : ''}${delta} ${ing?.unit || 'Pcs'} (New Added: ${nextAdded})`
+      );
+      saveState(true);
+      renderStockTab();
+    }
+
+    function quickAdjustIngredientUsed(ingId, delta) {
+      if (!ownerUnlocked) {
+        showToast('Sirf Owner inventory used quantity adjust kar sakta hai (PIN: 1234)', '🔒');
+        return;
+      }
+      if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
+      const curUsed = Number(appState.inventory[ingId].used) || 0;
+      const nextUsed = Math.max(0, Number((curUsed + delta).toFixed(3)));
+      appState.inventory[ingId].used = nextUsed;
+      const ing = (appState.ingredients || []).find(x => x.id === ingId);
+      recordCounterChange(
+        'Used Stock Adjust',
+        `${ing ? ing.name : ingId}: Used ${delta > 0 ? '+' : ''}${delta} ${ing?.unit || 'Pcs'} (New Used: ${nextUsed})`
       );
       saveState(true);
       renderStockTab();
