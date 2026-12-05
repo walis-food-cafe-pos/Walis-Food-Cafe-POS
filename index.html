@@ -620,7 +620,7 @@
               <p class="text-xs text-zinc-400">Jab koi change ho tab turant push/merge hota hai — bina unnecessary downloading MBs waste kiye.</p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.6.5 LiveSync</span>
+              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.6.6 LiveSync</span>
               <button type="button" onclick="pullLatestFromCloudNow(false)" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">⬇️ Pull Latest Data</button>
               <button type="button" onclick="syncOfflineQueueNow(false, true)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">🔄 Push / Sync Now</button>
             </div>
@@ -1331,7 +1331,7 @@
     const CAFE_GATE_VERIFIED_KEY = 'walis_food_cafe_gate_verified_v1';
     const LIVE_BROADCAST_CHANNEL = 'walis_food_cafe_live_channel_v1';
     const LIVE_WINDOW_NAME_PREFIX = 'WALIS_CAFE_SHARED_STATE_V1::';
-    const CURRENT_APP_VERSION = '6.6.5';
+    const CURRENT_APP_VERSION = '6.6.6';
     const DEFAULT_FIREBASE_URL = '';
     const NOTE_DENOMS = [5000, 1000, 500, 100, 50, 20, 10, 1];
 
@@ -3133,27 +3133,52 @@
     function renderRecentCounterBillsBar() {
       const bar = document.getElementById('recent-counter-bills-bar');
       if (!bar) return;
+      const prevFilter = String(document.getElementById('recent-bills-filter-input')?.value || '');
       const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
-      const recent = (appState.orders || [])
-        .filter(o => o && o.status !== 'Cancelled' && !deletedSet.has(String(o.orderId || o.id || '')))
-        .slice(0, 5);
-      if (!recent.length) {
-        bar.innerHTML = `<div class="text-[11px] text-zinc-400">Recent Bills: Abhi koi saved bill nahi hai</div>`;
+      const allSavedBills = (appState.orders || [])
+        .filter(o => o && o.status !== 'Cancelled' && !deletedSet.has(String(o.orderId || o.id || '')));
+      if (!allSavedBills.length) {
+        bar.innerHTML = `<div class="text-[11px] text-zinc-400">Previous Bills: Abhi koi saved bill nahi hai</div>`;
         return;
       }
       bar.innerHTML = `
-        <div class="text-[11px] font-extrabold text-zinc-700 mb-1.5">🧾 Recent Bills (Multiple Edit within 5 Hrs • Delete &amp; Restock):</div>
-        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          ${recent.map(o => `
-            <div class="px-2.5 py-1.5 rounded-xl bg-white border border-zinc-200 flex items-center gap-1.5 shrink-0 text-[11px]">
-              <button type="button" onclick="showOrderReceiptById('${o.orderId}')" class="font-extrabold text-zinc-900 hover:underline">${o.orderId}</button>
-              <span class="text-emerald-700 font-bold">Rs. ${(Number(o.totalAmount) || 0).toLocaleString()}</span>
-              <button type="button" onclick="startEditingSavedOrder('${o.orderId}')" class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-extrabold">✏️ Edit</button>
-              <button type="button" onclick="counterDeleteSavedBill('${o.orderId}')" class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-extrabold">🗑️ Del</button>
+        <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+          <span class="text-[11px] font-extrabold text-zinc-700">🧾 All Previous Bills (${allSavedBills.length}) — Edit within 5 Hrs • Delete &amp; Restock:</span>
+          <input type="text" id="recent-bills-filter-input" oninput="filterRecentCounterBillsList()" placeholder="Search bill #, name, phone..."
+            class="px-2 py-1 rounded-lg border border-zinc-300 bg-white text-[11px] font-bold w-40 sm:w-48" />
+        </div>
+        <div id="recent-counter-bills-list" class="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
+          ${allSavedBills.map(o => {
+            const custTag = [o.customerName, o.customerPhone].filter(Boolean).join(' • ');
+            const searchBlob = `${o.orderId || ''} ${o.customerName || ''} ${o.customerPhone || ''} ${o.dateStr || ''} ${o.timeStr || ''}`.toLowerCase();
+            return `
+            <div data-bill-search="${searchBlob.replace(/"/g, '&quot;')}" class="recent-bill-row px-2.5 py-1.5 rounded-xl bg-white border border-zinc-200 flex items-center justify-between gap-2 text-[11px]">
+              <div class="min-w-0">
+                <button type="button" onclick="showOrderReceiptById('${o.orderId}')" class="font-extrabold text-zinc-900 hover:underline">${o.orderId}</button>
+                <span class="text-[10px] text-zinc-500">${o.dateStr || ''} ${o.timeStr || ''}</span>
+                ${custTag ? `<span class="text-[10px] font-bold text-zinc-700 truncate block">${custTag}</span>` : ''}
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="text-emerald-700 font-extrabold">Rs. ${(Number(o.totalAmount) || 0).toLocaleString()}</span>
+                <button type="button" onclick="startEditingSavedOrder('${o.orderId}')" class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-extrabold">✏️ Edit</button>
+                <button type="button" onclick="counterDeleteSavedBill('${o.orderId}')" class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-extrabold">🗑️ Del</button>
+              </div>
             </div>
-          `).join('')}
+          `;
+          }).join('')}
         </div>
       `;
+      const filterInp = document.getElementById('recent-bills-filter-input');
+      if (filterInp && prevFilter) filterInp.value = prevFilter;
+      filterRecentCounterBillsList();
+    }
+
+    function filterRecentCounterBillsList() {
+      const q = String(document.getElementById('recent-bills-filter-input')?.value || '').toLowerCase().trim();
+      document.querySelectorAll('#recent-counter-bills-list .recent-bill-row').forEach(row => {
+        const blob = String(row.getAttribute('data-bill-search') || '');
+        row.classList.toggle('hidden', Boolean(q && !blob.includes(q)));
+      });
     }
 
     function showOrderReceiptById(orderId) {
