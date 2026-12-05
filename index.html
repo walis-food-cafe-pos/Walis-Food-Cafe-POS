@@ -289,6 +289,16 @@
           </div>
 
           <div class="pt-3 mt-3 border-t border-zinc-200 space-y-3">
+            <div class="bg-amber-50/70 border border-amber-200 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3">
+              <div>
+                <label for="delivery-charges-input" class="text-xs font-extrabold text-zinc-800 block">🛵 Delivery Charges (Rs.)</label>
+                <span class="text-[10px] text-zinc-500">Bill Total aur Total Sale mein add hoga</span>
+              </div>
+              <input type="number" id="delivery-charges-input" min="0" step="10" value="0"
+                oninput="onDeliveryChargesInput()" placeholder="0"
+                class="w-28 px-2.5 py-1.5 rounded-xl border border-amber-300 bg-white text-right text-xs sm:text-sm font-extrabold text-zinc-900" />
+            </div>
+
             <div class="flex items-center justify-between bg-zinc-900 text-white px-4 py-3 rounded-2xl">
               <span class="text-xs sm:text-sm font-extrabold uppercase tracking-wide text-zinc-300">Bill Total</span>
               <span id="pos-bill-total" class="text-xl sm:text-2xl font-extrabold text-amber-400">Rs. 0</span>
@@ -484,6 +494,13 @@
               <input type="number" id="fridge-transfer-qty" required min="1" placeholder="Qty" class="sm:col-span-3 px-2.5 py-1.5 rounded-xl border border-zinc-300 text-xs font-extrabold" />
               <button type="submit" class="sm:col-span-3 py-1.5 px-2.5 rounded-xl bg-sky-700 text-white font-extrabold text-xs">🧊 Put in Fridge</button>
             </form>
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-sky-100/60 px-2.5 py-1.5 rounded-xl border border-sky-200 text-[11px]">
+              <span class="font-bold text-sky-950">Counter Boy Fridge Quick Stock:</span>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="counterAdjustFridgeFromMainInventory(-1)" class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-extrabold">-1 (Restock Main)</button>
+                <button type="button" onclick="counterAdjustFridgeFromMainInventory(1)" class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-extrabold">+1 (From Main)</button>
+              </div>
+            </div>
             <div class="overflow-x-auto max-h-[24vh] overflow-y-auto border border-sky-200 bg-white rounded-xl">
               <table class="w-full text-xs sm:text-sm">
                 <thead class="bg-sky-100/80 sticky top-0 text-sky-950 text-xs uppercase">
@@ -603,7 +620,7 @@
               <p class="text-xs text-zinc-400">Jab koi change ho tab turant push/merge hota hai — bina unnecessary downloading MBs waste kiye.</p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.6.3 LiveSync</span>
+              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.6.4 LiveSync</span>
               <button type="button" onclick="pullLatestFromCloudNow(false)" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">⬇️ Pull Latest Data</button>
               <button type="button" onclick="syncOfflineQueueNow(false, true)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">🔄 Push / Sync Now</button>
             </div>
@@ -1314,7 +1331,7 @@
     const CAFE_GATE_VERIFIED_KEY = 'walis_food_cafe_gate_verified_v1';
     const LIVE_BROADCAST_CHANNEL = 'walis_food_cafe_live_channel_v1';
     const LIVE_WINDOW_NAME_PREFIX = 'WALIS_CAFE_SHARED_STATE_V1::';
-    const CURRENT_APP_VERSION = '6.6.3';
+    const CURRENT_APP_VERSION = '6.6.4';
     // Optional: Apna Firebase Realtime Database URL yahan paste kar dein taake har naye laptop/mobile par khud-ba-khud connect ho jaye:
     const DEFAULT_FIREBASE_URL = '';
     const NOTE_DENOMS = [5000, 1000, 500, 100, 50, 20, 10, 1];
@@ -1651,6 +1668,7 @@
     let currentCart = [];
     let currentOrderType = 'Service';
     let currentPaymentMode = 'Cash';
+    let deliveryChargesAmount = 0;
     let cashPaidAmount = 0;
     let accountPaidAmount = 0;
     let pendingDueAmount = 0;
@@ -2740,13 +2758,33 @@
     }
 
     function getCartBillTotal() {
-      return currentCart.reduce((sum, line) => sum + ((Number(line.unitPrice) || 0) * (Number(line.qty) || 0)), 0);
+      const itemsSubtotal = currentCart.reduce((sum, line) => sum + ((Number(line.unitPrice) || 0) * (Number(line.qty) || 0)), 0);
+      const delCharge = Math.max(0, Number(deliveryChargesAmount) || 0);
+      return itemsSubtotal + delCharge;
+    }
+
+    function onDeliveryChargesInput() {
+      const inp = document.getElementById('delivery-charges-input');
+      deliveryChargesAmount = Math.max(0, Number(inp?.value) || 0);
+      const total = getCartBillTotal();
+      const totalEl = document.getElementById('pos-bill-total');
+      if (totalEl) totalEl.textContent = `Rs. ${total.toLocaleString()}`;
+      if (total > 0 && cashPaidAmount === 0 && accountPaidAmount === 0 && pendingDueAmount === 0) {
+        setFullPayment('Cash');
+      } else {
+        updateSplitPaymentSummary();
+      }
     }
 
     function renderCart() {
       const list = document.getElementById('pos-cart-list');
       const totalEl = document.getElementById('pos-bill-total');
+      const delInp = document.getElementById('delivery-charges-input');
       if (!list || !totalEl) return;
+
+      if (delInp && document.activeElement !== delInp) {
+        delInp.value = Number(deliveryChargesAmount) || 0;
+      }
 
       const total = getCartBillTotal();
       totalEl.textContent = `Rs. ${total.toLocaleString()}`;
@@ -2793,12 +2831,15 @@
       }
       currentCart = [];
       editingSavedOrderOriginal = null;
+      deliveryChargesAmount = 0;
       cashPaidAmount = 0;
       accountPaidAmount = 0;
       pendingDueAmount = 0;
+      const dInp = document.getElementById('delivery-charges-input');
       const cInp = document.getElementById('cash-paid-input');
       const aInp = document.getElementById('account-paid-input');
       const pInp = document.getElementById('pending-amount-input');
+      if (dInp) dInp.value = '0';
       if (cInp) cInp.value = '';
       if (aInp) aInp.value = '';
       if (pInp) pInp.value = '';
@@ -3222,6 +3263,8 @@
         customRecipe: it.customRecipe ? JSON.parse(JSON.stringify(it.customRecipe)) : null
       }));
       currentOrderType = ord.orderType === 'Parcel' ? 'Parcel' : 'Service';
+      deliveryChargesAmount = Math.max(0, Number(ord.deliveryCharges) || 0);
+      if (document.getElementById('delivery-charges-input')) document.getElementById('delivery-charges-input').value = deliveryChargesAmount;
       if (document.getElementById('customer-name-input')) document.getElementById('customer-name-input').value = ord.customerName || '';
       if (document.getElementById('customer-phone-input')) document.getElementById('customer-phone-input').value = ord.customerPhone || '';
       if (document.getElementById('customer-address-input')) document.getElementById('customer-address-input').value = ord.customerAddress || '';
@@ -3276,7 +3319,9 @@
     }
 
     function buildOrderObjectFromCurrentCart(orderId) {
-      const totalAmount = getCartBillTotal();
+      const subtotalAmount = currentCart.reduce((sum, line) => sum + ((Number(line.unitPrice) || 0) * (Number(line.qty) || 0)), 0);
+      const delCharges = Math.max(0, Number(deliveryChargesAmount) || 0);
+      const totalAmount = subtotalAmount + delCharges;
       updateSplitPaymentSummary();
       const now = new Date();
       return {
@@ -3292,6 +3337,8 @@
         customerPhone: String(document.getElementById('customer-phone-input')?.value || '').trim(),
         customerAddress: String(document.getElementById('customer-address-input')?.value || '').trim(),
         items: JSON.parse(JSON.stringify(currentCart)),
+        subtotalAmount,
+        deliveryCharges: delCharges,
         totalAmount,
         paymentMode: currentPaymentMode,
         cashPaid: cashPaidAmount,
@@ -3335,9 +3382,11 @@
 
       currentCart = [];
       editingSavedOrderOriginal = null;
+      deliveryChargesAmount = 0;
       cashPaidAmount = 0;
       accountPaidAmount = 0;
       pendingDueAmount = 0;
+      if (document.getElementById('delivery-charges-input')) document.getElementById('delivery-charges-input').value = '0';
       if (document.getElementById('cash-paid-input')) document.getElementById('cash-paid-input').value = '';
       if (document.getElementById('account-paid-input')) document.getElementById('account-paid-input').value = '';
       if (document.getElementById('pending-amount-input')) document.getElementById('pending-amount-input').value = '';
@@ -3396,6 +3445,12 @@
           </div>
           ${itemRows}
         </div>
+        ${(Number(orderObj.deliveryCharges) || 0) > 0 ? `
+          <div class="flex items-center justify-between text-xs font-extrabold text-zinc-900 pt-1">
+            <span>Delivery Charges</span>
+            <span>Rs. ${(Number(orderObj.deliveryCharges) || 0).toLocaleString()}</span>
+          </div>
+        ` : ''}
         <div class="flex items-center justify-between font-black text-sm pt-1.5 pb-1 border-b border-dashed border-zinc-400">
           <span>BILL TOTAL</span>
           <span>Rs. ${(Number(orderObj.totalAmount) || 0).toLocaleString()}</span>
@@ -3729,9 +3784,11 @@
                 </span>
               </td>
               <td class="py-2 px-3 text-right whitespace-nowrap">
-                <button type="button" onclick="quickAdjustIngredientStock('${ing.id}', -1)" class="px-2 py-1 rounded bg-rose-100 text-rose-800 font-extrabold text-xs">-1</button>
-                <button type="button" onclick="quickAdjustIngredientStock('${ing.id}', 1)" class="px-2 py-1 rounded bg-emerald-100 text-emerald-800 font-extrabold text-xs">+1</button>
-                ${ownerUnlocked ? `<button type="button" onclick="ownerDeleteInventoryItem('${ing.id}')" title="Delete Inventory Item" class="ml-1 px-2 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs">🗑️</button>` : ''}
+                ${ownerUnlocked ? `
+                  <button type="button" onclick="quickAdjustIngredientStock('${ing.id}', -1)" class="px-2 py-1 rounded bg-rose-100 text-rose-800 font-extrabold text-xs">-1</button>
+                  <button type="button" onclick="quickAdjustIngredientStock('${ing.id}', 1)" class="px-2 py-1 rounded bg-emerald-100 text-emerald-800 font-extrabold text-xs">+1</button>
+                  <button type="button" onclick="ownerDeleteInventoryItem('${ing.id}')" title="Delete Inventory Item" class="ml-1 px-2 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs">🗑️</button>
+                ` : `<span class="text-[11px] font-bold text-zinc-400">Owner Only</span>`}
               </td>
             </tr>
           `;
@@ -3748,13 +3805,13 @@
           totalFridgeQty += inFridge;
           return `
             <tr>
-              <td class="py-2 px-3 font-bold text-zinc-900">${drk.name}</td>
+              <td class="py-2 px-3 font-bold text-zinc-900">${drk.name} <span class="text-[10px] text-zinc-500 font-semibold">(Main: ${getRemainingIngredientStock(drk.id)})</span></td>
               <td class="py-2 px-3 text-center font-bold text-sky-800">${fRec.added || 0}</td>
               <td class="py-2 px-3 text-center font-bold text-rose-600">${fRec.used || 0}</td>
               <td class="py-2 px-3 text-center font-extrabold text-emerald-700">${inFridge}</td>
               <td class="py-2 px-3 text-right whitespace-nowrap">
-                <button type="button" onclick="quickAdjustFridgeStock('${drk.id}', -1)" class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-extrabold text-xs">-1</button>
-                <button type="button" onclick="quickAdjustFridgeStock('${drk.id}', 1)" class="px-2 py-0.5 rounded bg-sky-100 text-sky-900 font-extrabold text-xs">+1</button>
+                <button type="button" onclick="counterAdjustFridgeDrink('${drk.id}', -1)" class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-extrabold text-xs">-1</button>
+                <button type="button" onclick="counterAdjustFridgeDrink('${drk.id}', 1)" class="px-2 py-0.5 rounded bg-sky-100 text-sky-900 font-extrabold text-xs">+1</button>
               </td>
             </tr>
           `;
@@ -3765,7 +3822,59 @@
       renderRecentPurchasesList();
     }
 
+    function counterAdjustFridgeDrink(drkId, delta) {
+      ensureFridgeLinkedToInventory();
+      const drk = (appState.ingredients || []).find(x => x.id === drkId);
+      if (!drk || !isColdDrinkIngredient(drk)) return;
+      if (!appState.fridgeInventory[drkId]) appState.fridgeInventory[drkId] = { added: 0, used: 0 };
+      if (!appState.inventory[drkId]) appState.inventory[drkId] = { added: 0, used: 0 };
+
+      const curFridgeAdded = Number(appState.fridgeInventory[drkId].added) || 0;
+      const curFridgeUsed = Number(appState.fridgeInventory[drkId].used) || 0;
+      const curInFridge = Math.max(0, Number((curFridgeAdded - curFridgeUsed).toFixed(2)));
+
+      if (delta > 0) {
+        appState.fridgeInventory[drkId].added = Number((curFridgeAdded + 1).toFixed(2));
+        appState.inventory[drkId].used = Number(((Number(appState.inventory[drkId].used) || 0) + 1).toFixed(4));
+        recordCounterChange(
+          'Fridge Stock Add',
+          `Fridge ${drk.name}: +1 added to Fridge (deducted 1 from Main Inventory)`
+        );
+        saveState(true);
+        renderStockTab();
+        showToast(`${drk.name} fridge mein +1 add hua (Main stock -1)`, '🧊');
+      } else {
+        if (curInFridge <= 0) {
+          showToast(`${drk.name} fridge mein pehle se 0 hai!`, '⚠️');
+          return;
+        }
+        if (curFridgeAdded > 0) {
+          appState.fridgeInventory[drkId].added = Math.max(0, Number((curFridgeAdded - 1).toFixed(2)));
+        } else {
+          appState.fridgeInventory[drkId].used = Math.max(0, Number((curFridgeUsed - 1).toFixed(2)));
+        }
+        appState.inventory[drkId].used = Math.max(0, Number(((Number(appState.inventory[drkId].used) || 0) - 1).toFixed(4)));
+        recordCounterChange(
+          'Fridge Stock Remove',
+          `Fridge ${drk.name}: -1 removed from Fridge (restocked 1 to Main Inventory)`
+        );
+        saveState(true);
+        renderStockTab();
+        showToast(`${drk.name} fridge se -1 kum hua (Main stock wapis +1)`, '↩️');
+      }
+    }
+
+    function counterAdjustFridgeFromMainInventory(delta) {
+      const drkId = document.getElementById('fridge-drink-select')?.value;
+      if (!drkId) return;
+      counterAdjustFridgeDrink(drkId, delta);
+    }
+
     function quickAdjustIngredientStock(ingId, delta) {
+      if (!ownerUnlocked) {
+        showToast('Sirf Owner main inventory stock adjust kar sakta hai (PIN: 1234)', '🔒');
+        return;
+      }
       if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
       const curAdded = Number(appState.inventory[ingId].added) || 0;
       const nextAdded = Math.max(0, Number((curAdded + delta).toFixed(3)));
@@ -3780,18 +3889,7 @@
     }
 
     function quickAdjustFridgeStock(drkId, delta) {
-      ensureFridgeLinkedToInventory();
-      if (!appState.fridgeInventory[drkId]) appState.fridgeInventory[drkId] = { added: 0, used: 0 };
-      const curAdded = Number(appState.fridgeInventory[drkId].added) || 0;
-      const nextAdded = Math.max(0, Number((curAdded + delta).toFixed(2)));
-      appState.fridgeInventory[drkId].added = nextAdded;
-      const drk = (appState.ingredients || []).find(x => x.id === drkId);
-      recordCounterChange(
-        'Fridge Adjust',
-        `Fridge ${drk ? drk.name : drkId}: ${delta > 0 ? '+' : ''}${delta} (New Fridge Added: ${nextAdded})`
-      );
-      saveState(true);
-      renderStockTab();
+      counterAdjustFridgeDrink(drkId, delta);
     }
 
     function ownerDeleteInventoryItem(ingId) {
@@ -3825,6 +3923,10 @@
 
     function addStockPurchase(e) {
       if (e) e.preventDefault();
+      if (!ownerUnlocked) {
+        showToast('Sirf Owner stock add/purchase kar sakta hai (PIN: 1234)', '🔒');
+        return;
+      }
       const ingId = document.getElementById('stock-item-select')?.value;
       const qty = Math.max(0.01, Number(document.getElementById('stock-qty-input')?.value) || 0);
       const cost = Math.max(0, Number(document.getElementById('stock-cost-input')?.value) || 0);
@@ -3875,14 +3977,12 @@
       if (!appState.fridgeInventory[drkId]) appState.fridgeInventory[drkId] = { added: 0, used: 0 };
       appState.fridgeInventory[drkId].added = Number(((Number(appState.fridgeInventory[drkId].added) || 0) + qty).toFixed(2));
       if (!appState.inventory[drkId]) appState.inventory[drkId] = { added: 0, used: 0 };
-      if ((Number(appState.inventory[drkId].added) || 0) < ((Number(appState.inventory[drkId].used) || 0) + qty)) {
-        appState.inventory[drkId].added = Number(((Number(appState.inventory[drkId].used) || 0) + qty).toFixed(2));
-      }
+      appState.inventory[drkId].used = Number(((Number(appState.inventory[drkId].used) || 0) + qty).toFixed(4));
 
       document.getElementById('fridge-transfer-qty').value = '';
       recordCounterChange(
         'Fridge Transfer',
-        `Moved +${qty} ${drk.name} to Fridge`
+        `Moved +${qty} ${drk.name} to Fridge (deducted ${qty} from Main Inventory)`
       );
       saveState(true);
       renderStockTab();
@@ -3914,7 +4014,7 @@
     function renderMenuOwnerTab() {
       const lockedBanner = document.getElementById('menu-locked-banner');
       const ownerContent = document.getElementById('menu-owner-content');
-      const hasAccess = ownerUnlocked || accessLevel === 'delegated';
+      const hasAccess = ownerUnlocked;
       if (lockedBanner) lockedBanner.classList.toggle('hidden', hasAccess);
       if (ownerContent) ownerContent.classList.toggle('hidden', !hasAccess);
       if (!hasAccess) return;
@@ -3928,6 +4028,7 @@
     }
 
     function renderOwnerMenuTable() {
+      if (!ownerUnlocked) return;
       const tbody = document.getElementById('owner-menu-tbody');
       if (!tbody) return;
       const q = (document.getElementById('owner-menu-search')?.value || '').toLowerCase().trim();
@@ -3960,6 +4061,7 @@
     }
 
     function ownerUpdateMenuItemPrice(menuId, newPrice) {
+      if (!ownerUnlocked) return;
       const item = (appState.menu || []).find(m => m.id === menuId);
       if (!item) return;
       item.price = Math.max(0, Number(newPrice) || 0);
@@ -3969,6 +4071,7 @@
     }
 
     function ownerDeleteMenuItem(menuId) {
+      if (!ownerUnlocked) return;
       appState.menu = (appState.menu || []).filter(m => m.id !== menuId);
       saveState(true);
       renderOwnerMenuTable();
@@ -3978,6 +4081,7 @@
 
     function ownerAddNewMenuItem(e) {
       if (e) e.preventDefault();
+      if (!ownerUnlocked) return;
       const name = String(document.getElementById('new-item-name')?.value || '').trim();
       const category = document.getElementById('new-item-cat')?.value || 'Deals';
       const price = Math.max(1, Number(document.getElementById('new-item-price')?.value) || 0);
@@ -4008,6 +4112,7 @@
 
     function ownerAddColdDrink(e) {
       if (e) e.preventDefault();
+      if (!ownerUnlocked) return;
       const company = String(document.getElementById('drink-company-input')?.value || '').trim();
       const size = String(document.getElementById('drink-size-input')?.value || '').trim();
       const price = Math.max(1, Number(document.getElementById('drink-price-input')?.value) || 0);
@@ -4049,6 +4154,7 @@
 
     function ownerAddRawIngredient(e) {
       if (e) e.preventDefault();
+      if (!ownerUnlocked) return;
       const name = String(document.getElementById('new-ing-name')?.value || '').trim();
       const category = document.getElementById('new-ing-cat')?.value || 'Sauces & Sides';
       const unit = document.getElementById('new-ing-unit')?.value || 'Pcs';
@@ -4079,6 +4185,7 @@
     }
 
     function ownerResetToLatestMenuCard() {
+      if (!ownerUnlocked) return;
       const fresh = createFreshState();
       appState.menu = fresh.menu;
       saveState(true);
@@ -4089,6 +4196,10 @@
     }
 
     function openRecipeModal(menuId) {
+      if (!ownerUnlocked) {
+        showToast('Sirf Owner recipe edit kar sakta hai (PIN: 1234)', '🔒');
+        return;
+      }
       editingRecipeMenuId = menuId;
       const item = (appState.menu || []).find(m => m.id === menuId);
       if (!item) return;
@@ -4139,6 +4250,7 @@
 
     function addIngredientToCurrentRecipe(e) {
       if (e) e.preventDefault();
+      if (!ownerUnlocked) return;
       const item = (appState.menu || []).find(m => m.id === editingRecipeMenuId);
       if (!item) return;
       const ingId = document.getElementById('recipe-modal-ing-select')?.value;
@@ -4153,6 +4265,7 @@
     }
 
     function removeIngredientFromCurrentRecipe(idx) {
+      if (!ownerUnlocked) return;
       const item = (appState.menu || []).find(m => m.id === editingRecipeMenuId);
       if (!item || !Array.isArray(item.recipe)) return;
       item.recipe.splice(idx, 1);
