@@ -3615,14 +3615,6 @@
       return normalizedCash;
     }
 
-    function getOrderCashContribution(orderObj) {
-      if (!orderObj) return 0;
-      if (typeof orderObj.collectedCash === 'number') {
-        return Math.max(0, Number(orderObj.collectedCash) || 0);
-      }
-      return Math.max(0, Number(orderObj.cashPaid) || 0);
-    }
-
     function completeOrder() {
       if (!currentCart.length) {
         showToast('Pehle bill mein kam az kam ek item add karein!', '⚠️');
