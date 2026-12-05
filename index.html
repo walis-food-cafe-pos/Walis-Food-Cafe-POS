@@ -774,6 +774,7 @@
             <span class="text-xs font-bold text-zinc-500">Total Gross Sales</span>
             <div id="kpi-total-sales" class="text-2xl font-extrabold mt-1">Rs. 0</div>
             <div class="text-[11px] text-zinc-500 mt-1">Cash: <strong id="kpi-cash-sales">Rs. 0</strong> • Account: <strong id="kpi-acct-sales">Rs. 0</strong></div>
+            <div id="owner-bill-payments-breakdown" class="mt-2.5 pt-2 border-t border-zinc-100 space-y-1 text-[11px]"></div>
           </div>
           <div class="bg-white rounded-2xl p-4 border border-zinc-200">
             <span class="text-xs font-bold text-zinc-500">Stock Purchases + All Expenses</span>
@@ -1834,6 +1835,48 @@
       return Date.now();
     }
 
+    function getOrderSequenceNumber(orderObj) {
+      const raw = String(orderObj?.orderId || orderObj?.id || '');
+      const m = raw.match(/(\d+)$/);
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (!Number.isNaN(n)) return n;
+      }
+      return Number.MAX_SAFE_INTEGER;
+    }
+
+    function sortOrdersSequenceWise(list) {
+      return (Array.isArray(list) ? list : []).slice().sort((a, b) => {
+        const seqA = getOrderSequenceNumber(a);
+        const seqB = getOrderSequenceNumber(b);
+        if (seqA !== seqB) return seqA - seqB;
+        return getOrderTimestampMs(a) - getOrderTimestampMs(b);
+      });
+    }
+
+    function getDeduplicatedOrdersByBillNo(rawOrders, deletedSet) {
+      const map = new Map();
+      (Array.isArray(rawOrders) ? rawOrders : []).forEach(o => {
+        if (!o || o.status === 'Cancelled') return;
+        const billKey = String(o.orderId || o.id || '').trim();
+        if (!billKey) return;
+        if (deletedSet && deletedSet.has(billKey)) return;
+        const prev = map.get(billKey);
+        if (!prev) {
+          map.set(billKey, o);
+        } else {
+          const prevEdit = Number(prev.editCount) || 0;
+          const curEdit = Number(o.editCount) || 0;
+          const prevTs = getOrderTimestampMs(prev);
+          const curTs = getOrderTimestampMs(o);
+          if (curEdit > prevEdit || (curEdit === prevEdit && curTs >= prevTs)) {
+            map.set(billKey, o);
+          }
+        }
+      });
+      return sortOrdersSequenceWise(Array.from(map.values()));
+    }
+
     function canCounterBoyModifyOrder(orderObj) {
       if (ownerUnlocked) return { allowed: true, reason: '' };
       const ageMs = Date.now() - getOrderTimestampMs(orderObj);
@@ -2132,8 +2175,7 @@
     function ownerEditTotalSaleAdjustment() {
       if (!ownerUnlocked) return;
       const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
-      const ordersTotal = (appState.orders || [])
-        .filter(o => o && o.status !== 'Cancelled' && !deletedSet.has(String(o.orderId || o.id || '')))
+      const ordersTotal = getDeduplicatedOrdersByBillNo(appState.orders || [], deletedSet)
         .reduce((s, o) => s + (Number(o.totalAmount) || 0), 0);
       const adjTotal = (appState.ownerSaleAdjustments || [])
         .reduce((s, a) => s + (Number(a.amountDelta) || 0), 0);
@@ -2734,7 +2776,7 @@
       }
 
       const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
-      const matchingOrders = (appState.orders || []).filter(o => {
+      const matchingOrders = getDeduplicatedOrdersByBillNo(appState.orders || [], deletedSet).filter(o => {
         if (!o || o.status === 'Cancelled') return false;
         const oid = String(o.orderId || o.id || '');
         if (deletedSet.has(oid)) return false;
@@ -2744,7 +2786,7 @@
         const phoneMatch = phoneDigits.length >= 6 && oPhoneDigits.includes(phoneDigits);
         const nameMatch = nameVal.length >= 2 && String(o.customerName || '').toLowerCase().includes(nameVal.toLowerCase());
         return (oKey && oKey === key) || phoneMatch || nameMatch;
-      });
+      }).reverse();
 
       if (!matchingOrders.length) {
         box.classList.remove('hidden');
@@ -3021,8 +3063,10 @@
       if (editingSavedOrderOriginal) {
         const restoredOrder = JSON.parse(JSON.stringify(editingSavedOrderOriginal));
         if (!Array.isArray(appState.orders)) appState.orders = [];
-        appState.orders = appState.orders.filter(o => o && o.orderId !== restoredOrder.orderId);
-        appState.orders.unshift(restoredOrder);
+        appState.orders = sortOrdersSequenceWise([
+          ...appState.orders.filter(o => o && o.orderId !== restoredOrder.orderId),
+          restoredOrder
+        ]);
         deductStockForOrder(restoredOrder);
       }
       currentCart = [];
@@ -3334,13 +3378,26 @@
       if (!bar) return;
       const prevFilter = String(document.getElementById('recent-bills-filter-input')?.value || '');
       const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
-      const allSavedBills = (appState.orders || [])
-        .filter(o => o && o.status !== 'Cancelled' && !deletedSet.has(String(o.orderId || o.id || '')));
+      const allSavedBills = getDeduplicatedOrdersByBillNo(appState.orders || [], deletedSet);
+      const totalCashAll = allSavedBills.reduce((s, o) => s + getOrderCashContribution(o), 0);
+      const totalAcctAll = allSavedBills.reduce((s, o) => s + getOrderAccountContribution(o), 0);
+      const totalPendAll = allSavedBills.reduce((s, o) => s + (Math.max(0, Number(o.pendingAmount) || 0)), 0);
+      const billBreakdownHtml = allSavedBills.length
+        ? allSavedBills.map(o => {
+            const cAmt = getOrderCashContribution(o);
+            const aAmt = getOrderAccountContribution(o);
+            const pAmt = Math.max(0, Number(o.pendingAmount) || 0);
+            return `<div class="flex items-center justify-between gap-2 text-[10px] py-0.5 border-b border-dashed border-zinc-200 last:border-b-0">
+              <span class="font-extrabold text-zinc-900">${o.orderId}</span>
+              <span class="font-bold text-zinc-700">Cash: <strong class="text-emerald-700">Rs. ${cAmt.toLocaleString()}</strong> • Acct: <strong class="text-blue-700">Rs. ${aAmt.toLocaleString()}</strong> • Pend: <strong class="text-rose-600">Rs. ${pAmt.toLocaleString()}</strong></span>
+            </div>`;
+          }).join('')
+        : `<div class="text-[10px] text-zinc-400">No bills saved yet</div>`;
 
       if (!showPreviousBillsPanel) {
         bar.innerHTML = `
           <div class="flex items-center justify-between gap-2">
-            <span class="text-[11px] font-bold text-zinc-600">🧾 Current Bill Active — Previous Bills (${allSavedBills.length})</span>
+            <span class="text-[11px] font-bold text-zinc-600">🧾 Sequence Bills (${allSavedBills.length}) • Cash: Rs. ${totalCashAll.toLocaleString()} • Acct: Rs. ${totalAcctAll.toLocaleString()} • Pend: Rs. ${totalPendAll.toLocaleString()}</span>
             <button type="button" onclick="togglePreviousBillsPanel()" class="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-50 border border-zinc-300 text-[11px] font-extrabold text-zinc-800">
               📂 Manage Previous Bills
             </button>
@@ -3361,21 +3418,25 @@
 
       bar.innerHTML = `
         <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
-          <span class="text-[11px] font-extrabold text-zinc-700">🧾 All Previous Bills (${allSavedBills.length}) — Edit within 5 Hrs • Delete &amp; Restock:</span>
+          <span class="text-[11px] font-extrabold text-zinc-700">🧾 Sequence-Wise Bills (${allSavedBills.length}) — Cash: Rs. ${totalCashAll.toLocaleString()} | Acct: Rs. ${totalAcctAll.toLocaleString()} | Pend: Rs. ${totalPendAll.toLocaleString()}</span>
           <div class="flex items-center gap-1.5">
             <input type="text" id="recent-bills-filter-input" oninput="filterRecentCounterBillsList()" placeholder="Search bill #, name, phone..."
               class="px-2 py-1 rounded-lg border border-zinc-300 bg-white text-[11px] font-bold w-36 sm:w-44" />
             <button type="button" onclick="togglePreviousBillsPanel()" class="px-2 py-1 rounded-lg bg-zinc-200 hover:bg-zinc-300 text-[11px] font-extrabold text-zinc-800">Hide</button>
           </div>
         </div>
+        <div class="mb-2 p-2 rounded-xl bg-white border border-zinc-200 max-h-28 overflow-y-auto">
+          <div class="text-[10px] font-extrabold text-zinc-500 uppercase mb-1">Bill-Wise Cash / Account / Pending Summary (1 Payment Per Bill)</div>
+          ${billBreakdownHtml}
+        </div>
         <div id="recent-counter-bills-list" class="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
           ${allSavedBills.map(o => {
             const custTag = [o.customerName, o.customerPhone].filter(Boolean).join(' • ');
             const searchBlob = `${o.orderId || ''} ${o.customerName || ''} ${o.customerPhone || ''} ${o.paymentMode || ''} ${o.dateStr || ''} ${o.timeStr || ''}`.toLowerCase();
             const totalVal = Number(o.totalAmount) || 0;
-            const cashVal = Number(o.cashPaid) || 0;
-            const acctVal = Number(o.accountPaid) || 0;
-            const pendVal = Number(o.pendingAmount) || 0;
+            const cashVal = getOrderCashContribution(o);
+            const acctVal = getOrderAccountContribution(o);
+            const pendVal = Math.max(0, Number(o.pendingAmount) || 0);
             let statusBadgeHtml = '';
             if (pendVal > 0) {
               statusBadgeHtml = `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-extrabold">Pending: Rs. ${pendVal.toLocaleString()}</span>`;
@@ -3399,7 +3460,7 @@
                   ${statusBadgeHtml}
                   ${acctApprovalBadge}
                 </div>
-                <span class="text-[10px] text-zinc-500">${o.dateStr || ''} ${o.timeStr || ''}</span>
+                <span class="text-[10px] text-zinc-500">${o.dateStr || ''} ${o.timeStr || ''} • C: Rs.${cashVal.toLocaleString()} • A: Rs.${acctVal.toLocaleString()} • P: Rs.${pendVal.toLocaleString()}</span>
                 ${custTag ? `<span class="text-[10px] font-bold text-zinc-700 truncate block">${custTag}</span>` : ''}
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
@@ -3542,8 +3603,10 @@
       }
       if (editingSavedOrderOriginal) {
         const prevRestored = JSON.parse(JSON.stringify(editingSavedOrderOriginal));
-        appState.orders = appState.orders.filter(o => o && o.orderId !== prevRestored.orderId);
-        appState.orders.unshift(prevRestored);
+        appState.orders = sortOrdersSequenceWise([
+          ...appState.orders.filter(o => o && o.orderId !== prevRestored.orderId),
+          prevRestored
+        ]);
       }
       editingSavedOrderOriginal = JSON.parse(JSON.stringify(ord));
 
@@ -3595,7 +3658,7 @@
       if (!Array.isArray(appState.deletedOrderIds)) appState.deletedOrderIds = [];
       if (!appState.deletedOrderIds.includes(String(ord.orderId))) appState.deletedOrderIds.push(String(ord.orderId));
       if (ord.id && !appState.deletedOrderIds.includes(String(ord.id))) appState.deletedOrderIds.push(String(ord.id));
-      appState.orders.splice(idx, 1);
+      appState.orders = sortOrdersSequenceWise(appState.orders.filter(o => o && o.orderId !== orderId));
 
       const itemsDesc = (ord.items || []).map(i => `${i.qty}x ${i.name}`).join(', ') || 'No items';
       const delSummary = `DELETED Bill ${ord.orderId} • Amount Rs. ${(Number(ord.totalAmount) || 0).toLocaleString()} (${ord.paymentMode || 'Cash'}) • Items Restocked: ${itemsDesc}${ord.customerName ? ` • Customer: ${ord.customerName}` : ''}`;
@@ -3709,8 +3772,11 @@
 
       const orderObj = buildOrderObjectFromCurrentCart(orderId);
       if (!Array.isArray(appState.orders)) appState.orders = [];
-      appState.orders = appState.orders.filter(o => o && o.orderId !== orderId);
-      appState.orders.unshift(orderObj);
+      const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
+      appState.orders = getDeduplicatedOrdersByBillNo([
+        ...appState.orders.filter(o => o && o.orderId !== orderId),
+        orderObj
+      ], deletedSet);
 
       if (!prevOrderSnapshot) {
         appState.nextOrderNumber = Math.max(Number(appState.nextOrderNumber) || 1001, 1001) + 1;
@@ -3895,7 +3961,7 @@
 
     function computeCashSalesForDate(selDate) {
       const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
-      const ordersCash = (appState.orders || [])
+      const ordersCash = getDeduplicatedOrdersByBillNo(appState.orders || [], deletedSet)
         .filter(o =>
           o &&
           o.status !== 'Cancelled' &&
@@ -4979,7 +5045,7 @@
       const period = document.getElementById('owner-period-filter')?.value || 'year';
       const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
 
-      const orders = (appState.orders || []).filter(o =>
+      const orders = getDeduplicatedOrdersByBillNo(appState.orders || [], deletedSet).filter(o =>
         o && o.status !== 'Cancelled' && !deletedSet.has(String(o.orderId || o.id || '')) && isDateInPeriod(o.dateStr || getTodayStr(), period)
       );
       const purchases = (appState.purchases || []).filter(p => p && isDateInPeriod(p.dateStr || getTodayStr(), period));
@@ -4996,6 +5062,21 @@
       const totalSales = orders.reduce((s, o) => s + (Number(o.totalAmount) || 0), 0) + adjTotal;
       const cashSales = orders.reduce((s, o) => s + getOrderCashContribution(o), 0) + collectedPendingCash + adjCash;
       const acctSales = orders.reduce((s, o) => s + getOrderAccountContribution(o), 0) + adjAcct;
+
+      const breakdownBox = document.getElementById('owner-bill-payments-breakdown');
+      if (breakdownBox) {
+        breakdownBox.innerHTML = orders.length
+          ? orders.map(o => {
+              const cAmt = getOrderCashContribution(o);
+              const aAmt = getOrderAccountContribution(o);
+              const pAmt = Math.max(0, Number(o.pendingAmount) || 0);
+              return `<div class="flex items-center justify-between gap-1 text-[10px] py-0.5 border-b border-dotted border-zinc-200 last:border-b-0">
+                <span class="font-extrabold text-zinc-900">${o.orderId}</span>
+                <span class="font-bold text-zinc-700">C: <strong class="text-emerald-700">Rs.${cAmt.toLocaleString()}</strong> • A: <strong class="text-blue-700">Rs.${aAmt.toLocaleString()}</strong> • P: <strong class="text-rose-600">Rs.${pAmt.toLocaleString()}</strong></span>
+              </div>`;
+            }).join('')
+          : `<div class="text-[10px] text-zinc-400">No bills in selected period</div>`;
+      }
 
       const totalPurchases = purchases.reduce((s, p) => s + (Number(p.cost) || 0), 0);
       const totalDailyExp = dailyExps.reduce((s, e) => s + (Number(e.amount) || 0), 0);
@@ -5047,7 +5128,7 @@
       if (!tbody) return;
 
       const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
-      const orders = (appState.orders || []).filter(o =>
+      const orders = getDeduplicatedOrdersByBillNo(appState.orders || [], deletedSet).filter(o =>
         o && o.status !== 'Cancelled' && !deletedSet.has(String(o.orderId || o.id || '')) && (o.dateStr || getTodayStr()) === selDate
       );
 
@@ -5184,8 +5265,8 @@
       const period = document.getElementById('owner-period-filter')?.value || 'year';
       const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
       const baseList = Array.isArray(ordersList)
-        ? ordersList
-        : (appState.orders || []).filter(o =>
+        ? sortOrdersSequenceWise(ordersList)
+        : getDeduplicatedOrdersByBillNo(appState.orders || [], deletedSet).filter(o =>
             o && o.status !== 'Cancelled' && !deletedSet.has(String(o.orderId || o.id || '')) && isDateInPeriod(o.dateStr || getTodayStr(), period)
           );
       const searchQ = String(document.getElementById('owner-orders-search')?.value || '').toLowerCase().trim();
@@ -5234,7 +5315,7 @@
       const badge = document.getElementById('owner-pending-summary-badge');
       if (!box) return;
       const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
-      const validOrders = (appState.orders || []).filter(o =>
+      const validOrders = getDeduplicatedOrdersByBillNo(appState.orders || [], deletedSet).filter(o =>
         o && o.status !== 'Cancelled' && !deletedSet.has(String(o.orderId || o.id || ''))
       );
       const pendingOrders = validOrders.filter(o => (Number(o.pendingAmount) || 0) > 0);
