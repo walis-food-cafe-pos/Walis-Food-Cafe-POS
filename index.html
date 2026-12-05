@@ -256,6 +256,31 @@
                   🛍️ Parcel / Takeaway
                 </button>
               </div>
+
+              <!-- Leftover / Extra Packing Box Option (Rs. 0 - No Extra Charges) -->
+              <div class="mt-2 pt-2 border-t border-zinc-200/80">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[11px] font-extrabold text-amber-950">📦 Bacha Hua Khana Pack (Leftover Box/Bag • Rs. 0):</span>
+                  <button type="button" onclick="toggleLeftoverPackingPanel()"
+                    class="px-2 py-0.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 text-[10px] font-extrabold border border-amber-300">
+                    + Pack Leftover (Free)
+                  </button>
+                </div>
+                <div id="leftover-packing-panel" class="hidden mt-2 p-2 rounded-xl bg-amber-50/90 border border-amber-200 space-y-1.5">
+                  <p class="text-[10px] text-amber-900 font-semibold">
+                    Sirf jo Box / Bag use hua ho woh stock se minus hoga — bill mein koi extra packing charges add nahi honge (Rs. 0).
+                  </p>
+                  <div class="grid grid-cols-12 gap-1.5">
+                    <select id="leftover-pack-ing-select" class="col-span-7 px-2 py-1.5 rounded-lg border border-amber-300 bg-white text-[11px] font-bold text-zinc-900"></select>
+                    <input type="number" id="leftover-pack-qty-input" min="1" step="1" value="1"
+                      class="col-span-2 px-2 py-1.5 rounded-lg border border-amber-300 bg-white text-[11px] font-extrabold text-center text-zinc-900" />
+                    <button type="button" onclick="addLeftoverPackingToBill()"
+                      class="col-span-3 py-1.5 px-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-amber-400 font-extrabold text-[11px]">
+                      Deduct
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
 
             <div class="bg-zinc-50 border border-zinc-200 rounded-2xl p-3 mb-3 space-y-2">
@@ -620,7 +645,7 @@
               <p class="text-xs text-zinc-400">Jab koi change ho tab turant push/merge hota hai — bina unnecessary downloading MBs waste kiye.</p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.6.6 LiveSync</span>
+              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.6.7 LiveSync</span>
               <button type="button" onclick="pullLatestFromCloudNow(false)" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">⬇️ Pull Latest Data</button>
               <button type="button" onclick="syncOfflineQueueNow(false, true)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">🔄 Push / Sync Now</button>
             </div>
@@ -1331,7 +1356,7 @@
     const CAFE_GATE_VERIFIED_KEY = 'walis_food_cafe_gate_verified_v1';
     const LIVE_BROADCAST_CHANNEL = 'walis_food_cafe_live_channel_v1';
     const LIVE_WINDOW_NAME_PREFIX = 'WALIS_CAFE_SHARED_STATE_V1::';
-    const CURRENT_APP_VERSION = '6.6.6';
+    const CURRENT_APP_VERSION = '6.6.7';
     const DEFAULT_FIREBASE_URL = '';
     const NOTE_DENOMS = [5000, 1000, 500, 100, 50, 20, 10, 1];
 
@@ -1677,6 +1702,7 @@
     let editingSavedOrderOriginal = null;
     let customizingDealCartIdx = null;
     let lastShownReceiptOrder = null;
+    let showPreviousBillsPanel = false;
     let toastTimer = null;
     let lastPushStatus = 'Ready';
     let lastPullStatus = 'Ready';
@@ -2499,6 +2525,7 @@
       if (orderIdEl) orderIdEl.textContent = editingSavedOrderOriginal ? `${editingSavedOrderOriginal.orderId} (EDIT)` : `WFC-${appState.nextOrderNumber}`;
       if (orderDateEl) orderDateEl.textContent = getTodayStr();
       updateOrderTypeUI();
+      populateLeftoverPackingSelect();
       renderCategoryPills();
       renderPosMenu();
       renderCart();
@@ -2509,6 +2536,75 @@
     function setOrderType(type) {
       currentOrderType = type === 'Parcel' ? 'Parcel' : 'Service';
       updateOrderTypeUI();
+    }
+
+    function toggleLeftoverPackingPanel() {
+      const panel = document.getElementById('leftover-packing-panel');
+      if (!panel) return;
+      panel.classList.toggle('hidden');
+      if (!panel.classList.contains('hidden')) {
+        populateLeftoverPackingSelect();
+      }
+    }
+
+    function populateLeftoverPackingSelect() {
+      const sel = document.getElementById('leftover-pack-ing-select');
+      if (!sel) return;
+      const curVal = sel.value;
+      const packItems = (appState.ingredients || []).filter(ing =>
+        ing && (ing.category === 'Packaging' || /box|bag|packing|ketchup/i.test(String(ing.name || '')))
+      );
+      const list = packItems.length ? packItems : (appState.ingredients || []);
+      sel.innerHTML = list.map(ing =>
+        `<option value="${ing.id}">${ing.name} (Stock: ${getRemainingIngredientStock(ing.id)})</option>`
+      ).join('');
+      if (curVal && Array.from(sel.options).some(o => o.value === curVal)) {
+        sel.value = curVal;
+      }
+    }
+
+    function addLeftoverPackingToBill() {
+      const ingId = document.getElementById('leftover-pack-ing-select')?.value;
+      const qty = Math.max(1, parseInt(document.getElementById('leftover-pack-qty-input')?.value || '1', 10) || 1);
+      const ing = (appState.ingredients || []).find(x => x.id === ingId);
+      if (!ing) {
+        showToast('Pehle packing box / bag select karein!', '⚠️');
+        return;
+      }
+
+      if (currentCart.length > 0) {
+        const existingIdx = currentCart.findIndex(c => c.menuId === `LEFTOVER_PACK_${ing.id}`);
+        if (existingIdx !== -1) {
+          currentCart[existingIdx].qty += qty;
+        } else {
+          currentCart.push({
+            menuId: `LEFTOVER_PACK_${ing.id}`,
+            name: `Leftover Packing (${ing.name})`,
+            category: 'Packaging',
+            basePrice: 0,
+            unitPrice: 0,
+            qty,
+            recipe: [{ ingId: ing.id, qty: 1, parcelOnly: false }],
+            customRecipe: null
+          });
+        }
+        if (document.getElementById('leftover-pack-qty-input')) document.getElementById('leftover-pack-qty-input').value = '1';
+        renderCart();
+        showToast(`${qty}x ${ing.name} (Rs. 0) bill mein add ho gaya — Save par stock se minus hoga!`, '📦');
+      } else {
+        if (!appState.inventory[ing.id]) appState.inventory[ing.id] = { added: 0, used: 0 };
+        appState.inventory[ing.id].used = Number(((Number(appState.inventory[ing.id].used) || 0) + qty).toFixed(4));
+        recordCounterChange(
+          'Leftover Packing (Free)',
+          `Leftover Food Packing: Deducted ${qty}x ${ing.name} from stock (Rs. 0 charges)`
+        );
+        if (document.getElementById('leftover-pack-qty-input')) document.getElementById('leftover-pack-qty-input').value = '1';
+        saveState(true);
+        populateLeftoverPackingSelect();
+        renderStockTab();
+        if (ownerUnlocked) renderOwnerDashboard();
+        showToast(`${qty}x ${ing.name} leftover packing ke liye stock se minus ho gaya (Rs. 0)!`, '📦');
+      }
     }
 
     function updateOrderTypeUI() {
@@ -3137,15 +3233,37 @@
       const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
       const allSavedBills = (appState.orders || [])
         .filter(o => o && o.status !== 'Cancelled' && !deletedSet.has(String(o.orderId || o.id || '')));
-      if (!allSavedBills.length) {
-        bar.innerHTML = `<div class="text-[11px] text-zinc-400">Previous Bills: Abhi koi saved bill nahi hai</div>`;
+
+      if (!showPreviousBillsPanel) {
+        bar.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-bold text-zinc-600">🧾 Current Bill Active — Previous Bills (${allSavedBills.length})</span>
+            <button type="button" onclick="togglePreviousBillsPanel()" class="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-50 border border-zinc-300 text-[11px] font-extrabold text-zinc-800">
+              📂 Manage Previous Bills
+            </button>
+          </div>
+        `;
         return;
       }
+
+      if (!allSavedBills.length) {
+        bar.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] text-zinc-400">Previous Bills: Abhi koi saved bill nahi hai</span>
+            <button type="button" onclick="togglePreviousBillsPanel()" class="px-2 py-0.5 rounded-lg bg-zinc-200 text-[11px] font-extrabold text-zinc-800">Hide</button>
+          </div>
+        `;
+        return;
+      }
+
       bar.innerHTML = `
         <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
           <span class="text-[11px] font-extrabold text-zinc-700">🧾 All Previous Bills (${allSavedBills.length}) — Edit within 5 Hrs • Delete &amp; Restock:</span>
-          <input type="text" id="recent-bills-filter-input" oninput="filterRecentCounterBillsList()" placeholder="Search bill #, name, phone..."
-            class="px-2 py-1 rounded-lg border border-zinc-300 bg-white text-[11px] font-bold w-40 sm:w-48" />
+          <div class="flex items-center gap-1.5">
+            <input type="text" id="recent-bills-filter-input" oninput="filterRecentCounterBillsList()" placeholder="Search bill #, name, phone..."
+              class="px-2 py-1 rounded-lg border border-zinc-300 bg-white text-[11px] font-bold w-36 sm:w-44" />
+            <button type="button" onclick="togglePreviousBillsPanel()" class="px-2 py-1 rounded-lg bg-zinc-200 hover:bg-zinc-300 text-[11px] font-extrabold text-zinc-800">Hide</button>
+          </div>
         </div>
         <div id="recent-counter-bills-list" class="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
           ${allSavedBills.map(o => {
@@ -3171,6 +3289,11 @@
       const filterInp = document.getElementById('recent-bills-filter-input');
       if (filterInp && prevFilter) filterInp.value = prevFilter;
       filterRecentCounterBillsList();
+    }
+
+    function togglePreviousBillsPanel() {
+      showPreviousBillsPanel = !showPreviousBillsPanel;
+      renderRecentCounterBillsBar();
     }
 
     function filterRecentCounterBillsList() {
