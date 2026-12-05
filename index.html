@@ -3371,16 +3371,33 @@
         <div id="recent-counter-bills-list" class="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
           ${allSavedBills.map(o => {
             const custTag = [o.customerName, o.customerPhone].filter(Boolean).join(' • ');
-            const searchBlob = `${o.orderId || ''} ${o.customerName || ''} ${o.customerPhone || ''} ${o.dateStr || ''} ${o.timeStr || ''}`.toLowerCase();
+            const searchBlob = `${o.orderId || ''} ${o.customerName || ''} ${o.customerPhone || ''} ${o.paymentMode || ''} ${o.dateStr || ''} ${o.timeStr || ''}`.toLowerCase();
+            const totalVal = Number(o.totalAmount) || 0;
+            const cashVal = Number(o.cashPaid) || 0;
+            const acctVal = Number(o.accountPaid) || 0;
+            const pendVal = Number(o.pendingAmount) || 0;
+            let statusBadgeHtml = '';
+            if (pendVal > 0) {
+              statusBadgeHtml = `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-extrabold">Pending: Rs. ${pendVal.toLocaleString()}</span>`;
+            } else if (cashVal > 0 && acctVal > 0) {
+              statusBadgeHtml = `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-extrabold">Paid: Cash + Acct</span>`;
+            } else if (acctVal > 0) {
+              statusBadgeHtml = `<span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-extrabold">Paid: Account</span>`;
+            } else {
+              statusBadgeHtml = `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">Paid: Cash</span>`;
+            }
             return `
             <div data-bill-search="${searchBlob.replace(/"/g, '&quot;')}" class="recent-bill-row px-2.5 py-1.5 rounded-xl bg-white border border-zinc-200 flex items-center justify-between gap-2 text-[11px]">
               <div class="min-w-0">
-                <button type="button" onclick="showOrderReceiptById('${o.orderId}')" class="font-extrabold text-zinc-900 hover:underline">${o.orderId}</button>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <button type="button" onclick="showOrderReceiptById('${o.orderId}')" class="font-extrabold text-zinc-900 hover:underline">${o.orderId}</button>
+                  ${statusBadgeHtml}
+                </div>
                 <span class="text-[10px] text-zinc-500">${o.dateStr || ''} ${o.timeStr || ''}</span>
                 ${custTag ? `<span class="text-[10px] font-bold text-zinc-700 truncate block">${custTag}</span>` : ''}
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
-                <span class="text-emerald-700 font-extrabold">Rs. ${(Number(o.totalAmount) || 0).toLocaleString()}</span>
+                <span class="text-zinc-900 font-extrabold">Rs. ${totalVal.toLocaleString()}</span>
                 <button type="button" onclick="startEditingSavedOrder('${o.orderId}')" class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-extrabold">✏️ Edit</button>
                 <button type="button" onclick="counterDeleteSavedBill('${o.orderId}')" class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-extrabold">🗑️ Del</button>
               </div>
@@ -3605,17 +3622,17 @@
       const prevAccountPaid = Number(prevOrder?.accountPaid) || 0;
       const prevPendingAmount = Number(prevOrder?.pendingAmount) || 0;
 
-      // Agar pehle pending bill tha aur baad mein edit karke Cash ya Account se payment ki jaye,
-      // to jo raqam pending se settle hui woh Cash Sale / Account Sale mein shamil hogi
+      // Bill edit/save hone par cash aur account payment ka exact delta calculate karein
+      // taake payment kam ya zyada karne ya pending settle karne par Cash / Account sale sahi adjust ho
       let collectedCashDuringEdit = effectiveCashPaid;
       let collectedAccountDuringEdit = effectiveAccountPaid;
       if (prevOrder) {
+        const rawCashDiff = Number((effectiveCashPaid - prevCashPaid).toFixed(2));
+        const rawAcctDiff = Number((effectiveAccountPaid - prevAccountPaid).toFixed(2));
         if (prevPendingAmount > 0) {
-          const cashDiff = Math.max(0, Number((effectiveCashPaid - prevCashPaid).toFixed(2)));
-          const acctDiff = Math.max(0, Number((effectiveAccountPaid - prevAccountPaid).toFixed(2)));
-          collectedCashDuringEdit = Math.min(prevPendingAmount, cashDiff);
-          const remainingAfterCash = Math.max(0, Number((prevPendingAmount - collectedCashDuringEdit).toFixed(2)));
-          collectedAccountDuringEdit = Math.min(remainingAfterCash, acctDiff);
+          collectedCashDuringEdit = Math.min(prevPendingAmount, Math.max(0, rawCashDiff));
+          const remAfterCash = Math.max(0, Number((prevPendingAmount - Math.max(0, collectedCashDuringEdit)).toFixed(2)));
+          collectedAccountDuringEdit = Math.min(remAfterCash, Math.max(0, rawAcctDiff));
           if (collectedCashDuringEdit > 0) {
             if (!Array.isArray(appState.pendingCashCollections)) appState.pendingCashCollections = [];
             appState.pendingCashCollections.unshift({
@@ -3627,8 +3644,8 @@
             });
           }
         } else {
-          collectedCashDuringEdit = Math.max(0, Number((effectiveCashPaid - prevCashPaid).toFixed(2)));
-          collectedAccountDuringEdit = Math.max(0, Number((effectiveAccountPaid - prevAccountPaid).toFixed(2)));
+          collectedCashDuringEdit = rawCashDiff;
+          collectedAccountDuringEdit = rawAcctDiff;
         }
       }
 
@@ -3668,7 +3685,8 @@
       const normalizedCash = rawCash > 0 ? Math.min(rawCash, maxCashForOrder || rawCash) : 0;
 
       if (typeof orderObj.collectedCash === 'number') {
-        const col = Math.max(0, Number(orderObj.collectedCash) || 0);
+        const col = Number(orderObj.collectedCash) || 0;
+        if (col < 0) return Math.max(col, -(Math.abs(col)));
         return Math.min(col, normalizedCash || col);
       }
       return normalizedCash;
@@ -3680,7 +3698,8 @@
       const rawAcct = Math.max(0, Number(orderObj.accountPaid) || 0);
       const normalizedAcct = rawAcct > 0 ? Math.min(rawAcct, total || rawAcct) : 0;
       if (typeof orderObj.collectedAccount === 'number') {
-        const colAcct = Math.max(0, Number(orderObj.collectedAccount) || 0);
+        const colAcct = Number(orderObj.collectedAccount) || 0;
+        if (colAcct < 0) return colAcct;
         return Math.min(colAcct, normalizedAcct || colAcct);
       }
       return normalizedAcct;
