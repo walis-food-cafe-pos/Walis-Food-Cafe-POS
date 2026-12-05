@@ -774,6 +774,14 @@
             <span class="text-xs font-bold text-zinc-500">Total Gross Sales</span>
             <div id="kpi-total-sales" class="text-2xl font-extrabold mt-1">Rs. 0</div>
             <div class="text-[11px] text-zinc-500 mt-1">Cash: <strong id="kpi-cash-sales">Rs. 0</strong> • Account: <strong id="kpi-acct-sales">Rs. 0</strong></div>
+            <div class="mt-2 pt-2 border-t border-amber-200 bg-amber-50/70 rounded-xl px-2.5 py-2">
+              <div class="flex items-center justify-between gap-1 text-[10px] font-extrabold text-amber-950">
+                <span>🕒 Daily Shift Sale (11 AM – 1:30 AM)</span>
+                <span id="kpi-cafe-shift-window" class="text-amber-800"></span>
+              </div>
+              <div id="kpi-cafe-shift-sale" class="text-base font-extrabold text-zinc-950 mt-0.5">Rs. 0</div>
+              <div class="text-[10px] text-zinc-600">Shift Cash: <strong id="kpi-cafe-shift-cash">Rs. 0</strong> • Acct: <strong id="kpi-cafe-shift-acct">Rs. 0</strong> (<span id="kpi-cafe-shift-count">0</span> bills)</div>
+            </div>
             <details id="owner-bill-payments-dropdown" class="mt-2.5 pt-2 border-t border-zinc-100 text-[11px]">
               <summary class="cursor-pointer font-extrabold text-zinc-700 hover:text-zinc-950 select-none flex items-center justify-between">
                 <span>▾ Cash / Account / Pending Bills List</span>
@@ -5043,6 +5051,24 @@
       return diffDays <= 366;
     }
 
+    // Cafe Shift window: 11:00 AM to 01:30 AM (next calendar day)
+    function getCafeShiftRangeForNow() {
+      const now = new Date();
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 11, 0, 0, 0);
+      // If current time is before 11:00 AM (e.g., 12:00 AM - 10:59 AM), shift started yesterday at 11:00 AM
+      if (now.getHours() < 11) {
+        start.setDate(start.getDate() - 1);
+      }
+      const end = new Date(start.getTime() + (14.5 * 60 * 60 * 1000)); // +14.5 hours => 01:30 AM next day
+      return { startMs: start.getTime(), endMs: end.getTime(), start, end };
+    }
+
+    function isOrderInCurrentCafeShift(orderObj, shiftRange) {
+      if (!orderObj) return false;
+      const ts = getOrderTimestampMs(orderObj);
+      return ts >= shiftRange.startMs && ts <= shiftRange.endMs;
+    }
+
     function renderOwnerDashboard() {
       if (!ownerUnlocked) return;
       syncPinInputsInOwnerTab();
@@ -5051,9 +5077,27 @@
       const period = document.getElementById('owner-period-filter')?.value || 'year';
       const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
 
-      const orders = getDeduplicatedOrdersByBillNo(appState.orders || [], deletedSet).filter(o =>
-        o && o.status !== 'Cancelled' && !deletedSet.has(String(o.orderId || o.id || '')) && isDateInPeriod(o.dateStr || getTodayStr(), period)
+      const allDedupedOrders = getDeduplicatedOrdersByBillNo(appState.orders || [], deletedSet).filter(o =>
+        o && o.status !== 'Cancelled' && !deletedSet.has(String(o.orderId || o.id || ''))
       );
+
+      // Compute current 11:00 AM - 01:30 AM cafe shift sales
+      const shiftRange = getCafeShiftRangeForNow();
+      const shiftOrders = allDedupedOrders.filter(o => isOrderInCurrentCafeShift(o, shiftRange));
+      const shiftTotalSale = shiftOrders.reduce((s, o) => s + (Number(o.totalAmount) || 0), 0);
+      const shiftCashSale = shiftOrders.reduce((s, o) => s + getOrderCashContribution(o), 0);
+      const shiftAcctSale = shiftOrders.reduce((s, o) => s + getOrderAccountContribution(o), 0);
+
+      if (document.getElementById('kpi-cafe-shift-window')) {
+        const sDay = shiftRange.start.toLocaleDateString('en-PK', { month: 'short', day: 'numeric' });
+        document.getElementById('kpi-cafe-shift-window').textContent = `${sDay} 11am–1:30am`;
+      }
+      if (document.getElementById('kpi-cafe-shift-sale')) document.getElementById('kpi-cafe-shift-sale').textContent = `Rs. ${shiftTotalSale.toLocaleString()}`;
+      if (document.getElementById('kpi-cafe-shift-cash')) document.getElementById('kpi-cafe-shift-cash').textContent = `Rs. ${shiftCashSale.toLocaleString()}`;
+      if (document.getElementById('kpi-cafe-shift-acct')) document.getElementById('kpi-cafe-shift-acct').textContent = `Rs. ${shiftAcctSale.toLocaleString()}`;
+      if (document.getElementById('kpi-cafe-shift-count')) document.getElementById('kpi-cafe-shift-count').textContent = `${shiftOrders.length}`;
+
+      const orders = allDedupedOrders.filter(o => isDateInPeriod(o.dateStr || getTodayStr(), period));
       const purchases = (appState.purchases || []).filter(p => p && isDateInPeriod(p.dateStr || getTodayStr(), period));
       const dailyExps = (appState.expenses || []).filter(e => e && isDateInPeriod(e.dateStr || getTodayStr(), period));
       const fixedExps = (appState.ownerFixedExpenses || []).filter(f => f && isDateInPeriod(f.dateStr || getTodayStr(), period));
