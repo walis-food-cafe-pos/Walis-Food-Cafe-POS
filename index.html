@@ -3685,9 +3685,7 @@
       const normalizedCash = rawCash > 0 ? Math.min(rawCash, maxCashForOrder || rawCash) : 0;
 
       if (typeof orderObj.collectedCash === 'number') {
-        const col = Number(orderObj.collectedCash) || 0;
-        if (col < 0) return Math.max(col, -(Math.abs(col)));
-        return Math.min(col, normalizedCash || col);
+        return Number(orderObj.collectedCash) || 0;
       }
       return normalizedCash;
     }
@@ -3698,9 +3696,7 @@
       const rawAcct = Math.max(0, Number(orderObj.accountPaid) || 0);
       const normalizedAcct = rawAcct > 0 ? Math.min(rawAcct, total || rawAcct) : 0;
       if (typeof orderObj.collectedAccount === 'number') {
-        const colAcct = Number(orderObj.collectedAccount) || 0;
-        if (colAcct < 0) return colAcct;
-        return Math.min(colAcct, normalizedAcct || colAcct);
+        return Number(orderObj.collectedAccount) || 0;
       }
       return normalizedAcct;
     }
