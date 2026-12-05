@@ -196,6 +196,33 @@
           </div>
 
           <div id="pos-category-pills" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-3"></div>
+
+          <!-- Custom Wings, Nuggets & Fries Quick Manual Adder for Counter Boy -->
+          <div class="mb-3 p-3 rounded-2xl bg-amber-50/80 border border-amber-200 space-y-2">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="text-xs font-extrabold text-amber-950">🍗 Custom Wings / Nuggets / Fries Qty (Bill Mein Add Karein)</span>
+              <span class="text-[10px] font-bold text-amber-800">Bill par exact naam (Wings ya Nuggets) bold print hoga</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+              <select id="custom-snack-type" onchange="updateCustomSnackPlaceholder()" class="sm:col-span-4 px-2.5 py-2 rounded-xl border border-amber-300 bg-white text-xs font-extrabold text-zinc-900">
+                <option value="Wings">🍗 Wings (Pcs)</option>
+                <option value="Nuggets">🍤 Nuggets (Pcs)</option>
+                <option value="Honey Wings">🍯 Honey Wings (Pcs)</option>
+                <option value="French Fries">🍟 French Fries (Grams)</option>
+                <option value="Garlic Mayo Fries">🧄 Garlic Mayo Fries (Grams)</option>
+                <option value="Loaded Fries">🧀 Loaded Fries (Grams)</option>
+              </select>
+              <input type="number" id="custom-snack-qty" min="1" step="1" placeholder="Pcs (e.g. 8, 10, 14, 21)"
+                class="sm:col-span-3 px-2.5 py-2 rounded-xl border border-amber-300 bg-white text-xs font-extrabold text-zinc-900" />
+              <input type="number" id="custom-snack-price" min="0" step="5" placeholder="Total Price (Rs.)"
+                class="sm:col-span-3 px-2.5 py-2 rounded-xl border border-amber-300 bg-white text-xs font-extrabold text-zinc-900" />
+              <button type="button" onclick="addCustomSnackToBill()"
+                class="sm:col-span-2 py-2 px-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-amber-400 font-extrabold text-xs shadow">
+                + Add
+              </button>
+            </div>
+          </div>
+
           <div id="pos-items-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[60vh] overflow-y-auto pr-1"></div>
         </div>
 
@@ -575,7 +602,7 @@
               <p class="text-xs text-zinc-400">Jab koi change ho tab turant push/merge hota hai — bina unnecessary downloading MBs waste kiye.</p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.6.1 LiveSync</span>
+              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.6.2 LiveSync</span>
               <button type="button" onclick="pullLatestFromCloudNow(false)" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">⬇️ Pull Latest Data</button>
               <button type="button" onclick="syncOfflineQueueNow(false, true)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">🔄 Push / Sync Now</button>
             </div>
@@ -1108,8 +1135,10 @@
       { name: "Teriyaki Sandwich", category: "Sandwich", price: 500 },
       { name: "Tikka Sandwich", category: "Sandwich", price: 500 },
       { name: "Pizza Sandwich", category: "Sandwich", price: 800 },
-      { name: "12 Pcs Wings/Nuggets", category: "Fried Chicken", price: 600 },
-      { name: "6 Pcs Wings/Nuggets", category: "Fried Chicken", price: 350 },
+      { name: "12 Pcs Wings", category: "Fried Chicken", price: 600 },
+      { name: "6 Pcs Wings", category: "Fried Chicken", price: 350 },
+      { name: "12 Pcs Nuggets", category: "Fried Chicken", price: 600 },
+      { name: "6 Pcs Nuggets", category: "Fried Chicken", price: 350 },
       { name: "10 Pcs Honey Wings", category: "Fried Chicken", price: 700 },
       { name: "Leg Broast", category: "Fried Chicken", price: 350 },
       { name: "Chest Broast", category: "Fried Chicken", price: 400 },
@@ -1253,7 +1282,7 @@
     const CAFE_GATE_VERIFIED_KEY = 'walis_food_cafe_gate_verified_v1';
     const LIVE_BROADCAST_CHANNEL = 'walis_food_cafe_live_channel_v1';
     const LIVE_WINDOW_NAME_PREFIX = 'WALIS_CAFE_SHARED_STATE_V1::';
-    const CURRENT_APP_VERSION = '6.6.1';
+    const CURRENT_APP_VERSION = '6.6.2';
     // Optional: Apna Firebase Realtime Database URL yahan paste kar dein taake har naye laptop/mobile par khud-ba-khud connect ho jaye:
     const DEFAULT_FIREBASE_URL = '';
     const NOTE_DENOMS = [5000, 1000, 500, 100, 50, 20, 10, 1];
@@ -1853,11 +1882,18 @@
 
     function changeOwnerPin() {
       if (!ownerUnlocked) return;
-      const newPin = prompt('Enter new 4-digit Owner PIN:', appState.ownerPin || '1234');
-      if (!newPin || newPin.trim().length < 4) return;
-      appState.ownerPin = newPin.trim();
+      const newPin = prompt('Enter new 4-digit Owner PIN (Current: ' + (appState.ownerPin || '1234') + '):', appState.ownerPin || '1234');
+      if (newPin && newPin.trim().length >= 4) {
+        appState.ownerPin = newPin.trim();
+        recordCounterChange('PIN Updated', 'Owner PIN updated');
+      }
+      const newCounterPin = prompt('Enter new 4-digit Counter Boy / Staff PIN (Current: ' + (appState.managerPin || '5678') + '):', appState.managerPin || '5678');
+      if (newCounterPin && newCounterPin.trim().length >= 4) {
+        appState.managerPin = newCounterPin.trim();
+        recordCounterChange('Counter PIN Updated', `Counter Boy / Staff PIN changed to ${appState.managerPin}`);
+      }
       saveState(true);
-      showToast('Owner PIN updated!', '🔑');
+      showToast(`PINs Updated! Owner: ${appState.ownerPin} • Counter Boy: ${appState.managerPin}`, '🔑');
     }
 
     function updateNetworkStatusUI() {
@@ -2453,6 +2489,55 @@
       renderCart();
     }
 
+    function updateCustomSnackPlaceholder() {
+      const type = document.getElementById('custom-snack-type')?.value || 'Wings';
+      const qtyInp = document.getElementById('custom-snack-qty');
+      const priceInp = document.getElementById('custom-snack-price');
+      if (!qtyInp) return;
+      if (type.includes('Fries')) {
+        qtyInp.placeholder = 'Grams (e.g. 150, 250, 400)';
+        if (priceInp) priceInp.placeholder = 'Total Price (Rs.)';
+      } else {
+        qtyInp.placeholder = 'Pcs (e.g. 8, 10, 14, 21)';
+        if (priceInp) priceInp.placeholder = 'Total Price (Rs.)';
+      }
+    }
+
+    function addCustomSnackToBill() {
+      const type = String(document.getElementById('custom-snack-type')?.value || 'Wings').trim();
+      const rawQty = Math.max(1, Number(document.getElementById('custom-snack-qty')?.value) || 0);
+      const rawTotalPrice = Math.max(0, Number(document.getElementById('custom-snack-price')?.value) || 0);
+      if (rawQty <= 0) {
+        showToast('Pehle Wings / Nuggets / Fries ki quantity likhein!', '⚠️');
+        return;
+      }
+      const isFries = type.toLowerCase().includes('fries');
+      const autoPrice = isFries
+        ? Math.round((rawQty / 200) * 200)
+        : Math.round(rawQty * (type === 'Honey Wings' ? 70 : 55));
+      const finalLinePrice = rawTotalPrice > 0 ? rawTotalPrice : autoPrice;
+      const displayName = isFries ? `${type} (${rawQty}g)` : `${rawQty} Pcs ${type}`;
+      const recipe = isFries
+        ? [{ ingId: 'ING_FRIES', qty: rawQty, inGrams: true }, { ingId: 'ING_PACKAGING', qty: 1, parcelOnly: true }]
+        : [{ ingId: 'ING_WINGS_NUGGETS', qty: rawQty }, { ingId: 'ING_PACKAGING', qty: 1, parcelOnly: true }];
+
+      currentCart.push({
+        menuId: 'CUSTOM_SNACK_' + Date.now(),
+        name: displayName,
+        category: isFries ? 'Snacks' : 'Fried Chicken',
+        basePrice: finalLinePrice,
+        unitPrice: finalLinePrice,
+        qty: 1,
+        recipe,
+        customRecipe: null
+      });
+
+      if (document.getElementById('custom-snack-qty')) document.getElementById('custom-snack-qty').value = '';
+      if (document.getElementById('custom-snack-price')) document.getElementById('custom-snack-price').value = '';
+      renderCart();
+      showToast(`${displayName} (Rs. ${finalLinePrice}) bill mein add ho gaya!`, '🍗');
+    }
+
     function updateCartQty(idx, delta) {
       if (!currentCart[idx]) return;
       currentCart[idx].qty += delta;
@@ -3043,7 +3128,7 @@
         const amt = (Number(it.unitPrice) || 0) * qty;
         return `
         <div class="flex items-start justify-between gap-2 py-0.5">
-          <span class="break-words leading-snug"><strong class="font-extrabold">${qty}x</strong> ${it.name}</span>
+          <span class="break-words leading-snug font-extrabold text-zinc-950"><strong class="font-black">${qty}x</strong> ${it.name}</span>
           <span class="font-extrabold whitespace-nowrap">Rs. ${amt.toLocaleString()}</span>
         </div>
       `;
