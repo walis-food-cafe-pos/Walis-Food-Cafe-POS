@@ -147,7 +147,7 @@
       <div>
         <h2 class="text-lg font-extrabold text-zinc-950">Wali's Food Cafe — App Locked</h2>
         <p class="text-xs text-zinc-500 mt-1">
-          Unlock karne ke liye <strong>Owner PIN</strong> (<code>1234</code>), <strong>Staff PIN</strong> (<code>5678</code>), ya <strong>Cafe Access Key</strong> dalein.
+          Unlock karne ke liye <strong>Owner PIN</strong>, <strong>Staff PIN</strong>, ya <strong>Cafe Access Key</strong> dalein.
         </p>
       </div>
       <div class="text-left space-y-2">
@@ -283,6 +283,7 @@
 
             <div id="recent-counter-bills-bar" class="mb-2.5 p-2.5 rounded-xl bg-zinc-50 border border-zinc-200"></div>
             <div id="editing-bill-banner" class="hidden mb-2.5 p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-xs flex flex-wrap items-center justify-between gap-2"></div>
+            <div id="customer-previous-bills-history" class="hidden mb-2.5 p-2.5 rounded-2xl bg-sky-50/80 border border-sky-200 space-y-1.5"></div>
 
             <div id="pos-cart-list" class="space-y-2 max-h-[34vh] overflow-y-auto pr-1"></div>
           </div>
@@ -602,7 +603,7 @@
               <p class="text-xs text-zinc-400">Jab koi change ho tab turant push/merge hota hai — bina unnecessary downloading MBs waste kiye.</p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.6.2 LiveSync</span>
+              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.6.3 LiveSync</span>
               <button type="button" onclick="pullLatestFromCloudNow(false)" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">⬇️ Pull Latest Data</button>
               <button type="button" onclick="syncOfflineQueueNow(false, true)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">🔄 Push / Sync Now</button>
             </div>
@@ -639,6 +640,8 @@
             </select>
           </div>
           <div class="flex items-center gap-2 flex-wrap">
+            <button type="button" onclick="ownerSetNextBillNumber()" class="px-3 py-2 rounded-xl bg-amber-100 text-amber-950 text-xs font-extrabold">🔢 Set Bill #</button>
+            <button type="button" onclick="ownerEditTotalSaleAdjustment()" class="px-3 py-2 rounded-xl bg-violet-100 text-violet-950 text-xs font-extrabold">✏️ Edit Total Sale</button>
             <button type="button" onclick="exportFullDataBackupJson()" class="px-3 py-2 rounded-xl bg-emerald-100 text-emerald-900 text-xs font-extrabold">💾 Download Backup</button>
             <label class="px-3 py-2 rounded-xl bg-sky-100 text-sky-900 text-xs font-extrabold cursor-pointer">
               📂 Restore Backup
@@ -646,6 +649,35 @@
             </label>
             <button type="button" onclick="changeOwnerPin()" class="px-3 py-2 rounded-xl bg-zinc-100 text-xs font-bold">🔑 Change PINs</button>
             <button type="button" onclick="lockOwnerMode()" class="px-3 py-2 rounded-xl bg-rose-100 text-rose-800 text-xs font-bold">🔒 Lock Now</button>
+          </div>
+        </div>
+
+        <!-- Direct Owner & Counter Boy PIN Changer Card -->
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-amber-200 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm sm:text-base font-extrabold text-zinc-900">🔑 Owner &amp; Counter Boy PIN Settings</h3>
+              <p class="text-xs text-zinc-500">Yahan se aap Owner PIN aur Counter Boy / Staff PIN dono ko kisi bhi waqt change kar sakte hain</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-xl bg-amber-100 text-amber-950 text-[11px] font-extrabold">Owner Only</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+            <div class="sm:col-span-5">
+              <label class="block text-[11px] font-extrabold text-zinc-700 mb-1">🛡️ Owner PIN (4+ digits)</label>
+              <input type="text" id="owner-pin-setting-input" maxlength="8" placeholder="Owner PIN (e.g. 1234)"
+                class="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-zinc-50 text-xs sm:text-sm font-extrabold text-zinc-900" />
+            </div>
+            <div class="sm:col-span-5">
+              <label class="block text-[11px] font-extrabold text-zinc-700 mb-1">🧑‍🍳 Counter Boy / Staff PIN (4+ digits)</label>
+              <input type="text" id="counter-boy-pin-setting-input" maxlength="8" placeholder="Counter Boy PIN (e.g. 5678)"
+                class="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-zinc-50 text-xs sm:text-sm font-extrabold text-zinc-900" />
+            </div>
+            <div class="sm:col-span-2">
+              <button type="button" onclick="savePinsFromOwnerPanel()"
+                class="w-full py-2 px-3 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-amber-400 font-extrabold text-xs sm:text-sm shadow">
+                💾 Save PINs
+              </button>
+            </div>
           </div>
         </div>
 
@@ -827,7 +859,7 @@
       <div class="text-2xl">🔐</div>
       <div>
         <h3 class="text-base font-extrabold">Enter PIN</h3>
-        <p class="text-xs text-zinc-500">Owner PIN: <strong>1234</strong> • Staff PIN: <strong>5678</strong></p>
+        <p class="text-xs text-zinc-500">Owner PIN aur Counter Boy / Staff PIN enter karein</p>
       </div>
       <input type="password" id="owner-pin-input" maxlength="8" placeholder="••••" onkeydown="if(event.key==='Enter') verifyOwnerPin()" class="w-full text-center tracking-widest px-3 py-2.5 rounded-xl border border-zinc-300 text-lg font-extrabold" />
       <div class="flex gap-2">
@@ -1282,7 +1314,7 @@
     const CAFE_GATE_VERIFIED_KEY = 'walis_food_cafe_gate_verified_v1';
     const LIVE_BROADCAST_CHANNEL = 'walis_food_cafe_live_channel_v1';
     const LIVE_WINDOW_NAME_PREFIX = 'WALIS_CAFE_SHARED_STATE_V1::';
-    const CURRENT_APP_VERSION = '6.6.2';
+    const CURRENT_APP_VERSION = '6.6.3';
     // Optional: Apna Firebase Realtime Database URL yahan paste kar dein taake har naye laptop/mobile par khud-ba-khud connect ho jaye:
     const DEFAULT_FIREBASE_URL = '';
     const NOTE_DENOMS = [5000, 1000, 500, 100, 50, 20, 10, 1];
@@ -1316,6 +1348,7 @@
         deletedIngredientIds: [],
         expenses: [],
         ownerFixedExpenses: [],
+        ownerSaleAdjustments: [],
         billEditLogs: [],
         counterChangeHistory: [],
         purchases: [],
@@ -1355,6 +1388,7 @@
       if (Array.isArray(st.expenses) && st.expenses.length > 0) return true;
       if (Array.isArray(st.purchases) && st.purchases.length > 0) return true;
       if (Array.isArray(st.ownerFixedExpenses) && st.ownerFixedExpenses.length > 0) return true;
+      if (Array.isArray(st.ownerSaleAdjustments) && st.ownerSaleAdjustments.length > 0) return true;
       return Object.values(st.inventory || {}).some(v => v && ((Number(v.added) || 0) > 0 || (Number(v.used) || 0) > 0));
     }
 
@@ -1407,7 +1441,7 @@
           const preservedSort = existing && typeof existing.sortOrder === 'number'
             ? existing.sortOrder
             : (typeof ing.sortOrder === 'number' ? ing.sortOrder : (1000 + idx));
-          ingMap.set(ing.id, { ...(existing || {}), ...ing, sortOrder: preservedSort });
+          ingMap.set(ing.id, { ...(existing || {}), ...ing, id: ing.id, sortOrder: preservedSort });
         });
       });
       const mergedIngredients = Array.from(ingMap.values()).sort((x, y) => (Number(x.sortOrder || 9999) - Number(y.sortOrder || 9999)));
@@ -1471,6 +1505,7 @@
         deletedIngredientIds: Array.from(deletedIngSet),
         expenses: mergeById(a.expenses, b.expenses),
         ownerFixedExpenses: mergeById(a.ownerFixedExpenses, b.ownerFixedExpenses),
+        ownerSaleAdjustments: mergeById(a.ownerSaleAdjustments, b.ownerSaleAdjustments),
         billEditLogs: mergeById(a.billEditLogs, b.billEditLogs),
         counterChangeHistory: mergeById(a.counterChangeHistory, b.counterChangeHistory),
         purchases: mergeById(a.purchases, b.purchases),
@@ -1663,6 +1698,30 @@
     function getRemainingIngredientStock(ingId) {
       const r = appState.inventory?.[ingId] || { added: 0, used: 0 };
       return Number(((Number(r.added) || 0) - (Number(r.used) || 0)).toFixed(3));
+    }
+
+    function getOrderTimestampMs(orderObj) {
+      if (!orderObj) return Date.now();
+      if (orderObj.createdAtMs) return Number(orderObj.createdAtMs) || Date.now();
+      if (orderObj.createdAt) {
+        const parsed = Date.parse(orderObj.createdAt);
+        if (!Number.isNaN(parsed)) return parsed;
+      }
+      if (orderObj.dateStr) {
+        const dParsed = Date.parse(`${orderObj.dateStr}T${orderObj.timeStr || '12:00:00'}`);
+        if (!Number.isNaN(dParsed)) return dParsed;
+      }
+      return Date.now();
+    }
+
+    function canCounterBoyModifyOrder(orderObj) {
+      if (ownerUnlocked) return { allowed: true, reason: '' };
+      const ageMs = Date.now() - getOrderTimestampMs(orderObj);
+      const fiveHoursMs = 5 * 60 * 60 * 1000;
+      if (ageMs > fiveHoursMs) {
+        return { allowed: false, reason: '5 hours guzar chuke hain — ab sirf Owner edit/delete kar sakta hai!' };
+      }
+      return { allowed: true, reason: '' };
     }
 
     function recordCounterChange(actionType, summary) {
@@ -1892,8 +1951,104 @@
         appState.managerPin = newCounterPin.trim();
         recordCounterChange('Counter PIN Updated', `Counter Boy / Staff PIN changed to ${appState.managerPin}`);
       }
+      syncPinInputsInOwnerTab();
       saveState(true);
       showToast(`PINs Updated! Owner: ${appState.ownerPin} • Counter Boy: ${appState.managerPin}`, '🔑');
+    }
+
+    function syncPinInputsInOwnerTab() {
+      const oInp = document.getElementById('owner-pin-setting-input');
+      const cInp = document.getElementById('counter-boy-pin-setting-input');
+      if (oInp && document.activeElement !== oInp) {
+        oInp.value = String(appState.ownerPin || '1234');
+      }
+      if (cInp && document.activeElement !== cInp) {
+        cInp.value = String(appState.managerPin || '5678');
+      }
+    }
+
+    function savePinsFromOwnerPanel() {
+      if (!ownerUnlocked) {
+        showToast('Sirf Owner PIN change kar sakta hai!', '🔒');
+        return;
+      }
+      const oVal = String(document.getElementById('owner-pin-setting-input')?.value || '').trim();
+      const cVal = String(document.getElementById('counter-boy-pin-setting-input')?.value || '').trim();
+      if (oVal.length < 4 || cVal.length < 4) {
+        showToast('Dono PINs kam az kam 4 characters ke hone chahiye!', '⚠️');
+        return;
+      }
+      const prevOwner = String(appState.ownerPin || '1234');
+      const prevCounter = String(appState.managerPin || '5678');
+      appState.ownerPin = oVal;
+      appState.managerPin = cVal;
+      if (prevOwner !== oVal) {
+        recordCounterChange('PIN Updated', 'Owner PIN updated from Owner Panel');
+      }
+      if (prevCounter !== cVal) {
+        recordCounterChange('Counter PIN Updated', `Counter Boy / Staff PIN changed to ${cVal}`);
+      }
+      saveState(true);
+      showToast(`PINs Saved! Owner: ${appState.ownerPin} • Counter Boy: ${appState.managerPin}`, '🔑');
+    }
+
+    function ownerSetNextBillNumber() {
+      if (!ownerUnlocked) return;
+      const curNext = Number(appState.nextOrderNumber) || 1001;
+      const inputVal = prompt(`Enter Next Bill Number (Current Next: WFC-${curNext}):`, String(curNext));
+      if (inputVal === null) return;
+      const cleaned = parseInt(String(inputVal).replace(/\D+/g, ''), 10);
+      if (!cleaned || cleaned < 1) {
+        showToast('Valid bill number enter karein!', '⚠️');
+        return;
+      }
+      appState.nextOrderNumber = cleaned;
+      recordCounterChange('Bill # Set', `Owner set next bill number to WFC-${cleaned}`);
+      saveState(true);
+      renderAllTabs();
+      showToast(`Next Bill Number set to WFC-${cleaned}!`, '🔢');
+    }
+
+    function ownerEditTotalSaleAdjustment() {
+      if (!ownerUnlocked) return;
+      const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
+      const ordersTotal = (appState.orders || [])
+        .filter(o => o && o.status !== 'Cancelled' && !deletedSet.has(String(o.orderId || o.id || '')))
+        .reduce((s, o) => s + (Number(o.totalAmount) || 0), 0);
+      const adjTotal = (appState.ownerSaleAdjustments || [])
+        .reduce((s, a) => s + (Number(a.amountDelta) || 0), 0);
+      const currentShownSale = ordersTotal + adjTotal;
+
+      const targetSaleStr = prompt(
+        `Current Total Gross Sale: Rs. ${currentShownSale.toLocaleString()}\nEnter desired Total Gross Sale (Rs.):`,
+        String(currentShownSale)
+      );
+      if (targetSaleStr === null) return;
+      const targetSale = Number(targetSaleStr);
+      if (Number.isNaN(targetSale) || targetSale < 0) {
+        showToast('Valid sale amount likhein!', '⚠️');
+        return;
+      }
+
+      const delta = targetSale - currentShownSale;
+      if (delta === 0) {
+        showToast('Sale amount mein koi farq nahi hai', 'ℹ️');
+        return;
+      }
+      const sourceMode = (prompt('Adjust via Cash or Account? (Type Cash or Account):', 'Cash') || 'Cash').trim().toLowerCase() === 'account' ? 'Account' : 'Cash';
+      if (!Array.isArray(appState.ownerSaleAdjustments)) appState.ownerSaleAdjustments = [];
+      appState.ownerSaleAdjustments.unshift({
+        id: 'SADJ-' + Date.now(),
+        dateStr: getTodayStr(),
+        amountDelta: delta,
+        cashDelta: sourceMode === 'Cash' ? delta : 0,
+        accountDelta: sourceMode === 'Account' ? delta : 0,
+        note: `Owner adjusted total sale: Rs. ${currentShownSale.toLocaleString()} → Rs. ${targetSale.toLocaleString()}`
+      });
+      recordCounterChange('Owner Sale Edit', `Adjusted Total Sale from Rs. ${currentShownSale.toLocaleString()} to Rs. ${targetSale.toLocaleString()} (${sourceMode})`);
+      saveState(true);
+      renderOwnerDashboard();
+      showToast(`Total Sale updated to Rs. ${targetSale.toLocaleString()}!`, '✅');
     }
 
     function updateNetworkStatusUI() {
@@ -2371,6 +2526,7 @@
 
     function lookupCustomerHistoryLive() {
       const box = document.getElementById('customer-history-live-box');
+      const histBox = document.getElementById('customer-previous-bills-history');
       if (!box) return;
       const nameVal = String(document.getElementById('customer-name-input')?.value || '').trim();
       const phoneVal = String(document.getElementById('customer-phone-input')?.value || '').trim();
@@ -2379,6 +2535,10 @@
       if (!key) {
         box.classList.add('hidden');
         box.innerHTML = '';
+        if (histBox) {
+          histBox.classList.add('hidden');
+          histBox.innerHTML = '';
+        }
         return;
       }
 
@@ -2399,6 +2559,10 @@
         box.classList.remove('hidden');
         box.className = 'rounded-xl border border-zinc-200 bg-white p-2.5 text-[11px] text-zinc-500';
         box.innerHTML = `Naya customer record — pichla koi bill ya pending khata nahi mila.`;
+        if (histBox) {
+          histBox.classList.add('hidden');
+          histBox.innerHTML = '';
+        }
         return;
       }
 
@@ -2426,6 +2590,34 @@
           ${latest.customerAddress ? `<div class="text-zinc-600 truncate">Address: ${latest.customerAddress}</div>` : ''}
         </div>
       `;
+
+      if (histBox) {
+        histBox.classList.remove('hidden');
+        histBox.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-extrabold text-sky-950">🧾 Customer Previous Bills History (${matchingOrders.length})</span>
+            <span class="text-[10px] font-bold text-sky-800">${latest.customerName || nameVal || ''} ${latest.customerPhone ? `• ${latest.customerPhone}` : ''}</span>
+          </div>
+          <div class="space-y-1 max-h-28 overflow-y-auto pr-0.5">
+            ${matchingOrders.slice(0, 6).map(o => {
+              const itemSummary = (o.items || []).map(i => `${i.qty}x ${i.name}`).join(', ');
+              return `
+                <div class="p-1.5 rounded-lg bg-white border border-sky-200 flex items-center justify-between gap-2 text-[11px]">
+                  <div class="min-w-0">
+                    <span class="font-extrabold text-zinc-900">${o.orderId}</span>
+                    <span class="text-[10px] text-zinc-500">(${o.dateStr || ''} ${o.timeStr || ''})</span>
+                    <div class="text-[10px] text-zinc-700 truncate">${itemSummary}</div>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <div class="font-extrabold text-emerald-700">Rs. ${(Number(o.totalAmount) || 0).toLocaleString()}</div>
+                    ${(Number(o.pendingAmount) || 0) > 0 ? `<div class="text-[10px] font-extrabold text-rose-600">Due: Rs. ${(Number(o.pendingAmount) || 0).toLocaleString()}</div>` : ''}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
     }
 
     function renderCategoryPills() {
@@ -2593,7 +2785,11 @@
 
     function clearCurrentCart() {
       if (editingSavedOrderOriginal) {
-        deductStockForOrder(editingSavedOrderOriginal);
+        const restoredOrder = JSON.parse(JSON.stringify(editingSavedOrderOriginal));
+        if (!Array.isArray(appState.orders)) appState.orders = [];
+        appState.orders = appState.orders.filter(o => o && o.orderId !== restoredOrder.orderId);
+        appState.orders.unshift(restoredOrder);
+        deductStockForOrder(restoredOrder);
       }
       currentCart = [];
       editingSavedOrderOriginal = null;
@@ -2614,9 +2810,11 @@
       if (banner) banner.classList.add('hidden');
       const idEl = document.getElementById('current-order-id');
       if (idEl) idEl.textContent = `WFC-${appState.nextOrderNumber}`;
-      saveState(false);
-      renderCart();
+      saveState(true);
+      renderAllTabs();
       renderStockTab();
+      if (ownerUnlocked) renderOwnerDashboard();
+      showToast('Edit cancel ho gaya — purana bill & stock wapis mehfooz hai!', '↩️');
     }
 
     function setFullPayment(mode) {
@@ -2898,19 +3096,20 @@
       const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
       const recent = (appState.orders || [])
         .filter(o => o && o.status !== 'Cancelled' && !deletedSet.has(String(o.orderId || o.id || '')))
-        .slice(0, 4);
+        .slice(0, 5);
       if (!recent.length) {
         bar.innerHTML = `<div class="text-[11px] text-zinc-400">Recent Bills: Abhi koi saved bill nahi hai</div>`;
         return;
       }
       bar.innerHTML = `
-        <div class="text-[11px] font-extrabold text-zinc-700 mb-1.5">🧾 Recent Bills (Tap to Edit or Print):</div>
+        <div class="text-[11px] font-extrabold text-zinc-700 mb-1.5">🧾 Recent Bills (Multiple Edit within 5 Hrs • Delete &amp; Restock):</div>
         <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           ${recent.map(o => `
-            <div class="px-2.5 py-1.5 rounded-xl bg-white border border-zinc-200 flex items-center gap-2 shrink-0 text-[11px]">
+            <div class="px-2.5 py-1.5 rounded-xl bg-white border border-zinc-200 flex items-center gap-1.5 shrink-0 text-[11px]">
               <button type="button" onclick="showOrderReceiptById('${o.orderId}')" class="font-extrabold text-zinc-900 hover:underline">${o.orderId}</button>
               <span class="text-emerald-700 font-bold">Rs. ${(Number(o.totalAmount) || 0).toLocaleString()}</span>
               <button type="button" onclick="startEditingSavedOrder('${o.orderId}')" class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-extrabold">✏️ Edit</button>
+              <button type="button" onclick="counterDeleteSavedBill('${o.orderId}')" class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-extrabold">🗑️ Del</button>
             </div>
           `).join('')}
         </div>
@@ -2996,10 +3195,18 @@
     function startEditingSavedOrder(orderId) {
       const idx = (appState.orders || []).findIndex(o => o.orderId === orderId);
       if (idx === -1) return;
-      if (editingSavedOrderOriginal) {
-        deductStockForOrder(editingSavedOrderOriginal);
-      }
       const ord = appState.orders[idx];
+      const perm = canCounterBoyModifyOrder(ord);
+      if (!perm.allowed) {
+        showToast(perm.reason, '⏳');
+        return;
+      }
+      if (editingSavedOrderOriginal) {
+        const prevRestored = JSON.parse(JSON.stringify(editingSavedOrderOriginal));
+        appState.orders = appState.orders.filter(o => o && o.orderId !== prevRestored.orderId);
+        appState.orders.unshift(prevRestored);
+        deductStockForOrder(prevRestored);
+      }
       editingSavedOrderOriginal = JSON.parse(JSON.stringify(ord));
       reverseStockForOrder(ord);
       appState.orders.splice(idx, 1);
@@ -3026,15 +3233,46 @@
       if (banner) {
         banner.classList.remove('hidden');
         banner.innerHTML = `
-          <span>Editing <strong>${ord.orderId}</strong> — purana stock wapis jama ho chuka hai</span>
+          <span>Editing <strong>${ord.orderId}</strong> (Multiple edits allowed within 5 hrs • Stock restored while editing)</span>
           <button type="button" onclick="clearCurrentCart()" class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-extrabold">Cancel Edit</button>
         `;
       }
 
-      saveState(false);
+      saveState(true);
       renderPosTab();
       renderStockTab();
       showToast(`Bill ${ord.orderId} edit mode mein khul gaya`, '✏️');
+    }
+
+    function counterDeleteSavedBill(orderId) {
+      const idx = (appState.orders || []).findIndex(o => o.orderId === orderId);
+      if (idx === -1) return;
+      const ord = appState.orders[idx];
+      const perm = canCounterBoyModifyOrder(ord);
+      if (!perm.allowed) {
+        showToast(perm.reason, '⏳');
+        return;
+      }
+      reverseStockForOrder(ord);
+      if (!Array.isArray(appState.deletedOrderIds)) appState.deletedOrderIds = [];
+      if (!appState.deletedOrderIds.includes(String(ord.orderId))) appState.deletedOrderIds.push(String(ord.orderId));
+      if (ord.id && !appState.deletedOrderIds.includes(String(ord.id))) appState.deletedOrderIds.push(String(ord.id));
+      appState.orders.splice(idx, 1);
+
+      const itemsDesc = (ord.items || []).map(i => `${i.qty}x ${i.name}`).join(', ') || 'No items';
+      const delSummary = `DELETED Bill ${ord.orderId} • Amount Rs. ${(Number(ord.totalAmount) || 0).toLocaleString()} (${ord.paymentMode || 'Cash'}) • Items Restocked: ${itemsDesc}${ord.customerName ? ` • Customer: ${ord.customerName}` : ''}`;
+      appState.billEditLogs.unshift({
+        id: 'LOG-' + Date.now(),
+        orderId: ord.orderId,
+        newSummary: delSummary
+      });
+      recordCounterChange('Deleted Bill', delSummary);
+
+      saveState(true);
+      enqueueSharedRecord('ORDER_DELETED', { orderId: ord.orderId, totalAmount: ord.totalAmount }, true);
+      renderAllTabs();
+      if (ownerUnlocked) renderOwnerDashboard();
+      showToast(`Bill ${ord.orderId} delete ho gaya, items restock aur sale deduct ho gayi!`, '🗑️');
     }
 
     function buildOrderObjectFromCurrentCart(orderId) {
@@ -3047,6 +3285,8 @@
         dateStr: getTodayStr(),
         timeStr: now.toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' }),
         createdAt: now.toISOString(),
+        createdAtMs: editingSavedOrderOriginal ? getOrderTimestampMs(editingSavedOrderOriginal) : Date.now(),
+        editCount: editingSavedOrderOriginal ? ((Number(editingSavedOrderOriginal.editCount) || 0) + 1) : 0,
         orderType: currentOrderType,
         customerName: String(document.getElementById('customer-name-input')?.value || '').trim(),
         customerPhone: String(document.getElementById('customer-phone-input')?.value || '').trim(),
@@ -3959,6 +4199,7 @@
 
     function renderOwnerDashboard() {
       if (!ownerUnlocked) return;
+      syncPinInputsInOwnerTab();
       const period = document.getElementById('owner-period-filter')?.value || 'year';
       const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
 
@@ -3968,10 +4209,15 @@
       const purchases = (appState.purchases || []).filter(p => p && isDateInPeriod(p.dateStr || getTodayStr(), period));
       const dailyExps = (appState.expenses || []).filter(e => e && isDateInPeriod(e.dateStr || getTodayStr(), period));
       const fixedExps = (appState.ownerFixedExpenses || []).filter(f => f && isDateInPeriod(f.dateStr || getTodayStr(), period));
+      const saleAdjs = (appState.ownerSaleAdjustments || []).filter(a => a && isDateInPeriod(a.dateStr || getTodayStr(), period));
 
-      const totalSales = orders.reduce((s, o) => s + (Number(o.totalAmount) || 0), 0);
-      const cashSales = orders.reduce((s, o) => s + (Number(o.cashPaid) || 0), 0);
-      const acctSales = orders.reduce((s, o) => s + (Number(o.accountPaid) || 0), 0);
+      const adjTotal = saleAdjs.reduce((s, a) => s + (Number(a.amountDelta) || 0), 0);
+      const adjCash = saleAdjs.reduce((s, a) => s + (Number(a.cashDelta) || 0), 0);
+      const adjAcct = saleAdjs.reduce((s, a) => s + (Number(a.accountDelta) || 0), 0);
+
+      const totalSales = orders.reduce((s, o) => s + (Number(o.totalAmount) || 0), 0) + adjTotal;
+      const cashSales = orders.reduce((s, o) => s + (Number(o.cashPaid) || 0), 0) + adjCash;
+      const acctSales = orders.reduce((s, o) => s + (Number(o.accountPaid) || 0), 0) + adjAcct;
 
       const totalPurchases = purchases.reduce((s, p) => s + (Number(p.cost) || 0), 0);
       const totalDailyExp = dailyExps.reduce((s, e) => s + (Number(e.amount) || 0), 0);
