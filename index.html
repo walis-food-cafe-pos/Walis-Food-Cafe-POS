@@ -562,7 +562,7 @@
                 <option value="Shawarma">Shawarma</option><option value="Paratha Roll">Paratha Roll</option><option value="Fried Chicken">Fried Chicken</option>
                 <option value="Snacks">Snacks</option><option value="Pastas">Pastas</option><option value="Sandwich">Sandwich</option><option value="Drinks &amp; Cakes">Drinks &amp; Cakes</option>
               </select>
-              <input type="number" id="new-item-price" required min="1" placeholder="Price (Rs.)" class="px-3 py-2 rounded-xl border border-zinc-300 text-xs font-extrabold" />
+              <input type="number" id="new-item-price" required min="1" placeholder="Price (Rs.)" class="w-full px-3 py-2 rounded-xl border border-zinc-300 text-xs font-extrabold" />
             </div>
             <input type="url" id="new-item-image-url" placeholder="Custom Image URL (Optional)" class="w-full px-3 py-2 rounded-xl border border-zinc-300 text-xs" />
             <select id="new-item-recipe-ing" class="w-full px-2.5 py-2 rounded-xl border border-zinc-300 text-xs font-bold bg-white"></select>
@@ -774,7 +774,13 @@
             <span class="text-xs font-bold text-zinc-500">Total Gross Sales</span>
             <div id="kpi-total-sales" class="text-2xl font-extrabold mt-1">Rs. 0</div>
             <div class="text-[11px] text-zinc-500 mt-1">Cash: <strong id="kpi-cash-sales">Rs. 0</strong> • Account: <strong id="kpi-acct-sales">Rs. 0</strong></div>
-            <div id="owner-bill-payments-breakdown" class="mt-2.5 pt-2 border-t border-zinc-100 space-y-1 text-[11px]"></div>
+            <details id="owner-bill-payments-dropdown" class="mt-2.5 pt-2 border-t border-zinc-100 text-[11px]">
+              <summary class="cursor-pointer font-extrabold text-zinc-700 hover:text-zinc-950 select-none flex items-center justify-between">
+                <span>▾ Cash / Account / Pending Bills List</span>
+                <span id="owner-bill-payments-count" class="text-[10px] text-zinc-500 font-bold">0 Bills</span>
+              </summary>
+              <div id="owner-bill-payments-breakdown" class="mt-2 space-y-1"></div>
+            </details>
           </div>
           <div class="bg-white rounded-2xl p-4 border border-zinc-200">
             <span class="text-xs font-bold text-zinc-500">Stock Purchases + All Expenses</span>
@@ -5062,6 +5068,9 @@
       const totalSales = orders.reduce((s, o) => s + (Number(o.totalAmount) || 0), 0) + adjTotal;
       const cashSales = orders.reduce((s, o) => s + getOrderCashContribution(o), 0) + collectedPendingCash + adjCash;
       const acctSales = orders.reduce((s, o) => s + getOrderAccountContribution(o), 0) + adjAcct;
+
+      const countEl = document.getElementById('owner-bill-payments-count');
+      if (countEl) countEl.textContent = `${orders.length} Bill${orders.length === 1 ? '' : 's'}`;
 
       const breakdownBox = document.getElementById('owner-bill-payments-breakdown');
       if (breakdownBox) {
