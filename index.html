@@ -3568,10 +3568,12 @@
       const totalAmount = subtotalAmount + delCharges;
       updateSplitPaymentSummary();
       const now = new Date();
+      const nonCashTotal = Math.max(0, Number(accountPaidAmount) || 0) + Math.max(0, Number(pendingDueAmount) || 0);
+      const effectiveCashPaid = Math.max(0, Math.min(Number(cashPaidAmount) || 0, Math.max(0, totalAmount - nonCashTotal)));
       const prevCashPaid = Number(editingSavedOrderOriginal?.cashPaid) || 0;
       const collectedCashDuringEdit = editingSavedOrderOriginal
-        ? Math.max(0, Number((cashPaidAmount - prevCashPaid).toFixed(2)))
-        : cashPaidAmount;
+        ? Math.max(0, Number((effectiveCashPaid - prevCashPaid).toFixed(2)))
+        : effectiveCashPaid;
       return {
         id: orderId,
         orderId,
@@ -3589,12 +3591,28 @@
         deliveryCharges: delCharges,
         totalAmount,
         paymentMode: currentPaymentMode,
-        cashPaid: cashPaidAmount,
+        cashPaid: effectiveCashPaid,
         collectedCash: collectedCashDuringEdit,
         accountPaid: accountPaidAmount,
         pendingAmount: pendingDueAmount,
         status: 'Completed'
       };
+    }
+
+    function getOrderCashContribution(orderObj) {
+      if (!orderObj) return 0;
+      const total = Math.max(0, Number(orderObj.totalAmount) || 0);
+      const acct = Math.max(0, Number(orderObj.accountPaid) || 0);
+      const pend = Math.max(0, Number(orderObj.pendingAmount) || 0);
+      const rawCash = Math.max(0, Number(orderObj.cashPaid) || 0);
+      const maxCashForOrder = Math.max(0, total - acct - pend);
+      const normalizedCash = rawCash > 0 ? Math.min(rawCash, maxCashForOrder || rawCash) : 0;
+
+      if (typeof orderObj.collectedCash === 'number') {
+        const col = Math.max(0, Number(orderObj.collectedCash) || 0);
+        return Math.min(col, normalizedCash || col);
+      }
+      return normalizedCash;
     }
 
     function getOrderCashContribution(orderObj) {
