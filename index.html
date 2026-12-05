@@ -3622,8 +3622,8 @@
       const prevAccountPaid = Number(prevOrder?.accountPaid) || 0;
       const prevPendingAmount = Number(prevOrder?.pendingAmount) || 0;
 
-      // Bill edit/save hone par cash aur account payment ka exact delta calculate karein
-      // taake payment kam ya zyada karne ya pending settle karne par Cash / Account sale sahi adjust ho
+      // Edit karne par cash aur account payment ka exact delta calculate karein
+      // taake payment kam ya zyada karne ya pending settle karne par Cash / Account sale sahi jumma ho
       let collectedCashDuringEdit = effectiveCashPaid;
       let collectedAccountDuringEdit = effectiveAccountPaid;
       if (prevOrder) {
@@ -3652,9 +3652,9 @@
       return {
         id: orderId,
         orderId,
-        dateStr: todayStr,
-        timeStr: now.toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' }),
-        createdAt: now.toISOString(),
+        dateStr: prevOrder?.dateStr || todayStr,
+        timeStr: prevOrder?.timeStr || now.toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' }),
+        createdAt: prevOrder?.createdAt || now.toISOString(),
         createdAtMs: prevOrder ? getOrderTimestampMs(prevOrder) : Date.now(),
         editCount: prevOrder ? ((Number(prevOrder.editCount) || 0) + 1) : 0,
         orderType: currentOrderType,
@@ -3685,7 +3685,9 @@
       const normalizedCash = rawCash > 0 ? Math.min(rawCash, maxCashForOrder || rawCash) : 0;
 
       if (typeof orderObj.collectedCash === 'number') {
-        return Number(orderObj.collectedCash) || 0;
+        const colCash = Number(orderObj.collectedCash) || 0;
+        if (normalizedCash === 0 && colCash < 0) return colCash;
+        return colCash;
       }
       return normalizedCash;
     }
