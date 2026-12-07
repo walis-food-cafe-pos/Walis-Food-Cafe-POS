@@ -402,7 +402,12 @@
                 <label class="text-xs font-extrabold text-amber-900 block">1. Previous Shift / Day Counter Cash (Rs.)</label>
                 <span id="prev-cash-lock-hint" class="text-[11px] text-amber-700">Pichli shift ke closing currency notes ka cash (Locked for Counter Boy)</span>
               </div>
-              <input type="number" id="prev-day-cash-input" oninput="savePrevDayCash()" placeholder="0" class="w-full sm:w-36 px-3 py-2 rounded-xl border border-amber-300 bg-white font-extrabold text-right disabled:bg-zinc-100 disabled:text-zinc-500 disabled:cursor-not-allowed" />
+              <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+                <input type="number" id="prev-day-cash-input" oninput="savePrevDayCash()" placeholder="0" class="w-full sm:w-36 px-3 py-2 rounded-xl border border-amber-300 bg-white font-extrabold text-right disabled:bg-zinc-100 disabled:text-zinc-500 disabled:cursor-not-allowed" />
+                <button type="button" id="owner-edit-prev-cash-btn" onclick="ownerPromptEditPrevDayCash()" class="hidden px-2.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-extrabold text-xs shrink-0">
+                  ✏️ Edit
+                </button>
+              </div>
             </div>
 
             <div id="counter-cash-calculation-box" class="space-y-2 text-sm bg-zinc-50 p-4 rounded-2xl border border-zinc-200">
@@ -961,6 +966,35 @@
             <span id="owner-pending-summary-badge" class="px-3 py-1 rounded-xl bg-rose-100 text-rose-800 text-xs font-extrabold">Pending Total: Rs. 0</span>
           </div>
           <div id="owner-pending-verification-list" class="space-y-2 max-h-[40vh] overflow-y-auto"></div>
+        </div>
+
+        <!-- Owner Previous Day / Shift Counter Cash Quick Editor -->
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-amber-200 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base font-extrabold text-zinc-900">🧾 Previous Day / Shift Counter Cash Editor (Owner)</h3>
+              <p class="text-xs text-zinc-500">Kisi bhi date ya pichle din ka counter cash yahan se direct edit karein — Daily Cash tab bhi turant update hoga</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-xl bg-amber-100 text-amber-950 text-xs font-extrabold">Owner Only</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end bg-amber-50/60 p-3 rounded-2xl border border-amber-200">
+            <div class="sm:col-span-4">
+              <label class="block text-[11px] font-extrabold text-zinc-700 mb-1">📅 Select Date</label>
+              <input type="date" id="owner-prev-cash-date" onchange="syncOwnerPrevCashDateInput()"
+                class="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white text-xs font-extrabold text-zinc-900" />
+            </div>
+            <div class="sm:col-span-5">
+              <label class="block text-[11px] font-extrabold text-zinc-700 mb-1">💵 Previous Day / Shift Counter Cash (Rs.)</label>
+              <input type="number" id="owner-prev-cash-amount" min="0" placeholder="0"
+                class="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white text-xs sm:text-sm font-extrabold text-zinc-900" />
+            </div>
+            <div class="sm:col-span-3">
+              <button type="button" onclick="ownerSavePrevCashForDate()"
+                class="w-full py-2 px-3 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-amber-400 font-extrabold text-xs sm:text-sm shadow">
+                💾 Save Prev Cash
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -3551,91 +3585,76 @@
     function addExtraItemToDealLine() {
       const line = customizingDealCartIdx !== null ? currentCart[customizingDealCartIdx] : null;
       if (!line) return;
-      const ingId = document.getElementById('deal-extra-ing-select')?.value;
-      const qty = Math.max(0.01, Number(document.getElementById('deal-extra-ing-qty')?.value) || 1);
-      if (!ingId) return;
-      if (!Array.isArray(line.customRecipe)) {
-        line.customRecipe = JSON.parse(JSON.stringify(line.recipe || []));
-      }
-      const existing = line.customRecipe.find(x => x.ingId === ingId && !x.parcelOnly);
-      if (existing) {
-        existing.qty = Number(((Number(existing.qty) || 0) + qty).toFixed(2));
-      } else {
-        line.customRecipe.push({ ingId, qty });
-      }
-      renderDealItemsModalList();
-      renderCart();
-    }
+    function buildOrderDetailedEditSummary(oldOrd, newOrd) {
+      const changes = [];
+      const oldItems = Array.isArray(oldOrd?.items) ? oldOrd.items : [];
+      const newItems = Array.isArray(newOrd?.items) ? newOrd.items : [];
 
-    function applyDealModalUnitPrice(val) {
-      const line = customizingDealCartIdx !== null ? currentCart[customizingDealCartIdx] : null;
-      if (!line) return;
-      line.unitPrice = Math.max(0, Number(val) || 0);
-      updateDealPriceDiffBadge(document.getElementById('deal-price-diff-badge'), line);
-      renderCart();
-      reconcilePaymentSplitWithNewTotal(getCartBillTotal());
-    }
+      const oldMap = new Map();
+      oldItems.forEach(i => {
+        const k = String(i.name || '').trim();
+        const prev = oldMap.get(k) || { name: k, qty: 0, unitPrice: Number(i.unitPrice) || 0, reason: i.priceAdjustReason || '' };
+        prev.qty += Number(i.qty) || 1;
+        prev.unitPrice = Number(i.unitPrice) || 0;
+        if (i.priceAdjustReason) prev.reason = i.priceAdjustReason;
+        oldMap.set(k, prev);
+      });
 
-    function nudgeDealModalUnitPrice(delta) {
-      const line = customizingDealCartIdx !== null ? currentCart[customizingDealCartIdx] : null;
-      if (!line) return;
-      const nextVal = Math.max(0, (Number(line.unitPrice) || 0) + Number(delta || 0));
-      const inp = document.getElementById('deal-modal-unit-price');
-      if (inp) inp.value = nextVal;
-      applyDealModalUnitPrice(nextVal);
-    }
+      const newMap = new Map();
+      newItems.forEach(i => {
+        const k = String(i.name || '').trim();
+        const prev = newMap.get(k) || { name: k, qty: 0, unitPrice: Number(i.unitPrice) || 0, reason: i.priceAdjustReason || '' };
+        prev.qty += Number(i.qty) || 1;
+        prev.unitPrice = Number(i.unitPrice) || 0;
+        if (i.priceAdjustReason) prev.reason = i.priceAdjustReason;
+        newMap.set(k, prev);
+      });
 
-    function resetDealModalUnitPrice() {
-      const line = customizingDealCartIdx !== null ? currentCart[customizingDealCartIdx] : null;
-      if (!line) return;
-      const std = Number(line.basePrice ?? line.unitPrice ?? 0);
-      const inp = document.getElementById('deal-modal-unit-price');
-      if (inp) inp.value = std;
-      applyDealModalUnitPrice(std);
-    }
-
-    function resetDealLineContentsToDefault() {
-      const line = customizingDealCartIdx !== null ? currentCart[customizingDealCartIdx] : null;
-      if (!line) return;
-      line.customRecipe = null;
-      resetDealModalUnitPrice();
-      renderDealItemsModalList();
-      renderCart();
-    }
-
-    function closeDealItemsModal() {
-      const line = customizingDealCartIdx !== null ? currentCart[customizingDealCartIdx] : null;
-      if (line) {
-        const base = Number(line.basePrice ?? line.unitPrice ?? 0);
-        const cur = Number(line.unitPrice ?? 0);
-        const reasonText = String(document.getElementById('deal-reduce-reason-input')?.value || line.priceAdjustReason || '').trim();
-        if (cur < base && !ownerUnlocked && !reasonText) {
-          showToast('Deal ki price kum karne ki wajah (Reason) likhna zaroori hai!', '⚠️');
-          document.getElementById('deal-reduce-reason-input')?.focus();
-          return;
+      newMap.forEach((nItem, k) => {
+        const oItem = oldMap.get(k);
+        if (!oItem) {
+          changes.push(`Added ${nItem.qty}x ${nItem.name} (@ Rs.${nItem.unitPrice})`);
+        } else {
+          if (oItem.qty !== nItem.qty) {
+            changes.push(`${nItem.name} qty: ${oItem.qty} → ${nItem.qty}`);
+          }
+          if (oItem.unitPrice !== nItem.unitPrice) {
+            const rPart = nItem.reason ? ` [Reason: ${nItem.reason}]` : '';
+            changes.push(`${nItem.name} price: Rs.${oItem.unitPrice} → Rs.${nItem.unitPrice}${rPart}`);
+          }
         }
-        if (cur !== base) {
-          const activeBillId = editingSavedOrderOriginal ? editingSavedOrderOriginal.orderId : `WFC-${appState.nextOrderNumber}`;
-          const actor = ownerUnlocked ? 'Owner' : 'Counter Boy';
-          line.priceAdjustReason = reasonText;
-          line.priceAdjustedBy = actor;
-          const logMsg = `[${activeBillId}] ${actor} adjusted Deal "${line.name}" price: Rs. ${base} → Rs. ${cur}${reasonText ? ` • Reason: "${reasonText}"` : ''}`;
-          appState.billEditLogs.unshift({
-            id: 'LOG-' + Date.now(),
-            orderId: activeBillId,
-            newSummary: logMsg,
-            reason: reasonText
-          });
-          recordCounterChange('Deal Price Adjusted', logMsg);
-          saveState(true);
+      });
+
+      oldMap.forEach((oItem, k) => {
+        if (!newMap.has(k)) {
+          changes.push(`Removed ${oItem.qty}x ${oItem.name}`);
         }
-      }
-      customizingDealCartIdx = null;
-      const modal = document.getElementById('deal-items-modal');
-      if (modal) {
-        modal.classList.add('hidden');
-        modal.classList.remove('flex');
-      }
+      });
+
+      const oldDel = Number(oldOrd?.deliveryCharges) || 0;
+      const newDel = Number(newOrd?.deliveryCharges) || 0;
+      if (oldDel !== newDel) changes.push(`Delivery: Rs.${oldDel} → Rs.${newDel}`);
+
+      const oldType = oldOrd?.orderType || 'Service';
+      const newType = newOrd?.orderType || 'Service';
+      if (oldType !== newType) changes.push(`Type: ${oldType} → ${newType}`);
+
+      const oldCash = getOrderCashContribution(oldOrd || {});
+      const newCash = getOrderCashContribution(newOrd || {});
+      const oldAcct = getOrderAccountContribution(oldOrd || {});
+      const newAcct = getOrderAccountContribution(newOrd || {});
+      const oldPend = Math.max(0, Number(oldOrd?.pendingAmount) || 0);
+      const newPend = Math.max(0, Number(newOrd?.pendingAmount) || 0);
+
+      if (oldCash !== newCash) changes.push(`Cash: Rs.${oldCash} → Rs.${newCash}`);
+      if (oldAcct !== newAcct) changes.push(`Account: Rs.${oldAcct} → Rs.${newAcct}`);
+      if (oldPend !== newPend) changes.push(`Pending: Rs.${oldPend} → Rs.${newPend}`);
+
+      const oldTot = Number(oldOrd?.totalAmount) || 0;
+      const newTot = Number(newOrd?.totalAmount) || 0;
+      if (oldTot !== newTot) changes.push(`Total: Rs.${oldTot} → Rs.${newTot}`);
+
+      return changes.length ? changes.join(' | ') : `Bill re-saved (Total Rs.${newTot})`;
     }
 
     /* Collapsible / Hidden-by-Default Previous Bills List for Counter Boy */
@@ -3683,7 +3702,7 @@
       bar.innerHTML = `
         <div class="space-y-1.5">
           <div class="flex items-center justify-between gap-2 flex-wrap">
-            <span class="text-[11px] font-extrabold text-zinc-700">🧾 Saved Bills (${allSavedBills.length}) — Tap Edit to modify or Delete:</span>
+            <span class="text-[11px] font-extrabold text-zinc-700">🧾 Saved Bills (${allSavedBills.length}) — Cash / Account / Pending status &amp; Edit:</span>
             <div class="flex items-center gap-1.5">
               <input type="text" id="recent-bills-filter-input" value="${prevFilter.replace(/"/g, '&quot;')}"
                 oninput="renderRecentCounterBillsBar()" placeholder="Bill # / Name / Phone..."
@@ -3694,25 +3713,40 @@
               </button>
             </div>
           </div>
-          <div class="max-h-48 overflow-y-auto space-y-1.5 pr-1 pt-1 border-t border-zinc-200">
+          <div class="max-h-56 overflow-y-auto space-y-1.5 pr-1 pt-1 border-t border-zinc-200">
             ${filtered.map(o => {
               const modCheck = canCounterBoyModifyOrder(o);
               const lockTitle = modCheck.allowed ? 'Edit Bill' : `Locked (${modCheck.reason})`;
+              const cAmt = getOrderCashContribution(o);
+              const aAmt = getOrderAccountContribution(o);
+              const pAmt = Math.max(0, Number(o.pendingAmount) || 0);
+              const statusBadges = [];
+              if (cAmt > 0) statusBadges.push(`<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-extrabold">Cash: Rs.${cAmt.toLocaleString()}</span>`);
+              if (aAmt > 0) statusBadges.push(`<span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-extrabold">Account: Rs.${aAmt.toLocaleString()}</span>`);
+              if (pAmt > 0) statusBadges.push(`<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-extrabold">Pending: Rs.${pAmt.toLocaleString()}</span>`);
+              if (!statusBadges.length) statusBadges.push(`<span class="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 font-extrabold">${o.paymentMethod || 'Cash'}</span>`);
+
               return `
                 <div class="p-2 rounded-xl bg-white border border-zinc-200 flex items-center justify-between gap-2 text-[11px]">
                   <div class="min-w-0">
-                    <div class="font-extrabold text-zinc-900">
+                    <div class="font-extrabold text-zinc-900 flex items-center gap-1.5 flex-wrap">
                       <button type="button" onclick="openSavedOrderReceipt('${o.orderId}')" class="hover:underline">${o.orderId}</button>
                       <span class="text-[10px] font-semibold text-zinc-500">(${o.dateStr || ''} ${o.timeStr || ''})</span>
+                      ${pAmt > 0 ? '<span class="px-1.5 py-0.2 rounded bg-rose-600 text-white text-[9px] font-extrabold">PENDING</span>' : ''}
                     </div>
                     <div class="text-[10px] text-zinc-600 truncate">${(o.items || []).map(i => `${i.qty}x ${i.name}`).join(', ')}</div>
+                    <div class="flex items-center gap-1 flex-wrap mt-1 text-[10px]">
+                      ${statusBadges.join('')}
+                    </div>
                   </div>
-                  <div class="flex items-center gap-1.5 shrink-0">
-                    <span class="font-extrabold text-emerald-700">Rs. ${(Number(o.totalAmount) || 0).toLocaleString()}</span>
-                    <button type="button" onclick="loadOrderIntoPosForEdit('${o.orderId}')" title="${lockTitle}"
-                      class="px-2 py-0.5 rounded ${modCheck.allowed ? 'bg-amber-100 text-amber-900 hover:bg-amber-200' : 'bg-zinc-100 text-zinc-400'} font-extrabold text-[10px]">${modCheck.allowed ? 'Edit' : '🔒'}</button>
-                    <button type="button" onclick="requestDeleteSavedOrder('${o.orderId}')" title="Delete Bill"
-                      class="px-2 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 font-extrabold text-[10px]">Del</button>
+                  <div class="flex flex-col items-end gap-1 shrink-0">
+                    <span class="font-extrabold text-zinc-950">Rs. ${(Number(o.totalAmount) || 0).toLocaleString()}</span>
+                    <div class="flex items-center gap-1">
+                      <button type="button" onclick="loadOrderIntoPosForEdit('${o.orderId}')" title="${lockTitle}"
+                        class="px-2 py-0.5 rounded ${modCheck.allowed ? 'bg-amber-100 text-amber-900 hover:bg-amber-200' : 'bg-zinc-100 text-zinc-400'} font-extrabold text-[10px]">${modCheck.allowed ? 'Edit' : '🔒'}</button>
+                      <button type="button" onclick="requestDeleteSavedOrder('${o.orderId}')" title="Delete Bill"
+                        class="px-2 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 font-extrabold text-[10px]">Del</button>
+                    </div>
                   </div>
                 </div>
               `;
@@ -3939,10 +3973,26 @@
 
       if (!isEditing) {
         appState.nextOrderNumber = (Number(appState.nextOrderNumber) || 1001) + 1;
-        recordCounterChange('Bill Created', `Created ${orderId} for Rs. ${total.toLocaleString()} (${currentPaymentMode})`);
+        recordCounterChange('Bill Created', `Created ${orderId} for Rs. ${total.toLocaleString()} (Cash: Rs.${cashPaidAmount.toLocaleString()}, Acct: Rs.${accountPaidAmount.toLocaleString()}, Pending: Rs.${pendingDueAmount.toLocaleString()})`);
       } else {
-        const msg = `Updated ${orderId}: Rs. ${(Number(editingSavedOrderOriginal.totalAmount) || 0).toLocaleString()} → Rs. ${total.toLocaleString()}`;
-        appState.billEditLogs.unshift({ id: 'LOG-' + Date.now(), orderId, newSummary: msg });
+        const detailedChanges = buildOrderDetailedEditSummary(editingSavedOrderOriginal, newOrder);
+        const msg = `${orderId} Edited: ${detailedChanges}`;
+        if (!Array.isArray(newOrder.editDetailsHistory)) {
+          newOrder.editDetailsHistory = Array.isArray(editingSavedOrderOriginal?.editDetailsHistory)
+            ? [...editingSavedOrderOriginal.editDetailsHistory]
+            : [];
+        }
+        newOrder.editDetailsHistory.unshift({
+          editedAt: now.toLocaleString('en-PK', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+          by: ownerUnlocked ? 'Owner' : 'Counter Boy',
+          summary: detailedChanges
+        });
+        appState.billEditLogs.unshift({
+          id: 'LOG-' + Date.now(),
+          orderId,
+          timeLabel: now.toLocaleString('en-PK', { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' }),
+          newSummary: msg
+        });
         recordCounterChange('Bill Edited', msg);
       }
 
@@ -4198,9 +4248,13 @@
 
       const prevInp = document.getElementById('prev-day-cash-input');
       const prevLockHint = document.getElementById('prev-cash-lock-hint');
+      const editPrevBtn = document.getElementById('owner-edit-prev-cash-btn');
       if (prevInp) {
         prevInp.value = meta.prevDayCash || 0;
         prevInp.disabled = !ownerUnlocked;
+      }
+      if (editPrevBtn) {
+        editPrevBtn.classList.toggle('hidden', !ownerUnlocked);
       }
       if (prevLockHint) {
         prevLockHint.textContent = ownerUnlocked
@@ -4304,12 +4358,67 @@
       if (ownerUnlocked) renderOwnerDashboard();
     }
 
-    function updateNoteCount(dStr, denom, val) {
-      if (isHistoricalCashShiftDate(dStr)) {
-        showToast('Pichli shift ke notes lock hain — aap sirf active shift ke notes likh sakte hain!', '🔒');
-        renderCashTab();
+    function ownerPromptEditPrevDayCash() {
+      if (!ownerUnlocked) {
+        showToast('Sirf Owner previous day counter cash edit kar sakta hai!', '🔒');
         return;
       }
+      const dStr = document.getElementById('cash-tab-date')?.value || getTodayStr();
+      const meta = ensureDayMeta(dStr);
+      const curVal = Number(meta.prevDayCash) || 0;
+      const entered = prompt(`Enter Previous Day / Shift Counter Cash for ${dStr} (Rs.):`, String(curVal));
+      if (entered === null) return;
+      const parsed = Number(entered);
+      if (Number.isNaN(parsed) || parsed < 0) {
+        showToast('Valid cash amount likhein!', '⚠️');
+        return;
+      }
+      meta.prevDayCash = parsed;
+      if (curVal !== parsed) {
+        recordCounterChange('Prev Cash Updated', `Owner changed Previous Day/Shift Cash (${dStr}): Rs. ${curVal.toLocaleString()} → Rs. ${parsed.toLocaleString()}`);
+      }
+      saveState(true);
+      renderCashTab();
+      renderOwnerDashboard();
+      showToast(`Previous Cash (${dStr}) updated to Rs. ${parsed.toLocaleString()}!`, '✅');
+    }
+
+    function syncOwnerPrevCashDateInput() {
+      if (!ownerUnlocked) return;
+      const dateEl = document.getElementById('owner-prev-cash-date');
+      const amtEl = document.getElementById('owner-prev-cash-amount');
+      if (!dateEl || !amtEl) return;
+      if (!dateEl.value) {
+        const yesterday = new Date();
+        yesterday.setDate(yesterday.getDate() - 1);
+        dateEl.value = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${String(yesterday.getDate()).padStart(2, '0')}`;
+      }
+      const meta = ensureDayMeta(dateEl.value);
+      if (document.activeElement !== amtEl) {
+        amtEl.value = Number(meta.prevDayCash) || 0;
+      }
+    }
+
+    function ownerSavePrevCashForDate() {
+      if (!ownerUnlocked) {
+        showToast('Sirf Owner previous day counter cash edit kar sakta hai!', '🔒');
+        return;
+      }
+      const dateEl = document.getElementById('owner-prev-cash-date');
+      const amtEl = document.getElementById('owner-prev-cash-amount');
+      const dStr = dateEl?.value || getTodayStr();
+      const newVal = Math.max(0, Number(amtEl?.value) || 0);
+      const meta = ensureDayMeta(dStr);
+      const oldVal = Number(meta.prevDayCash) || 0;
+      meta.prevDayCash = newVal;
+      if (oldVal !== newVal) {
+        recordCounterChange('Prev Cash Updated', `Owner set Previous Day/Shift Cash (${dStr}): Rs. ${oldVal.toLocaleString()} → Rs. ${newVal.toLocaleString()}`);
+      }
+      saveState(true);
+      renderCashTab();
+      renderOwnerDashboard();
+      showToast(`Previous Cash for ${dStr} saved: Rs. ${newVal.toLocaleString()}!`, '💾');
+    }
       const meta = ensureDayMeta(dStr);
       const oldCount = Number(meta.notes?.[denom]) || 0;
       const newCount = Math.max(0, parseInt(val, 10) || 0);
@@ -5145,6 +5254,7 @@
     function renderOwnerDashboard() {
       if (!ownerUnlocked) return;
       syncPinInputsInOwnerTab();
+      syncOwnerPrevCashDateInput();
       renderLowStockAlertCard();
       const period = document.getElementById('owner-period-filter')?.value || 'year';
       const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
@@ -5340,6 +5450,20 @@
         const custInfo = (o.customerName || o.customerPhone)
           ? `<div class="text-[10px] text-sky-800 font-bold">👤 ${o.customerName || ''} ${o.customerPhone ? `(${o.customerPhone})` : ''}</div>`
           : '';
+        const editHistoryItems = Array.isArray(o.editDetailsHistory) ? o.editDetailsHistory : [];
+        const fallbackBillLogs = (appState.billEditLogs || [])
+          .filter(l => String(l.orderId || '') === String(o.orderId || ''))
+          .map(l => ({ editedAt: l.timeLabel || '', by: 'Counter Boy', summary: l.newSummary || '' }));
+        const allBillEdits = editHistoryItems.length ? editHistoryItems : fallbackBillLogs;
+        const editDetailsHtml = allBillEdits.length
+          ? `<div class="mt-1 p-1.5 rounded-lg bg-amber-50 border border-amber-200 space-y-0.5 text-[10px] text-amber-950">
+              <div class="font-extrabold">✏️ Edits Kiya Gaya (${o.editCount || allBillEdits.length}x):</div>
+              ${allBillEdits.map(ed => `<div>• <strong>${ed.by || 'Counter Boy'}</strong>${ed.editedAt ? ` (${ed.editedAt})` : ''}: ${ed.summary}</div>`).join('')}
+            </div>`
+          : '';
+        const cAmt = getOrderCashContribution(o);
+        const aAmt = getOrderAccountContribution(o);
+        const pAmt = Math.max(0, Number(o.pendingAmount) || 0);
         return `
           <tr>
             <td class="py-2 px-3 font-extrabold text-zinc-900 text-xs">${o.orderId}</td>
@@ -5348,9 +5472,14 @@
               ${custInfo}
               <div>${(o.items || []).map(i => `${i.qty}x ${i.name}`).join(', ')}</div>
               ${reasonNotes ? `<div class="text-[10px] text-rose-700 font-extrabold mt-0.5">⚠️ Reason: ${reasonNotes}</div>` : ''}
-              ${o.editCount > 0 ? `<span class="text-[10px] font-bold text-amber-700">Edited ${o.editCount}x</span>` : ''}
+              ${editDetailsHtml}
             </td>
-            <td class="py-2 px-3 text-center text-xs font-bold">${o.paymentMethod}</td>
+            <td class="py-2 px-3 text-center text-xs font-bold">
+              <div>${o.paymentMethod}</div>
+              <div class="text-[10px] font-semibold text-zinc-600 mt-0.5">
+                C: Rs.${cAmt.toLocaleString()} | A: Rs.${aAmt.toLocaleString()} | P: Rs.${pAmt.toLocaleString()}
+              </div>
+            </td>
             <td class="py-2 px-3 text-right text-xs">
               <div class="font-extrabold">Rs. ${(Number(o.totalAmount) || 0).toLocaleString()}</div>
               <div class="inline-flex items-center gap-1 mt-1">
