@@ -384,8 +384,8 @@
 
             <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 flex items-center justify-between gap-2">
               <div>
-                <span class="text-xs font-extrabold text-emerald-950 block">🕒 Current Shift Total Cash Sale (11 AM – 1:30 AM)</span>
-                <span class="text-[11px] text-emerald-800">Is shift ki total cash sale jo Owner ko deni hai (Counter cash is mein shamil nahi)</span>
+                <span class="text-xs font-extrabold text-emerald-950 block">🕒 Current Shift Total Cash Sale (<span id="counter-shift-window-label">11:00 AM – 01:30 AM</span>)</span>
+                <span class="text-[11px] text-emerald-800">Is shift ki live cash sale (Next day / next shift par automatic Rs. 0 se start hogi)</span>
               </div>
               <span id="counter-shift-cash-sale-total" class="text-lg sm:text-xl font-extrabold text-emerald-700">Rs. 0</span>
             </div>
@@ -4359,6 +4359,14 @@
       const canEditLockedCash = ownerUnlocked || !isHistoricalDate;
 
       const meta = getCashMetaForDate(selDate);
+
+      const shiftRange = getCafeShiftRangeForNow();
+      const shiftWinEl = document.getElementById('counter-shift-window-label');
+      if (shiftWinEl) {
+        const sDay = shiftRange.start.toLocaleDateString('en-PK', { day: '2-digit', month: 'short' });
+        const eDay = shiftRange.end.toLocaleDateString('en-PK', { day: '2-digit', month: 'short' });
+        shiftWinEl.textContent = `${sDay} 11:00 AM – ${eDay} 01:30 AM`;
+      }
 
       const shiftCashEl = document.getElementById('counter-shift-cash-sale-total');
       if (shiftCashEl) shiftCashEl.textContent = `Rs. ${getShiftCashSaleTotal().toLocaleString()}`;
