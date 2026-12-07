@@ -3645,13 +3645,6 @@
       const prevFilter = String(document.getElementById('recent-bills-filter-input')?.value || '');
       const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
       const allSavedBills = getDeduplicatedOrdersByBillNo(appState.orders || [], deletedSet);
-      const totalCashAll = allSavedBills.reduce((s, o) => s + getOrderCashContribution(o), 0);
-      const totalAcctAll = allSavedBills.reduce((s, o) => s + getOrderAccountContribution(o), 0);
-      const totalGrossAll = allSavedBills.reduce((s, o) => s + (Number(o.totalAmount) || 0), 0);
-      const pendingBills = allSavedBills.filter(o => (Number(o.pendingAmount) || 0) > 0);
-      const totalPendingAll = pendingBills.reduce((s, o) => s + (Number(o.pendingAmount) || 0), 0);
-      const activeShift = getCurrentActiveCafeShiftWindow(new Date());
-      const shiftCashAll = getShiftCashSaleTotal(activeShift);
 
       const q = prevFilter.trim().toLowerCase();
       const filteredBills = q
@@ -3669,14 +3662,6 @@
         <div class="flex items-center justify-between gap-2 ${showPreviousBillsPanel ? 'mb-2' : ''} flex-wrap">
           <div class="flex items-center gap-2 flex-wrap">
             <span class="text-[11px] font-extrabold text-zinc-800">🧾 Saved Bills &amp; Khata (${allSavedBills.length})</span>
-            ${ownerUnlocked ? `
-              <span class="px-2 py-0.5 rounded-lg bg-zinc-200 text-zinc-900 text-[10px] font-extrabold">Gross: Rs. ${totalGrossAll.toLocaleString()}</span>
-              <span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">Cash: Rs. ${totalCashAll.toLocaleString()}</span>
-              <span class="px-2 py-0.5 rounded-lg bg-blue-100 text-blue-800 text-[10px] font-extrabold">Acct: Rs. ${totalAcctAll.toLocaleString()}</span>
-              <span class="px-2 py-0.5 rounded-lg bg-rose-100 text-rose-800 text-[10px] font-extrabold">Pending: Rs. ${totalPendingAll.toLocaleString()}</span>
-            ` : `
-              <span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">Current Shift Cash Sale: Rs. ${shiftCashAll.toLocaleString()}</span>
-            `}
           </div>
           <div class="flex items-center gap-1.5 flex-wrap">
             ${showPreviousBillsPanel ? `
@@ -4402,19 +4387,27 @@
 
       const shiftLabelEl = document.getElementById('counter-shift-window-label');
       const shiftCashSaleEl = document.getElementById('counter-shift-cash-sale-total');
+      const shiftCashCardEl = shiftCashSaleEl?.closest('.bg-emerald-50');
       const hideShiftBtn = document.getElementById('counter-hide-shift-cash-btn');
       if (shiftLabelEl) shiftLabelEl.textContent = activeShift.shortLabel;
-      if (hideShiftBtn) {
-        hideShiftBtn.textContent = isCounterShiftCashHidden ? '👁️ Show Cash' : '🙈 Hide Cash';
+      if (shiftCashCardEl) {
+        shiftCashCardEl.classList.toggle('hidden', !ownerUnlocked);
       }
-      if (shiftCashSaleEl) {
-        if (isCounterShiftCashHidden) {
-          shiftCashSaleEl.textContent = '•••••• (Hidden)';
-          shiftCashSaleEl.className = 'text-base sm:text-lg font-extrabold text-emerald-900 tracking-wider';
-        } else {
-          const liveShiftCash = getShiftCashSaleTotal(activeShift);
-          shiftCashSaleEl.textContent = `Rs. ${liveShiftCash.toLocaleString()}`;
-          shiftCashSaleEl.className = 'text-lg sm:text-xl font-extrabold text-emerald-700';
+      if (!ownerUnlocked) {
+        if (shiftCashSaleEl) shiftCashSaleEl.textContent = '••••••';
+      } else {
+        if (hideShiftBtn) {
+          hideShiftBtn.textContent = isCounterShiftCashHidden ? '👁️ Show Cash' : '🙈 Hide Cash';
+        }
+        if (shiftCashSaleEl) {
+          if (isCounterShiftCashHidden) {
+            shiftCashSaleEl.textContent = '•••••• (Hidden)';
+            shiftCashSaleEl.className = 'text-base sm:text-lg font-extrabold text-emerald-900 tracking-wider';
+          } else {
+            const liveShiftCash = getShiftCashSaleTotal(activeShift);
+            shiftCashSaleEl.textContent = `Rs. ${liveShiftCash.toLocaleString()}`;
+            shiftCashSaleEl.className = 'text-lg sm:text-xl font-extrabold text-emerald-700';
+          }
         }
       }
 
@@ -4448,10 +4441,14 @@
 
       const calcPrevEl = document.getElementById('calc-prev-cash');
       const calcSalesEl = document.getElementById('calc-today-cash-sales');
+      const calcSalesRowEl = calcSalesEl?.closest('.flex');
       const calcExpEl = document.getElementById('calc-today-cash-exp');
       const calcRemEl = document.getElementById('calc-expected-cash');
+      if (calcSalesRowEl) {
+        calcSalesRowEl.classList.toggle('hidden', !ownerUnlocked);
+      }
       if (calcPrevEl) calcPrevEl.textContent = `Rs. ${prevCash.toLocaleString()}`;
-      if (calcSalesEl) calcSalesEl.textContent = `Rs. ${todayCashSales.toLocaleString()}`;
+      if (calcSalesEl) calcSalesEl.textContent = ownerUnlocked ? `Rs. ${todayCashSales.toLocaleString()}` : '••••••';
       if (calcExpEl) calcExpEl.textContent = `Rs. ${todayCashExp.toLocaleString()}`;
       if (calcRemEl) calcRemEl.textContent = `Rs. ${remainingCounterCash.toLocaleString()}`;
 
