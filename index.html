@@ -275,7 +275,7 @@
                     <input type="number" id="leftover-pack-qty-input" min="1" step="1" value="1"
                       class="col-span-2 px-2 py-1.5 rounded-lg border border-amber-300 bg-white text-[11px] font-extrabold text-center text-zinc-900" />
                     <button type="button" onclick="addLeftoverPackingToBill()"
-                      class="col-span-3 py-1.5 px-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-amber-400 font-extrabold text-[11px]">
+                      class="col-span-3 py-1.5 px-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-amber-400 font-extrabold text-xs">
                       Deduct
                     </button>
                   </div>
@@ -382,12 +382,19 @@
               <input type="date" id="cash-tab-date" onchange="renderCashTab()" class="px-3 py-1.5 rounded-xl border border-zinc-300 text-xs font-bold" />
             </div>
 
+            <!-- Present Shift Total Cash Sale Card (Privacy Hide/Show for Counter Boy) -->
             <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 flex items-center justify-between gap-2">
-              <div>
-                <span class="text-xs font-extrabold text-emerald-950 block">🕒 Current Shift Total Cash Sale (<span id="counter-shift-window-label">11:00 AM – 01:30 AM</span>)</span>
-                <span class="text-[11px] text-emerald-800">Is shift ki live cash sale (Next day / next shift par automatic Rs. 0 se start hogi)</span>
+              <div class="min-w-0">
+                <span class="text-xs font-extrabold text-emerald-950 block">🕒 Present Shift Total Cash Sale (<span id="counter-shift-window-label">11:00 AM – 01:30 AM</span>)</span>
+                <span class="text-[11px] text-emerald-800 block">Sirf present shift ki cash sale (Baqi total sales hidden)</span>
               </div>
-              <span id="counter-shift-cash-sale-total" class="text-lg sm:text-xl font-extrabold text-emerald-700">Rs. 0</span>
+              <div class="flex items-center gap-2 shrink-0">
+                <span id="counter-shift-cash-sale-total" class="text-lg sm:text-xl font-extrabold text-emerald-700">Rs. 0</span>
+                <button type="button" id="toggle-counter-cash-sale-btn" onclick="toggleCounterShiftCashSaleVisibility()"
+                  class="px-2.5 py-1 rounded-xl bg-white hover:bg-emerald-100 text-emerald-950 border border-emerald-300 text-[11px] font-extrabold shadow-2xs">
+                  🙈 Hide
+                </button>
+              </div>
             </div>
 
             <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -398,9 +405,9 @@
               <input type="number" id="prev-day-cash-input" oninput="savePrevDayCash()" placeholder="0" class="w-full sm:w-36 px-3 py-2 rounded-xl border border-amber-300 bg-white font-extrabold text-right disabled:bg-zinc-100 disabled:text-zinc-500 disabled:cursor-not-allowed" />
             </div>
 
-            <div class="space-y-2 text-sm bg-zinc-50 p-4 rounded-2xl border border-zinc-200">
+            <div id="counter-cash-calculation-box" class="space-y-2 text-sm bg-zinc-50 p-4 rounded-2xl border border-zinc-200">
               <div class="flex justify-between"><span>(+) Previous Shift Counter Cash:</span><strong id="calc-prev-cash">Rs. 0</strong></div>
-              <div class="flex justify-between"><span>(i) Today's Cash Sales (Alag — Hand over to Owner):</span><strong id="calc-today-cash-sales" class="text-emerald-700">Rs. 0</strong></div>
+              <div id="counter-today-cash-sales-row" class="flex justify-between"><span>(i) Present Shift Cash Sale (Alag — Hand over to Owner):</span><strong id="calc-today-cash-sales" class="text-emerald-700">Rs. 0</strong></div>
               <div class="flex justify-between"><span>(-) Today's Cash Expenses &amp; Cash Purchases:</span><strong id="calc-today-cash-exp" class="text-rose-600">Rs. 0</strong></div>
               <div class="pt-2 border-t border-zinc-300 flex justify-between text-base font-extrabold"><span>Remaining Counter Cash (After Expenses):</span><span id="calc-expected-cash">Rs. 0</span></div>
             </div>
@@ -1501,6 +1508,7 @@
     const SESSION_LIVE_STATE_KEY = 'walis_food_cafe_session_live_v1';
     const OFFLINE_QUEUE_KEY = 'walis_food_cafe_offline_queue_v1';
     const CAFE_GATE_VERIFIED_KEY = 'walis_food_cafe_gate_verified_v1';
+    const COUNTER_CASH_HIDDEN_KEY = 'walis_food_cafe_counter_cash_hidden_v1';
     const LIVE_BROADCAST_CHANNEL = 'walis_food_cafe_live_channel_v1';
     const LIVE_WINDOW_NAME_PREFIX = 'WALIS_CAFE_SHARED_STATE_V1::';
     const CURRENT_APP_VERSION = '6.6.9';
@@ -1877,6 +1885,14 @@
     let customizingDealCartIdx = null;
     let lastShownReceiptOrder = null;
     let showPreviousBillsPanel = false;
+    let counterShiftCashHidden = (() => {
+      try {
+        const saved = localStorage.getItem(COUNTER_CASH_HIDDEN_KEY);
+        return saved === null ? false : saved === 'true';
+      } catch (e) {
+        return false;
+      }
+    })();
     let toastTimer = null;
     let lastPushStatus = 'Ready';
     let lastPullStatus = 'Ready';
@@ -3622,26 +3638,13 @@
       }
     }
 
+    /* Collapsible / Hidden-by-Default Previous Bills List for Counter Boy */
     function renderRecentCounterBillsBar() {
       const bar = document.getElementById('recent-counter-bills-bar');
       if (!bar) return;
       const prevFilter = String(document.getElementById('recent-bills-filter-input')?.value || '');
       const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
       const allSavedBills = getDeduplicatedOrdersByBillNo(appState.orders || [], deletedSet);
-      const totalCashAll = allSavedBills.reduce((s, o) => s + getOrderCashContribution(o), 0);
-      const totalAcctAll = allSavedBills.reduce((s, o) => s + getOrderAccountContribution(o), 0);
-      const totalPendAll = allSavedBills.reduce((s, o) => s + (Math.max(0, Number(o.pendingAmount) || 0)), 0);
-      const billBreakdownHtml = allSavedBills.length
-        ? allSavedBills.map(o => {
-            const cAmt = getOrderCashContribution(o);
-            const aAmt = getOrderAccountContribution(o);
-            const pAmt = Math.max(0, Number(o.pendingAmount) || 0);
-            return `<div class="flex items-center justify-between gap-2 text-[10px] py-0.5 border-b border-dashed border-zinc-200 last:border-b-0">
-              <span class="font-extrabold text-zinc-900">${o.orderId}</span>
-              <span class="font-bold text-zinc-700">Cash: <strong class="text-emerald-700">Rs. ${cAmt.toLocaleString()}</strong> • Acct: <strong class="text-blue-700">Rs. ${aAmt.toLocaleString()}</strong> • Pend: <strong class="text-rose-600">Rs. ${pAmt.toLocaleString()}</strong></span>
-            </div>`;
-          }).join('')
-        : `<div class="text-[10px] text-zinc-400">Abhi tak koi saved bill nahi hai.</div>`;
 
       const filtered = prevFilter.trim()
         ? allSavedBills.filter(o => {
@@ -3650,14 +3653,27 @@
               String(o.customerName || '').toLowerCase().includes(q) ||
               String(o.customerPhone || '').toLowerCase().includes(q);
           })
-        : allSavedBills.slice(0, 4);
+        : allSavedBills;
+
+      if (!showPreviousBillsPanel) {
+        bar.innerHTML = `
+          <div class="flex items-center justify-between gap-2 text-[11px]">
+            <span class="font-bold text-zinc-600">🧾 Previous Bills (${allSavedBills.length} Saved) — Hidden during new order</span>
+            <button type="button" onclick="togglePreviousBillsPanel()"
+              class="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-amber-400 font-extrabold text-[10px] shadow-2xs">
+              Show Bills (${allSavedBills.length})
+            </button>
+          </div>
+        `;
+        return;
+      }
 
       if (!allSavedBills.length) {
         bar.innerHTML = `
           <div class="flex items-center justify-between gap-2 text-[11px] text-zinc-500">
             <span>🧾 Saved Bills: Abhi tak koi bill save nahi hua</span>
-            <button type="button" onclick="togglePreviousBillsPanel()" class="px-2 py-0.5 rounded-lg bg-sky-100 text-sky-900 font-extrabold text-[10px]">
-              ${showPreviousBillsPanel ? 'Hide All Bills' : 'All Saved Bills (0)'}
+            <button type="button" onclick="togglePreviousBillsPanel()" class="px-2 py-0.5 rounded-lg bg-zinc-200 text-zinc-800 font-extrabold text-[10px]">
+              Hide Bills
             </button>
           </div>
         `;
@@ -3667,63 +3683,41 @@
       bar.innerHTML = `
         <div class="space-y-1.5">
           <div class="flex items-center justify-between gap-2 flex-wrap">
-            <span class="text-[11px] font-extrabold text-zinc-700">🧾 Saved Bills (Tap Edit to modify or Delete):</span>
+            <span class="text-[11px] font-extrabold text-zinc-700">🧾 Saved Bills (${allSavedBills.length}) — Tap Edit to modify or Delete:</span>
             <div class="flex items-center gap-1.5">
               <input type="text" id="recent-bills-filter-input" value="${prevFilter.replace(/"/g, '&quot;')}"
                 oninput="renderRecentCounterBillsBar()" placeholder="Bill # / Name / Phone..."
                 class="px-2 py-0.5 rounded-lg border border-zinc-300 bg-white text-[10px] font-bold w-32" />
               <button type="button" onclick="togglePreviousBillsPanel()"
-                class="px-2 py-0.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-900 font-extrabold text-[10px]">
-                ${showPreviousBillsPanel ? 'Hide List' : `All Bills (${allSavedBills.length})`}
+                class="px-2 py-0.5 rounded-lg bg-zinc-200 hover:bg-zinc-300 text-zinc-900 font-extrabold text-[10px]">
+                Hide Bills
               </button>
             </div>
           </div>
-          <div class="p-2 rounded-xl bg-white border border-zinc-200 space-y-1">
-            <div class="flex items-center justify-between gap-2 text-[10px] font-extrabold text-zinc-800 pb-1 border-b border-zinc-100">
-              <span>💵 Total Cash: <span class="text-emerald-700">Rs. ${totalCashAll.toLocaleString()}</span></span>
-              <span>📱 Total Acct: <span class="text-blue-700">Rs. ${totalAcctAll.toLocaleString()}</span></span>
-              <span>⏳ Total Pend: <span class="text-rose-600">Rs. ${totalPendAll.toLocaleString()}</span></span>
-            </div>
-            <div class="max-h-24 overflow-y-auto pr-0.5">
-              ${billBreakdownHtml}
-            </div>
-          </div>
-          <div class="flex flex-wrap gap-1.5">
-            ${filtered.slice(0, 6).map(o => {
+          <div class="max-h-48 overflow-y-auto space-y-1.5 pr-1 pt-1 border-t border-zinc-200">
+            ${filtered.map(o => {
               const modCheck = canCounterBoyModifyOrder(o);
               const lockTitle = modCheck.allowed ? 'Edit Bill' : `Locked (${modCheck.reason})`;
               return `
-                <div class="inline-flex items-center gap-1 bg-white border border-zinc-300 rounded-xl px-2 py-1 text-[11px]">
-                  <button type="button" onclick="openSavedOrderReceipt('${o.orderId}')" class="font-extrabold text-zinc-900 hover:underline">${o.orderId}</button>
-                  <span class="text-emerald-700 font-bold">Rs. ${(Number(o.totalAmount) || 0).toLocaleString()}</span>
-                  <button type="button" onclick="loadOrderIntoPosForEdit('${o.orderId}')" title="${lockTitle}"
-                    class="px-1.5 py-0.5 rounded ${modCheck.allowed ? 'bg-amber-100 text-amber-900 hover:bg-amber-200' : 'bg-zinc-100 text-zinc-400'} font-extrabold text-[10px]">${modCheck.allowed ? 'Edit' : '🔒'}</button>
-                  <button type="button" onclick="requestDeleteSavedOrder('${o.orderId}')" title="Delete Bill"
-                    class="px-1.5 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 font-extrabold text-[10px]">Del</button>
+                <div class="p-2 rounded-xl bg-white border border-zinc-200 flex items-center justify-between gap-2 text-[11px]">
+                  <div class="min-w-0">
+                    <div class="font-extrabold text-zinc-900">
+                      <button type="button" onclick="openSavedOrderReceipt('${o.orderId}')" class="hover:underline">${o.orderId}</button>
+                      <span class="text-[10px] font-semibold text-zinc-500">(${o.dateStr || ''} ${o.timeStr || ''})</span>
+                    </div>
+                    <div class="text-[10px] text-zinc-600 truncate">${(o.items || []).map(i => `${i.qty}x ${i.name}`).join(', ')}</div>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <span class="font-extrabold text-emerald-700">Rs. ${(Number(o.totalAmount) || 0).toLocaleString()}</span>
+                    <button type="button" onclick="loadOrderIntoPosForEdit('${o.orderId}')" title="${lockTitle}"
+                      class="px-2 py-0.5 rounded ${modCheck.allowed ? 'bg-amber-100 text-amber-900 hover:bg-amber-200' : 'bg-zinc-100 text-zinc-400'} font-extrabold text-[10px]">${modCheck.allowed ? 'Edit' : '🔒'}</button>
+                    <button type="button" onclick="requestDeleteSavedOrder('${o.orderId}')" title="Delete Bill"
+                      class="px-2 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 font-extrabold text-[10px]">Del</button>
+                  </div>
                 </div>
               `;
-            }).join('')}
+            }).join('') || `<div class="text-[10px] text-zinc-400 py-2 text-center">Koi bill match nahi hua</div>`}
           </div>
-          ${showPreviousBillsPanel ? `
-            <div class="mt-2 pt-2 border-t border-zinc-200 max-h-48 overflow-y-auto space-y-1.5 pr-1">
-              ${allSavedBills.map(o => {
-                const modCheck = canCounterBoyModifyOrder(o);
-                return `
-                  <div class="p-2 rounded-xl bg-white border border-zinc-200 flex items-center justify-between gap-2 text-[11px]">
-                    <div class="min-w-0">
-                      <div class="font-extrabold text-zinc-900">${o.orderId} <span class="text-[10px] font-semibold text-zinc-500">(${o.dateStr || ''} ${o.timeStr || ''})</span></div>
-                      <div class="text-[10px] text-zinc-600 truncate">${(o.items || []).map(i => `${i.qty}x ${i.name}`).join(', ')}</div>
-                    </div>
-                    <div class="flex items-center gap-1.5 shrink-0">
-                      <span class="font-extrabold text-emerald-700">Rs. ${(Number(o.totalAmount) || 0).toLocaleString()}</span>
-                      <button type="button" onclick="loadOrderIntoPosForEdit('${o.orderId}')" class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-extrabold text-[10px]">${modCheck.allowed ? 'Edit' : '🔒'}</button>
-                      <button type="button" onclick="requestDeleteSavedOrder('${o.orderId}')" class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-extrabold text-[10px]">Del</button>
-                    </div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          ` : ''}
         </div>
       `;
     }
@@ -4168,6 +4162,14 @@
       return String(dateStr) !== String(activeShiftKey);
     }
 
+    function toggleCounterShiftCashSaleVisibility() {
+      counterShiftCashHidden = !counterShiftCashHidden;
+      try {
+        localStorage.setItem(COUNTER_CASH_HIDDEN_KEY, String(counterShiftCashHidden));
+      } catch (e) {}
+      renderCashTab();
+    }
+
     function renderCashTab() {
       const dateInp = document.getElementById('cash-tab-date');
       const activeShift = getCafeShiftRangeForNow();
@@ -4186,7 +4188,13 @@
         .reduce((s, o) => s + getOrderCashContribution(o), 0);
 
       const shiftSaleEl = document.getElementById('counter-shift-cash-sale-total');
-      if (shiftSaleEl) shiftSaleEl.textContent = `Rs. ${currentShiftCashSale.toLocaleString()}`;
+      const toggleSaleBtn = document.getElementById('toggle-counter-cash-sale-btn');
+      if (shiftSaleEl) {
+        shiftSaleEl.textContent = counterShiftCashHidden ? '••••••' : `Rs. ${currentShiftCashSale.toLocaleString()}`;
+      }
+      if (toggleSaleBtn) {
+        toggleSaleBtn.textContent = counterShiftCashHidden ? '👁️ Show' : '🙈 Hide';
+      }
 
       const prevInp = document.getElementById('prev-day-cash-input');
       const prevLockHint = document.getElementById('prev-cash-lock-hint');
@@ -4210,8 +4218,6 @@
       }
       if (cfBtn) cfBtn.disabled = isLockedHist;
 
-      const dayOrders = allActiveOrders.filter(o => (o.dateStr || getTodayStr()) === dStr);
-      const todayCashSales = dayOrders.reduce((s, o) => s + getOrderCashContribution(o), 0);
       const todayCashExpOnly = (appState.expenses || []).filter(e => e.dateStr === dStr && (e.source || 'Cash') === 'Cash').reduce((s, e) => s + (Number(e.amount) || 0), 0);
       const todayCashPurchases = (appState.purchases || []).filter(p => p.dateStr === dStr && (p.paymentMode || 'Cash') === 'Cash').reduce((s, p) => s + (Number(p.cost) || 0), 0);
       const todayCashExp = todayCashExpOnly + todayCashPurchases;
@@ -4219,7 +4225,9 @@
       const remainingCounterCash = prevCash - todayCashExp;
 
       if (document.getElementById('calc-prev-cash')) document.getElementById('calc-prev-cash').textContent = `Rs. ${prevCash.toLocaleString()}`;
-      if (document.getElementById('calc-today-cash-sales')) document.getElementById('calc-today-cash-sales').textContent = `Rs. ${todayCashSales.toLocaleString()}`;
+      const salesRow = document.getElementById('counter-today-cash-sales-row');
+      if (salesRow) salesRow.classList.toggle('hidden', !ownerUnlocked);
+      if (document.getElementById('calc-today-cash-sales')) document.getElementById('calc-today-cash-sales').textContent = `Rs. ${currentShiftCashSale.toLocaleString()}`;
       if (document.getElementById('calc-today-cash-exp')) document.getElementById('calc-today-cash-exp').textContent = `Rs. ${todayCashExp.toLocaleString()}`;
       if (document.getElementById('calc-expected-cash')) document.getElementById('calc-expected-cash').textContent = `Rs. ${remainingCounterCash.toLocaleString()}`;
 
@@ -5388,39 +5396,6 @@
           </div>
         `;
       }).join('');
-    }
-
-    function settlePendingOrderNow(orderId, mode) {
-      if (!ownerUnlocked) return;
-      const ord = (appState.orders || []).find(o => o.orderId === orderId);
-      if (!ord) return;
-      const pAmt = Math.max(0, Number(ord.pendingAmount) || 0);
-      if (pAmt <= 0) return;
-
-      if (mode === 'Account') {
-        ord.accountPaid = (Number(ord.accountPaid) || 0) + pAmt;
-      } else {
-        ord.cashPaid = (Number(ord.cashPaid) || 0) + pAmt;
-        if (!Array.isArray(appState.pendingCashCollections)) appState.pendingCashCollections = [];
-        appState.pendingCashCollections.unshift({
-          id: 'PSET-' + Date.now(),
-          orderId,
-          dateStr: getTodayStr(),
-          amount: pAmt,
-          mode: 'Cash'
-        });
-      }
-      ord.pendingAmount = 0;
-      const modes = [];
-      if ((Number(ord.cashPaid) || 0) > 0) modes.push('Cash');
-      if ((Number(ord.accountPaid) || 0) > 0) modes.push('Account');
-      ord.paymentMethod = modes.length ? modes.join(' + ') : mode;
-      ord.editCount = (Number(ord.editCount) || 0) + 1;
-
-      recordCounterChange('Pending Settled', `Settled Rs. ${pAmt.toLocaleString()} pending on ${orderId} via ${mode}`);
-      saveState(true);
-      renderOwnerDashboard();
-      showToast(`${orderId} pending Rs. ${pAmt.toLocaleString()} marked as ${mode} Paid!`, '✅');
     }
 
     function renderDaywiseItemSales() {
