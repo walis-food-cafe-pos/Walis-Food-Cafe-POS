@@ -683,6 +683,8 @@
           <div class="flex items-center gap-2 flex-wrap">
             <button type="button" onclick="ownerSetNextBillNumber()" class="px-3 py-2 rounded-xl bg-amber-100 text-amber-950 text-xs font-extrabold">🔢 Set Bill #</button>
             <button type="button" onclick="ownerEditTotalSaleAdjustment()" class="px-3 py-2 rounded-xl bg-violet-100 text-violet-950 text-xs font-extrabold">✏️ Edit Total Sale</button>
+            <button type="button" onclick="ownerEditCashOrAccountSaleAdjustment('Cash')" class="px-3 py-2 rounded-xl bg-emerald-100 text-emerald-950 text-xs font-extrabold">💵 Edit Cash Sale</button>
+            <button type="button" onclick="ownerEditCashOrAccountSaleAdjustment('Account')" class="px-3 py-2 rounded-xl bg-blue-100 text-blue-950 text-xs font-extrabold">📱 Edit Account Sale</button>
             <button type="button" onclick="exportFullDataBackupJson()" class="px-3 py-2 rounded-xl bg-emerald-100 text-emerald-900 text-xs font-extrabold">💾 Download Backup</button>
             <label class="px-3 py-2 rounded-xl bg-sky-100 text-sky-900 text-xs font-extrabold cursor-pointer">
               📂 Restore Backup
@@ -912,7 +914,14 @@
         <h3 class="text-base font-extrabold">Adjust Item / Deal Price</h3>
         <p id="price-modal-item-name" class="text-xs text-zinc-500 mt-0.5"></p>
       </div>
-      <input type="number" id="price-modal-input" min="0" class="w-full px-3 py-2.5 rounded-xl border border-zinc-300 text-base font-extrabold" />
+      <input type="number" id="price-modal-input" min="0" oninput="onPriceModalInputChange()" class="w-full px-3 py-2.5 rounded-xl border border-zinc-300 text-base font-extrabold" />
+      <div id="price-reduce-reason-box" class="hidden bg-rose-50 border border-rose-300 rounded-xl p-3 space-y-1.5">
+        <label for="price-reduce-reason-input" class="block text-[11px] font-extrabold text-rose-900">
+          ⚠️ Price Kum Karne Ki Wajah (Reason Required for Owner):
+        </label>
+        <input type="text" id="price-reduce-reason-input" placeholder="e.g. Regular customer discount, half portion, owner permission..."
+          class="w-full px-2.5 py-2 rounded-lg border border-rose-300 bg-white text-xs font-bold text-zinc-900" />
+      </div>
       <div class="grid grid-cols-2 gap-2">
         <button type="button" id="changer-btn-counter" onclick="selectPriceChanger('Counter Boy')" class="py-2 rounded-xl text-xs font-extrabold border-2 border-amber-500 bg-amber-50 text-amber-900">Counter Boy</button>
         <button type="button" id="changer-btn-owner" onclick="selectPriceChanger('Owner')" class="py-2 rounded-xl text-xs font-extrabold border border-zinc-300 text-zinc-700">Owner</button>
@@ -951,6 +960,13 @@
           <button type="button" onclick="nudgeDealModalUnitPrice(-100)" class="px-2.5 py-1.5 rounded-lg bg-rose-100 border border-rose-300 text-rose-800 text-[11px] font-extrabold">-Rs. 100</button>
           <button type="button" onclick="nudgeDealModalUnitPrice(50)" class="px-2.5 py-1.5 rounded-lg bg-emerald-100 border border-emerald-300 text-emerald-800 text-[11px] font-extrabold">+Rs. 50</button>
           <button type="button" onclick="resetDealModalUnitPrice()" class="px-2.5 py-1.5 rounded-lg bg-white border border-zinc-300 text-xs font-bold">Std Price</button>
+        </div>
+        <div id="deal-reduce-reason-box" class="hidden pt-1">
+          <label for="deal-reduce-reason-input" class="block text-[11px] font-extrabold text-rose-900 mb-1">
+            ⚠️ Deal Price Kum Karne Ki Wajah (Reason for Owner):
+          </label>
+          <input type="text" id="deal-reduce-reason-input" oninput="saveDealPriceReduceReason(this.value)" placeholder="Wajah likhein (e.g. Drink/Fries removed, customer discount)..."
+            class="w-full px-2.5 py-1.5 rounded-lg border border-rose-300 bg-white text-xs font-bold text-zinc-900" />
         </div>
       </div>
       <div class="flex items-center justify-between gap-2 pt-2 border-t border-zinc-100">
@@ -1863,8 +1879,8 @@
       return (Array.isArray(list) ? list : []).slice().sort((a, b) => {
         const seqA = getOrderSequenceNumber(a);
         const seqB = getOrderSequenceNumber(b);
-        if (seqA !== seqB) return seqA - seqB;
-        return getOrderTimestampMs(a) - getOrderTimestampMs(b);
+        if (seqA !== seqB) return seqB - seqA;
+        return getOrderTimestampMs(b) - getOrderTimestampMs(a);
       });
     }
 
@@ -2227,20 +2243,70 @@
       showToast(`Total Sale updated to Rs. ${targetSale.toLocaleString()}!`, '✅');
     }
 
+    function ownerEditCashOrAccountSaleAdjustment(mode) {
+      if (!ownerUnlocked) return;
+      const isAccount = mode === 'Account';
+      const label = isAccount ? 'Total Account Sale' : 'Total Cash Sale';
+      const period = document.getElementById('owner-period-filter')?.value || 'year';
+      const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
+
+      const periodOrders = getDeduplicatedOrdersByBillNo(appState.orders || [], deletedSet).filter(o =>
+        o && o.status !== 'Cancelled' && !deletedSet.has(String(o.orderId || o.id || '')) && isDateInPeriod(o.dateStr || getTodayStr(), period)
+      );
+      const periodAdjs = (appState.ownerSaleAdjustments || []).filter(a => a && isDateInPeriod(a.dateStr || getTodayStr(), period));
+      const periodPendingCols = (appState.pendingCashCollections || []).filter(c => c && isDateInPeriod(c.dateStr || getTodayStr(), period));
+
+      const currentVal = isAccount
+        ? periodOrders.reduce((s, o) => s + getOrderAccountContribution(o), 0) + periodAdjs.reduce((s, a) => s + (Number(a.accountDelta) || 0), 0)
+        : periodOrders.reduce((s, o) => s + getOrderCashContribution(o), 0) + periodPendingCols.reduce((s, c) => s + (Number(c.amount) || 0), 0) + periodAdjs.reduce((s, a) => s + (Number(a.cashDelta) || 0), 0);
+
+      const targetStr = prompt(
+        `Current ${label}: Rs. ${currentVal.toLocaleString()}\nEnter desired ${label} (Rs.):`,
+        String(currentVal)
+      );
+      if (targetStr === null) return;
+      const targetVal = Number(targetStr);
+      if (Number.isNaN(targetVal) || targetVal < 0) {
+        showToast(`Valid ${label} amount likhein!`, '⚠️');
+        return;
+      }
+
+      const delta = targetVal - currentVal;
+      if (delta === 0) {
+        showToast(`${label} mein koi farq nahi hai`, 'ℹ️');
+        return;
+      }
+
+      if (!Array.isArray(appState.ownerSaleAdjustments)) appState.ownerSaleAdjustments = [];
+      appState.ownerSaleAdjustments.unshift({
+        id: 'SADJ-' + Date.now(),
+        dateStr: getTodayStr(),
+        amountDelta: delta,
+        cashDelta: isAccount ? 0 : delta,
+        accountDelta: isAccount ? delta : 0,
+        note: `Owner adjusted ${label}: Rs. ${currentVal.toLocaleString()} → Rs. ${targetVal.toLocaleString()}`
+      });
+      recordCounterChange(
+        `Owner ${label} Edit`,
+        `Adjusted ${label} from Rs. ${currentVal.toLocaleString()} to Rs. ${targetVal.toLocaleString()}`
+      );
+      saveState(true);
+      renderAllTabs();
+      renderOwnerDashboard();
+      showToast(`${label} updated to Rs. ${targetVal.toLocaleString()}!`, '✅');
+    }
+
     function updateNetworkStatusUI() {
       const dot = document.getElementById('network-dot');
       const txt = document.getElementById('network-status-text');
       const detailLine = document.getElementById('sync-detail-line');
-      if (txt) {
+      if (dot && txt) {
         if (!navigator.onLine) {
+          dot.className = 'w-2 h-2 rounded-full bg-rose-400';
           txt.textContent = `Offline (${offlineQueue.length} queued)`;
-          if (dot) dot.className = 'w-2 h-2 rounded-full bg-rose-400';
-        } else if (offlineQueue.length > 0) {
-          txt.textContent = `Queued (${offlineQueue.length})`;
-          if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
         } else {
-          txt.textContent = 'Online • Live-Sync';
-          if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+          txt.textContent = offlineQueue.length > 0 ? `Syncing (${offlineQueue.length})...` : 'Online • Live-Sync';
         }
       }
       if (detailLine) {
@@ -3190,12 +3256,26 @@
       if (!line) return;
       document.getElementById('price-modal-item-name').textContent = line.name;
       document.getElementById('price-modal-input').value = line.unitPrice;
+      const reasonInp = document.getElementById('price-reduce-reason-input');
+      if (reasonInp) reasonInp.value = line.priceAdjustReason || '';
+      onPriceModalInputChange();
       selectPriceChanger('Counter Boy');
       const m = document.getElementById('price-modal');
       if (m) {
         m.classList.remove('hidden');
         m.classList.add('flex');
       }
+    }
+
+    function onPriceModalInputChange() {
+      const box = document.getElementById('price-reduce-reason-box');
+      if (!box) return;
+      const line = editingCartIdx !== null ? currentCart[editingCartIdx] : null;
+      const baseRef = Number(line?.basePrice ?? line?.unitPrice ?? 0);
+      const curRef = Number(line?.unitPrice ?? 0);
+      const typedVal = Math.max(0, Number(document.getElementById('price-modal-input')?.value) || 0);
+      const isReduced = typedVal < curRef || typedVal < baseRef;
+      box.classList.toggle('hidden', !isReduced);
     }
 
     function selectPriceChanger(role) {
@@ -3228,16 +3308,36 @@
       }
       const line = currentCart[editingCartIdx];
       const oldPrice = Number(line.unitPrice) || 0;
+      const basePrice = Number(line.basePrice ?? oldPrice) || 0;
       const nextPrice = Math.max(0, Number(document.getElementById('price-modal-input')?.value) || 0);
+      const reasonText = String(document.getElementById('price-reduce-reason-input')?.value || '').trim();
+      const isReduced = nextPrice < oldPrice || nextPrice < basePrice;
+
+      if (isReduced && !ownerUnlocked && !reasonText) {
+        showToast('Price kum karne ki wajah (Reason) likhna zaroori hai!', '⚠️');
+        document.getElementById('price-reduce-reason-input')?.focus();
+        return;
+      }
+
       line.unitPrice = nextPrice;
+      if (isReduced && reasonText) {
+        line.priceAdjustReason = reasonText;
+        line.priceAdjustedBy = selectedPriceChanger;
+      } else if (!isReduced) {
+        line.priceAdjustReason = '';
+      }
+
       if (oldPrice !== nextPrice) {
-        const logMsg = `${selectedPriceChanger} changed "${line.name}" price: Rs. ${oldPrice} → Rs. ${nextPrice}`;
+        const activeBillId = editingSavedOrderOriginal ? editingSavedOrderOriginal.orderId : `WFC-${appState.nextOrderNumber}`;
+        const reasonTag = (isReduced && reasonText) ? ` • Reason: "${reasonText}"` : '';
+        const logMsg = `[${activeBillId}] ${selectedPriceChanger} changed "${line.name}" price: Rs. ${oldPrice} → Rs. ${nextPrice}${reasonTag}`;
         appState.billEditLogs.unshift({
           id: 'LOG-' + Date.now(),
-          orderId: `WFC-${appState.nextOrderNumber}`,
-          newSummary: logMsg
+          orderId: activeBillId,
+          newSummary: logMsg,
+          reason: reasonText || ''
         });
-        recordCounterChange('Price Change', logMsg);
+        recordCounterChange('Price Adjusted', logMsg);
         saveState(true);
       }
       closePriceModal();
@@ -3254,8 +3354,10 @@
       const unitPriceEl = document.getElementById('deal-modal-unit-price');
       const diffEl = document.getElementById('deal-price-diff-badge');
       const selEl = document.getElementById('deal-extra-ing-select');
+      const dealReasonInp = document.getElementById('deal-reduce-reason-input');
       if (titleEl) titleEl.textContent = `Customize Deal: ${line.name}`;
       if (unitPriceEl) unitPriceEl.value = Number(line.unitPrice) || 0;
+      if (dealReasonInp) dealReasonInp.value = line.priceAdjustReason || '';
       if (selEl) {
         selEl.innerHTML = (appState.ingredients || [])
           .map(ing => `<option value="${ing.id}">${ing.name} (${ing.unit || 'Pcs'})</option>`)
@@ -3277,6 +3379,17 @@
       const diff = cur - base;
       badgeEl.textContent = diff === 0 ? 'Standard Price' : (diff > 0 ? `+Rs. ${diff}` : `-Rs. ${Math.abs(diff)}`);
       badgeEl.className = diff === 0 ? 'text-[11px] font-extrabold text-zinc-500' : (diff > 0 ? 'text-[11px] font-extrabold text-emerald-700' : 'text-[11px] font-extrabold text-rose-600');
+      const reasonBox = document.getElementById('deal-reduce-reason-box');
+      if (reasonBox) {
+        reasonBox.classList.toggle('hidden', !(diff < 0));
+      }
+    }
+
+    function saveDealPriceReduceReason(val) {
+      const line = customizingDealCartIdx !== null ? currentCart[customizingDealCartIdx] : null;
+      if (!line) return;
+      line.priceAdjustReason = String(val || '').trim();
+      line.priceAdjustedBy = ownerUnlocked ? 'Owner' : 'Counter Boy';
     }
 
     function renderDealItemsModalList() {
@@ -3379,6 +3492,32 @@
     }
 
     function closeDealItemsModal() {
+      const line = customizingDealCartIdx !== null ? currentCart[customizingDealCartIdx] : null;
+      if (line) {
+        const base = Number(line.basePrice ?? line.unitPrice ?? 0);
+        const cur = Number(line.unitPrice ?? 0);
+        const reasonText = String(document.getElementById('deal-reduce-reason-input')?.value || line.priceAdjustReason || '').trim();
+        if (cur < base && !ownerUnlocked && !reasonText) {
+          showToast('Deal ki price kum karne ki wajah (Reason) likhna zaroori hai!', '⚠️');
+          document.getElementById('deal-reduce-reason-input')?.focus();
+          return;
+        }
+        if (cur !== base) {
+          const activeBillId = editingSavedOrderOriginal ? editingSavedOrderOriginal.orderId : `WFC-${appState.nextOrderNumber}`;
+          const actor = ownerUnlocked ? 'Owner' : 'Counter Boy';
+          line.priceAdjustReason = reasonText;
+          line.priceAdjustedBy = actor;
+          const logMsg = `[${activeBillId}] ${actor} adjusted Deal "${line.name}" price: Rs. ${base} → Rs. ${cur}${reasonText ? ` • Reason: "${reasonText}"` : ''}`;
+          appState.billEditLogs.unshift({
+            id: 'LOG-' + Date.now(),
+            orderId: activeBillId,
+            newSummary: logMsg,
+            reason: reasonText
+          });
+          recordCounterChange('Deal Price Adjusted', logMsg);
+          saveState(true);
+        }
+      }
       customizingDealCartIdx = null;
       const modal = document.getElementById('deal-items-modal');
       if (modal) {
@@ -3630,6 +3769,8 @@
         category: it.category || 'Deals',
         basePrice: Number(it.basePrice ?? it.unitPrice ?? 0),
         unitPrice: Number(it.unitPrice ?? 0),
+        priceAdjustReason: it.priceAdjustReason || '',
+        priceAdjustedBy: it.priceAdjustedBy || '',
         qty: Number(it.qty) || 1,
         recipe: JSON.parse(JSON.stringify(it.recipe || [])),
         customRecipe: it.customRecipe ? JSON.parse(JSON.stringify(it.customRecipe)) : null
@@ -3731,6 +3872,30 @@
         ? true
         : (ownerUnlocked ? true : keepPrevApproval);
 
+      const priceAdjustmentsList = currentCart
+        .filter(line => (Number(line.unitPrice) || 0) !== (Number(line.basePrice ?? line.unitPrice) || 0) || Boolean(line.priceAdjustReason))
+        .map(line => ({
+          itemName: line.name,
+          basePrice: Number(line.basePrice ?? line.unitPrice) || 0,
+          adjustedPrice: Number(line.unitPrice) || 0,
+          reason: String(line.priceAdjustReason || '').trim(),
+          adjustedBy: line.priceAdjustedBy || (ownerUnlocked ? 'Owner' : 'Counter Boy')
+        }));
+
+      const editHistoryTrail = Array.isArray(prevOrder?.editHistory) ? prevOrder.editHistory.slice() : [];
+      if (prevOrder) {
+        const actor = ownerUnlocked ? 'Owner' : 'Counter Boy';
+        const oldItemsStr = (prevOrder.items || []).map(i => `${i.qty}x ${i.name} (Rs.${i.unitPrice})`).join(', ');
+        const newItemsStr = currentCart.map(i => `${i.qty}x ${i.name} (Rs.${i.unitPrice})`).join(', ');
+        const reasonsStr = priceAdjustmentsList.filter(p => p.reason).map(p => `${p.itemName}: "${p.reason}"`).join(' | ');
+        editHistoryTrail.unshift({
+          at: now.toLocaleString('en-PK', { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' }),
+          actor,
+          summary: `Total Rs. ${Number(prevOrder.totalAmount || 0).toLocaleString()} → Rs. ${totalAmount.toLocaleString()} | Pay: ${prevOrder.paymentMode || 'Cash'} → ${currentPaymentMode}${reasonsStr ? ` | Reason: ${reasonsStr}` : ''}`,
+          itemsDiff: `Before: [${oldItemsStr}] → After: [${newItemsStr}]`
+        });
+      }
+
       return {
         id: orderId,
         orderId,
@@ -3739,6 +3904,8 @@
         createdAt: prevOrder?.createdAt || now.toISOString(),
         createdAtMs: prevOrder ? getOrderTimestampMs(prevOrder) : Date.now(),
         editCount: prevOrder ? ((Number(prevOrder.editCount) || 0) + 1) : 0,
+        editHistory: editHistoryTrail,
+        priceAdjustments: priceAdjustmentsList,
         orderType: currentOrderType,
         customerName: String(document.getElementById('customer-name-input')?.value || '').trim(),
         customerPhone: String(document.getElementById('customer-phone-input')?.value || '').trim(),
@@ -3794,17 +3961,24 @@
 
       if (!prevOrderSnapshot) {
         appState.nextOrderNumber = Math.max(Number(appState.nextOrderNumber) || 1001, 1001) + 1;
+        const priceNote = (orderObj.priceAdjustments || []).length
+          ? ' • Price Adjusted: ' + orderObj.priceAdjustments.map(p => `${p.itemName} (Rs.${p.basePrice}→Rs.${p.adjustedPrice}${p.reason ? `, Reason: "${p.reason}"` : ''})`).join('; ')
+          : '';
         recordCounterChange(
           'New Bill',
-          `Created Bill ${orderId} • Total Rs. ${Number(orderObj.totalAmount || 0).toLocaleString()} (${orderObj.orderType})`
+          `Created Bill ${orderId} • Total Rs. ${Number(orderObj.totalAmount || 0).toLocaleString()} (${orderObj.orderType})${priceNote}`
         );
         deductStockForOrder(orderObj);
       } else {
-        const editSummary = `Updated bill ${orderId} • Total Rs. ${Number(orderObj.totalAmount || 0).toLocaleString()} (${orderObj.orderType}) • Pay: ${orderObj.paymentMode}`;
+        const oldItemsDesc = (prevOrderSnapshot.items || []).map(i => `${i.qty}x ${i.name}@${i.unitPrice}`).join(', ');
+        const newItemsDesc = (orderObj.items || []).map(i => `${i.qty}x ${i.name}@${i.unitPrice}`).join(', ');
+        const reasonDesc = (orderObj.priceAdjustments || []).filter(p => p.reason).map(p => `${p.itemName}: "${p.reason}"`).join('; ');
+        const editSummary = `Edited Bill ${orderId} (Edit #${orderObj.editCount}) • Total: Rs. ${Number(prevOrderSnapshot.totalAmount || 0).toLocaleString()} → Rs. ${Number(orderObj.totalAmount || 0).toLocaleString()} • Pay: ${prevOrderSnapshot.paymentMode || 'Cash'} → ${orderObj.paymentMode} • Before: [${oldItemsDesc}] → After: [${newItemsDesc}]${reasonDesc ? ` • Price Reason: ${reasonDesc}` : ''}`;
         appState.billEditLogs.unshift({
           id: 'LOG-' + Date.now(),
           orderId,
-          newSummary: editSummary
+          newSummary: editSummary,
+          reason: reasonDesc
         });
         recordCounterChange('Edited Bill', editSummary);
         applyOrderEditStockDelta(prevOrderSnapshot, orderObj);
@@ -5332,13 +5506,41 @@
         : baseList;
       tbody.innerHTML = list.map(o => {
         const itemsText = (o.items || []).map(i => `${i.qty}x ${i.name}`).join(', ');
+        const editCount = Number(o.editCount) || 0;
+        const priceAdjs = Array.isArray(o.priceAdjustments) ? o.priceAdjustments : [];
+        const editHist = Array.isArray(o.editHistory) ? o.editHistory : [];
+        const reasonBadges = priceAdjs.map(p =>
+          `<div class="text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded px-1.5 py-0.5 mt-0.5">
+            💰 ${p.itemName}: Rs.${p.basePrice} → Rs.${p.adjustedPrice}${p.reason ? ` • Reason: "${p.reason}"` : ''}
+          </div>`
+        ).join('');
+        const editHistoryHtml = editHist.length
+          ? `<details class="mt-1 text-[10px]">
+              <summary class="cursor-pointer font-extrabold text-amber-800 hover:underline">✏️ Edited ${editCount || editHist.length}x (View History)</summary>
+              <div class="mt-1 space-y-1 pl-2 border-l-2 border-amber-300">
+                ${editHist.map(eh => `
+                  <div class="text-zinc-700">
+                    <span class="font-bold text-zinc-900">${eh.actor || 'Counter Boy'}</span> (${eh.at || ''}): ${eh.summary || ''}
+                    ${eh.itemsDiff ? `<div class="text-zinc-500">${eh.itemsDiff}</div>` : ''}
+                  </div>
+                `).join('')}
+              </div>
+            </details>`
+          : (editCount > 0 ? `<div class="text-[10px] font-extrabold text-amber-800 mt-0.5">✏️ Edited ${editCount}x</div>` : '');
         return `
           <tr>
-            <td class="py-2 px-3 font-extrabold text-zinc-900 whitespace-nowrap">${o.orderId}</td>
-            <td class="py-2 px-3 text-xs text-zinc-500 whitespace-nowrap">${o.dateStr || ''} ${o.timeStr || ''}</td>
-            <td class="py-2 px-3 text-xs text-zinc-700 max-w-xs truncate" title="${itemsText}">${itemsText}</td>
-            <td class="py-2 px-3 text-center text-xs font-bold">${o.paymentMode || 'Cash'}</td>
-            <td class="py-2 px-3 text-right whitespace-nowrap">
+            <td class="py-2 px-3 font-extrabold text-zinc-900 whitespace-nowrap align-top">
+              ${o.orderId}
+              ${editCount > 0 ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[9px] font-extrabold">Edited ${editCount}x</span>` : ''}
+            </td>
+            <td class="py-2 px-3 text-xs text-zinc-500 whitespace-nowrap align-top">${o.dateStr || ''} ${o.timeStr || ''}</td>
+            <td class="py-2 px-3 text-xs text-zinc-700 max-w-xs align-top">
+              <div class="truncate" title="${itemsText}">${itemsText}</div>
+              ${reasonBadges}
+              ${editHistoryHtml}
+            </td>
+            <td class="py-2 px-3 text-center text-xs font-bold align-top">${o.paymentMode || 'Cash'}</td>
+            <td class="py-2 px-3 text-right whitespace-nowrap align-top">
               <span class="font-extrabold text-zinc-900">Rs. ${(Number(o.totalAmount) || 0).toLocaleString()}</span>
               <button type="button" onclick="openDeleteOrderModal('${o.orderId}')" class="ml-2 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-extrabold">Del</button>
             </td>
