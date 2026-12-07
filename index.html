@@ -479,11 +479,11 @@
               </div>
             </div>
             <div>
-              <label class="block text-xs font-bold text-zinc-700 mb-1">4. Payment Method</label>
+              <label class="block text-xs font-bold text-zinc-700 mb-1">4. Payment Method (Deducts from Cash / Account Sale)</label>
               <select id="stock-pay-mode" class="w-full px-3 py-2.5 rounded-xl border border-zinc-300 text-sm font-bold bg-white">
-                <option value="Cash">Cash Payment</option>
-                <option value="Account">Account Payment</option>
-                <option value="Manual Only">Manual Stock Addition Only</option>
+                <option value="Cash">Cash Payment (Minus from Cash Sale)</option>
+                <option value="Account">Account Payment (Minus from Account Sale)</option>
+                <option value="Manual Only">Manual Stock Addition Only (No Sale Deduction)</option>
               </select>
             </div>
             <div>
@@ -706,6 +706,30 @@
           </div>
         </div>
 
+        <!-- Owner Stock Purchase Expense Entry (Deducts from Cash / Account Sale) -->
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-emerald-200 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm sm:text-base font-extrabold text-zinc-900">🛒 Owner Stock Purchase Expense (Minus from Cash / Account Sale)</h3>
+              <p class="text-xs text-zinc-500">Cafe ke liye koi stock purchase ho to yahan Cash ya Account kharch add karein — Total Cash Sale ya Account Sale se khud minus hoga</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-xl bg-emerald-100 text-emerald-900 text-[11px] font-extrabold">Owner Stock Expense</span>
+          </div>
+          <form onsubmit="addOwnerStockPurchaseExpense(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 bg-emerald-50/50 p-3 rounded-2xl border border-emerald-200">
+            <select id="owner-stock-exp-item" class="sm:col-span-3 px-3 py-2 rounded-xl border border-zinc-300 text-xs font-bold bg-white"></select>
+            <input type="number" id="owner-stock-exp-qty" min="0" step="0.01" placeholder="Qty (Optional)" class="sm:col-span-2 px-3 py-2 rounded-xl border border-zinc-300 text-xs font-extrabold bg-white" />
+            <input type="text" id="owner-stock-exp-note" required placeholder="Stock Expense Detail (e.g. Chicken, Cheese, Pepsi)" class="sm:col-span-3 px-3 py-2 rounded-xl border border-zinc-300 text-xs font-bold bg-white" />
+            <input type="number" id="owner-stock-exp-amount" required min="1" placeholder="Cost (Rs.)" class="sm:col-span-2 px-3 py-2 rounded-xl border border-zinc-300 text-xs font-extrabold bg-white" />
+            <select id="owner-stock-exp-source" class="sm:col-span-2 px-2.5 py-2 rounded-xl border border-zinc-300 text-xs font-extrabold bg-white">
+              <option value="Cash">💵 Cash Sale (-)</option>
+              <option value="Account">📱 Account Sale (-)</option>
+            </select>
+            <button type="submit" class="sm:col-span-12 py-2.5 px-4 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-amber-400 font-extrabold text-xs shadow">
+              ➕ Save Stock Purchase &amp; Minus from Cash / Account Sale
+            </button>
+          </form>
+        </div>
+
         <!-- Direct Owner & Counter Boy PIN Changer Card -->
         <div class="bg-white rounded-2xl p-4 sm:p-5 border border-amber-200 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -827,6 +851,31 @@
           </div>
         </div>
 
+        <!-- Every Shift Daily Total Sale History (11 AM – 1:30 AM) -->
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-amber-200 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base font-extrabold text-zinc-900">🕒 Every Shift Daily Total Sale History (11:00 AM – 01:30 AM)</h3>
+              <p class="text-xs text-zinc-500">Har shift ki total sale, cash sale, account sale aur bill edits ke baad live updated total</p>
+            </div>
+            <span id="owner-shift-history-count" class="px-2.5 py-1 rounded-xl bg-amber-100 text-amber-950 text-xs font-extrabold">0 Shifts</span>
+          </div>
+          <div class="overflow-x-auto max-h-[34vh] overflow-y-auto border border-zinc-100 rounded-xl">
+            <table class="w-full text-sm">
+              <thead class="bg-zinc-100 sticky top-0 text-xs uppercase">
+                <tr>
+                  <th class="py-2 px-3 text-left">Shift Window</th>
+                  <th class="py-2 px-3 text-center">Bills</th>
+                  <th class="py-2 px-3 text-right">Cash Sale</th>
+                  <th class="py-2 px-3 text-right">Account Sale</th>
+                  <th class="py-2 px-3 text-right">Shift Total Sale</th>
+                </tr>
+              </thead>
+              <tbody id="owner-shift-history-tbody" class="divide-y divide-zinc-100"></tbody>
+            </table>
+          </div>
+        </div>
+
         <div class="bg-white rounded-2xl p-4 sm:p-5 border border-zinc-200 space-y-3">
           <div class="flex items-center justify-between gap-2">
             <h3 class="text-base font-extrabold">📊 Day-Wise Item &amp; Deal Sales Breakdown</h3>
@@ -873,12 +922,12 @@
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <div class="lg:col-span-5 bg-white rounded-2xl p-4 sm:p-5 border border-zinc-200 space-y-2">
-            <h3 class="text-base font-extrabold">🛡️ Anti-Fraud Audit Log</h3>
+            <h3 class="text-base font-extrabold">🛡️ Anti-Fraud &amp; Bill Changes Audit Log</h3>
             <div id="owner-audit-list" class="space-y-2 max-h-[40vh] overflow-y-auto"></div>
           </div>
           <div class="lg:col-span-7 bg-white rounded-2xl p-4 sm:p-5 border border-zinc-200">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <h3 class="text-base font-extrabold">📜 Saved Orders Log</h3>
+              <h3 class="text-base font-extrabold">📜 Saved Orders &amp; Counter Edit History</h3>
               <input type="text" id="owner-orders-search" oninput="renderOwnerOrdersTable()" placeholder="Search Bill # (e.g. WFC-1001)..."
                 class="px-3 py-1.5 rounded-xl border border-zinc-300 text-xs font-bold w-48 sm:w-56" />
             </div>
@@ -888,7 +937,7 @@
                   <tr>
                     <th class="py-2 px-3 text-left">Order #</th>
                     <th class="py-2 px-3 text-left">Date/Time</th>
-                    <th class="py-2 px-3 text-left">Items</th>
+                    <th class="py-2 px-3 text-left">Items &amp; Changes</th>
                     <th class="py-2 px-3 text-center">Payment</th>
                     <th class="py-2 px-3 text-right">Total &amp; Action</th>
                   </tr>
@@ -3318,6 +3367,36 @@
       }
     }
 
+    function reconcilePaymentSplitWithNewTotal(newTotal) {
+      const targetTotal = Math.max(0, Number(newTotal) || 0);
+      const cInp = document.getElementById('cash-paid-input');
+      const aInp = document.getElementById('account-paid-input');
+      const pInp = document.getElementById('pending-amount-input');
+      if (!cInp || !aInp || !pInp) return;
+
+      const curCash = Math.max(0, Number(cInp.value) || 0);
+      const curAcct = Math.max(0, Number(aInp.value) || 0);
+      const curPend = Math.max(0, Number(pInp.value) || 0);
+
+      if (curAcct === 0 && curPend === 0) {
+        cInp.value = targetTotal;
+      } else if (curCash === 0 && curPend === 0 && curAcct > 0) {
+        aInp.value = targetTotal;
+      } else if (curCash === 0 && curAcct === 0 && curPend > 0) {
+        pInp.value = targetTotal;
+      } else {
+        const diff = targetTotal - (curCash + curAcct + curPend);
+        if (curCash > 0) {
+          cInp.value = Math.max(0, curCash + diff);
+        } else if (curAcct > 0) {
+          aInp.value = Math.max(0, curAcct + diff);
+        } else {
+          pInp.value = Math.max(0, curPend + diff);
+        }
+      }
+      updateSplitPaymentSummary();
+    }
+
     function saveAdjustedPrice() {
       if (editingCartIdx === null || !currentCart[editingCartIdx]) {
         closePriceModal();
@@ -3359,7 +3438,7 @@
       }
       closePriceModal();
       renderCart();
-      syncPaymentToCartTotalIfNeeded();
+      reconcilePaymentSplitWithNewTotal(getCartBillTotal());
       showToast(`Price updated to Rs. ${nextPrice} (${selectedPriceChanger})`, '💰');
     }
 
@@ -3478,7 +3557,7 @@
       line.unitPrice = Math.max(0, Number(val) || 0);
       updateDealPriceDiffBadge(document.getElementById('deal-price-diff-badge'), line);
       renderCart();
-      syncPaymentToCartTotalIfNeeded();
+      reconcilePaymentSplitWithNewTotal(getCartBillTotal());
     }
 
     function nudgeDealModalUnitPrice(delta) {
@@ -3958,6 +4037,49 @@
       return rawAcct > 0 ? Math.min(rawAcct, total || rawAcct) : 0;
     }
 
+    function recordAutomaticSaleAdjustmentOnBillSave(prevOrderSnapshot, orderObj) {
+      if (!Array.isArray(appState.ownerSaleAdjustments)) appState.ownerSaleAdjustments = [];
+      const orderId = orderObj.orderId;
+      // Remove any prior auto-adjustment for this same orderId so total sale is never double-counted
+      appState.ownerSaleAdjustments = appState.ownerSaleAdjustments.filter(a => !(a && a.autoBillId === orderId));
+
+      const newTotal = Number(orderObj.totalAmount) || 0;
+      const newCash = getOrderCashContribution(orderObj);
+      const newAcct = getOrderAccountContribution(orderObj);
+
+      if (!prevOrderSnapshot) {
+        appState.ownerSaleAdjustments.unshift({
+          id: 'AUTO-SADJ-' + orderId + '-' + Date.now(),
+          autoBillId: orderId,
+          dateStr: orderObj.dateStr || getTodayStr(),
+          amountDelta: newTotal,
+          cashDelta: newCash,
+          accountDelta: newAcct,
+          note: `Auto sale added for Bill ${orderId} (Rs. ${newTotal.toLocaleString()})`
+        });
+        return;
+      }
+
+      const oldTotal = Number(prevOrderSnapshot.totalAmount) || 0;
+      const oldCash = getOrderCashContribution(prevOrderSnapshot);
+      const oldAcct = getOrderAccountContribution(prevOrderSnapshot);
+      const deltaTotal = newTotal - oldTotal;
+      const deltaCash = newCash - oldCash;
+      const deltaAcct = newAcct - oldAcct;
+
+      if (deltaTotal !== 0 || deltaCash !== 0 || deltaAcct !== 0) {
+        appState.ownerSaleAdjustments.unshift({
+          id: 'AUTO-SADJ-' + orderId + '-' + Date.now(),
+          autoBillId: orderId,
+          dateStr: orderObj.dateStr || getTodayStr(),
+          amountDelta: deltaTotal,
+          cashDelta: deltaCash,
+          accountDelta: deltaAcct,
+          note: `Auto sale adjusted from Edit #${orderObj.editCount} on Bill ${orderId} (${deltaTotal >= 0 ? '+' : ''}Rs. ${deltaTotal.toLocaleString()})`
+        });
+      }
+    }
+
     function completeOrder() {
       if (!currentCart.length) {
         showToast('Pehle bill mein kam az kam ek item add karein!', '⚠️');
@@ -3975,6 +4097,8 @@
         ...appState.orders.filter(o => o && o.orderId !== orderId),
         orderObj
       ], deletedSet);
+
+      recordAutomaticSaleAdjustmentOnBillSave(prevOrderSnapshot, orderObj);
 
       if (!prevOrderSnapshot) {
         appState.nextOrderNumber = Math.max(Number(appState.nextOrderNumber) || 1001, 1001) + 1;
@@ -4180,7 +4304,7 @@
         .reduce((s, c) => s + (Number(c.amount) || 0), 0);
 
       const adjCash = (appState.ownerSaleAdjustments || [])
-        .filter(a => a && (a.dateStr || getTodayStr()) === selDate)
+        .filter(a => a && !a.autoBillId && (a.dateStr || getTodayStr()) === selDate)
         .reduce((s, a) => s + (Number(a.cashDelta) || 0), 0);
 
       return ordersCash + pendingCollectionsCash + adjCash;
@@ -4997,6 +5121,63 @@
       showToast(`${ing.name} mein +${qty} ${ing.unit} add ho gaya!`, '📦');
     }
 
+    function addOwnerStockPurchaseExpense(e) {
+      if (e) e.preventDefault();
+      if (!ownerUnlocked) {
+        showToast('Sirf Owner stock purchase expense add kar sakta hai!', '🔒');
+        return;
+      }
+      const ingId = document.getElementById('owner-stock-exp-item')?.value || '';
+      const qty = Math.max(0, Number(document.getElementById('owner-stock-exp-qty')?.value) || 0);
+      const note = String(document.getElementById('owner-stock-exp-note')?.value || '').trim();
+      const amount = Math.max(1, Number(document.getElementById('owner-stock-exp-amount')?.value) || 0);
+      const source = document.getElementById('owner-stock-exp-source')?.value === 'Account' ? 'Account' : 'Cash';
+      if (!note || amount <= 0) return;
+
+      const ing = (appState.ingredients || []).find(x => x.id === ingId);
+      if (ing && qty > 0) {
+        if (!appState.inventory[ing.id]) appState.inventory[ing.id] = { added: 0, used: 0 };
+        appState.inventory[ing.id].added = Number(((Number(appState.inventory[ing.id].added) || 0) + qty).toFixed(4));
+      }
+
+      if (!Array.isArray(appState.purchases)) appState.purchases = [];
+      appState.purchases.unshift({
+        id: 'PUR-OWN-' + Date.now(),
+        dateStr: getTodayStr(),
+        ingId: ing ? ing.id : 'GENERAL_STOCK',
+        ingName: ing ? ing.name : note,
+        unit: ing ? (ing.unit || 'Pcs') : 'Item',
+        qty,
+        cost: amount,
+        paymentMode: source,
+        note: ing ? note : `Owner Stock Expense: ${note}`
+      });
+
+      recordCounterChange(
+        'Owner Stock Expense',
+        `Stock Purchase Rs. ${amount.toLocaleString()} deducted from ${source} Sale (${ing ? `${qty > 0 ? `+${qty} ` : ''}${ing.name} • ` : ''}${note})`
+      );
+
+      document.getElementById('owner-stock-exp-qty').value = '';
+      document.getElementById('owner-stock-exp-note').value = '';
+      document.getElementById('owner-stock-exp-amount').value = '';
+
+      saveState(true);
+      enqueueSharedRecord('OWNER_STOCK_PURCHASE_EXPENSE', { amount, source, note }, true);
+      renderAllTabs();
+      renderOwnerDashboard();
+      showToast(`Rs. ${amount.toLocaleString()} stock expense ${source} sale se minus ho gaya!`, '🛒');
+    }
+
+    function syncOwnerStockExpenseSelect() {
+      const sel = document.getElementById('owner-stock-exp-item');
+      if (!sel) return;
+      const cur = sel.value;
+      sel.innerHTML = `<option value="">-- General / Any Stock Item --</option>` +
+        (appState.ingredients || []).map(ing => `<option value="${ing.id}">${ing.name} (${ing.unit || 'Pcs'})</option>`).join('');
+      if (cur && Array.from(sel.options).some(o => o.value === cur)) sel.value = cur;
+    }
+
     function transferDrinksToFridge(e) {
       if (e) e.preventDefault();
       const drkId = document.getElementById('fridge-drink-select')?.value;
@@ -5031,7 +5212,7 @@
       box.innerHTML = recent.map(p => `
         <div class="p-2 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center justify-between gap-2 text-xs">
           <div>
-            <span class="font-bold text-zinc-900">+${p.qty} ${p.unit || 'Pcs'} ${p.ingName}</span>
+            <span class="font-bold text-zinc-900">${(Number(p.qty) || 0) > 0 ? `+${p.qty} ${p.unit || 'Pcs'} ` : ''}${p.ingName}</span>
             <span class="text-[10px] text-zinc-500 block">${p.dateStr || ''} • ${p.paymentMode || 'Cash'}${p.note ? ` • ${p.note}` : ''}</span>
           </div>
           <span class="font-extrabold text-rose-600">Rs. ${(Number(p.cost) || 0).toLocaleString()}</span>
@@ -5353,6 +5534,57 @@
       return { startMs: start.getTime(), endMs: end.getTime(), start, end };
     }
 
+    function getShiftWindowForTimestamp(tsMs) {
+      const d = new Date(Number(tsMs) || Date.now());
+      const start = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 11, 0, 0, 0);
+      if (d.getHours() < 11) {
+        start.setDate(start.getDate() - 1);
+      }
+      const end = new Date(start.getTime() + (14.5 * 60 * 60 * 1000));
+      const key = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
+      const label = `${start.toLocaleDateString('en-PK', { day: '2-digit', month: 'short' })} 11:00 AM – ${end.toLocaleDateString('en-PK', { day: '2-digit', month: 'short' })} 01:30 AM`;
+      return { key, label, startMs: start.getTime() };
+    }
+
+    function renderShiftHistoryTable(allDedupedOrders) {
+      const tbody = document.getElementById('owner-shift-history-tbody');
+      const countBadge = document.getElementById('owner-shift-history-count');
+      if (!tbody) return;
+
+      const shiftMap = new Map();
+      (Array.isArray(allDedupedOrders) ? allDedupedOrders : []).forEach(o => {
+        if (!o) return;
+        const win = getShiftWindowForTimestamp(getOrderTimestampMs(o));
+        const cur = shiftMap.get(win.key) || {
+          key: win.key,
+          label: win.label,
+          startMs: win.startMs,
+          bills: 0,
+          cash: 0,
+          acct: 0,
+          total: 0
+        };
+        cur.bills += 1;
+        cur.cash += getOrderCashContribution(o);
+        cur.acct += getOrderAccountContribution(o);
+        cur.total += (Number(o.totalAmount) || 0);
+        shiftMap.set(win.key, cur);
+      });
+
+      const shifts = Array.from(shiftMap.values()).sort((a, b) => b.startMs - a.startMs);
+      if (countBadge) countBadge.textContent = `${shifts.length} Shift${shifts.length === 1 ? '' : 's'}`;
+
+      tbody.innerHTML = shifts.map(s => `
+        <tr>
+          <td class="py-2 px-3 font-bold text-zinc-900">${s.label}</td>
+          <td class="py-2 px-3 text-center font-extrabold text-zinc-700">${s.bills}</td>
+          <td class="py-2 px-3 text-right font-bold text-emerald-700">Rs. ${s.cash.toLocaleString()}</td>
+          <td class="py-2 px-3 text-right font-bold text-blue-700">Rs. ${s.acct.toLocaleString()}</td>
+          <td class="py-2 px-3 text-right font-black text-zinc-950">Rs. ${s.total.toLocaleString()}</td>
+        </tr>
+      `).join('') || `<tr><td colspan="5" class="py-4 text-center text-xs text-zinc-400">Abhi tak koi shift sale record nahi hai</td></tr>`;
+    }
+
     function isOrderInCurrentCafeShift(orderObj, shiftRange) {
       if (!orderObj) return false;
       const ts = getOrderTimestampMs(orderObj);
@@ -5363,6 +5595,7 @@
       if (!ownerUnlocked) return;
       syncPinInputsInOwnerTab();
       syncAlertInputsInOwnerTab();
+      syncOwnerStockExpenseSelect();
       renderLowStockPreviewBox();
       const period = document.getElementById('owner-period-filter')?.value || 'year';
       const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
@@ -5370,6 +5603,8 @@
       const allDedupedOrders = getDeduplicatedOrdersByBillNo(appState.orders || [], deletedSet).filter(o =>
         o && o.status !== 'Cancelled' && !deletedSet.has(String(o.orderId || o.id || ''))
       );
+
+      renderShiftHistoryTable(allDedupedOrders);
 
       // Compute current 11:00 AM - 01:30 AM cafe shift sales
       const shiftRange = getCafeShiftRangeForNow();
@@ -5391,7 +5626,7 @@
       const purchases = (appState.purchases || []).filter(p => p && isDateInPeriod(p.dateStr || getTodayStr(), period));
       const dailyExps = (appState.expenses || []).filter(e => e && isDateInPeriod(e.dateStr || getTodayStr(), period));
       const fixedExps = (appState.ownerFixedExpenses || []).filter(f => f && isDateInPeriod(f.dateStr || getTodayStr(), period));
-      const saleAdjs = (appState.ownerSaleAdjustments || []).filter(a => a && isDateInPeriod(a.dateStr || getTodayStr(), period));
+      const saleAdjs = (appState.ownerSaleAdjustments || []).filter(a => a && !a.autoBillId && isDateInPeriod(a.dateStr || getTodayStr(), period));
       const pendingCashCols = (appState.pendingCashCollections || []).filter(c => c && isDateInPeriod(c.dateStr || getTodayStr(), period));
 
       const adjTotal = saleAdjs.reduce((s, a) => s + (Number(a.amountDelta) || 0), 0);
@@ -5399,9 +5634,25 @@
       const adjAcct = saleAdjs.reduce((s, a) => s + (Number(a.accountDelta) || 0), 0);
       const collectedPendingCash = pendingCashCols.reduce((s, c) => s + (Number(c.amount) || 0), 0);
 
-      const totalSales = orders.reduce((s, o) => s + (Number(o.totalAmount) || 0), 0) + adjTotal;
-      const cashSales = orders.reduce((s, o) => s + getOrderCashContribution(o), 0) + collectedPendingCash + adjCash;
-      const acctSales = orders.reduce((s, o) => s + getOrderAccountContribution(o), 0) + adjAcct;
+      const rawGrossSales = orders.reduce((s, o) => s + (Number(o.totalAmount) || 0), 0) + adjTotal;
+      const rawCashSales = orders.reduce((s, o) => s + getOrderCashContribution(o), 0) + collectedPendingCash + adjCash;
+      const rawAcctSales = orders.reduce((s, o) => s + getOrderAccountContribution(o), 0) + adjAcct;
+
+      const totalPurchases = purchases.reduce((s, p) => s + (Number(p.cost) || 0), 0);
+      const totalDailyExp = dailyExps.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+      const totalFixedExp = fixedExps.reduce((s, f) => s + (Number(f.amount) || 0), 0);
+      const totalOutflow = totalPurchases + totalDailyExp + totalFixedExp;
+
+      // Deduct stock purchases & expenses from Cash / Account sales
+      const cashPurchOut = purchases.filter(p => (p.paymentMode || 'Cash') === 'Cash').reduce((s, p) => s + (Number(p.cost) || 0), 0);
+      const acctPurchOut = purchases.filter(p => p.paymentMode === 'Account').reduce((s, p) => s + (Number(p.cost) || 0), 0);
+      const cashDailyExpOut = dailyExps.filter(e => (e.source || 'Cash') === 'Cash').reduce((s, e) => s + (Number(e.amount) || 0), 0);
+      const acctDailyExpOut = dailyExps.filter(e => e.source === 'Account').reduce((s, e) => s + (Number(e.amount) || 0), 0);
+
+      const cashSales = rawCashSales - cashPurchOut - cashDailyExpOut;
+      const acctSales = rawAcctSales - acctPurchOut - acctDailyExpOut;
+      const totalSales = Math.max(0, rawGrossSales - totalPurchases);
+      const netProfit = rawGrossSales - totalOutflow;
 
       const countEl = document.getElementById('owner-bill-payments-count');
       if (countEl) countEl.textContent = `${orders.length} Bill${orders.length === 1 ? '' : 's'}`;
@@ -5421,24 +5672,18 @@
           : `<div class="text-[10px] text-zinc-400">No bills in selected period</div>`;
       }
 
-      const totalPurchases = purchases.reduce((s, p) => s + (Number(p.cost) || 0), 0);
-      const totalDailyExp = dailyExps.reduce((s, e) => s + (Number(e.amount) || 0), 0);
-      const totalFixedExp = fixedExps.reduce((s, f) => s + (Number(f.amount) || 0), 0);
-      const totalOutflow = totalPurchases + totalDailyExp + totalFixedExp;
-      const netProfit = totalSales - totalOutflow;
-
       const cashOutflow =
-        purchases.filter(p => (p.paymentMode || 'Cash') === 'Cash').reduce((s, p) => s + (Number(p.cost) || 0), 0) +
-        dailyExps.filter(e => (e.source || 'Cash') === 'Cash').reduce((s, e) => s + (Number(e.amount) || 0), 0) +
+        cashPurchOut +
+        cashDailyExpOut +
         fixedExps.filter(f => (f.source || 'Cash') === 'Cash').reduce((s, f) => s + (Number(f.amount) || 0), 0);
 
       const acctOutflow =
-        purchases.filter(p => p.paymentMode === 'Account').reduce((s, p) => s + (Number(p.cost) || 0), 0) +
-        dailyExps.filter(e => e.source === 'Account').reduce((s, e) => s + (Number(e.amount) || 0), 0) +
+        acctPurchOut +
+        acctDailyExpOut +
         fixedExps.filter(f => f.source === 'Account').reduce((s, f) => s + (Number(f.amount) || 0), 0);
 
-      const netCashBal = cashSales - cashOutflow;
-      const netAcctBal = acctSales - acctOutflow;
+      const netCashBal = rawCashSales - cashOutflow;
+      const netAcctBal = rawAcctSales - acctOutflow;
 
       const prevCounterSummary = getPreviousDaysCounterCashSummary();
       if (document.getElementById('kpi-prev-shifts-counter-cash')) {
@@ -5642,8 +5887,8 @@
           </div>`
         ).join('');
         const editHistoryHtml = editHist.length
-          ? `<details class="mt-1 text-[10px]">
-              <summary class="cursor-pointer font-extrabold text-amber-800 hover:underline">✏️ Edited ${editCount || editHist.length}x (View History)</summary>
+          ? `<details class="mt-1 text-[10px]" open>
+              <summary class="cursor-pointer font-extrabold text-amber-800 hover:underline">✏️ Edited ${editCount || editHist.length}x (Edit History)</summary>
               <div class="mt-1 space-y-1 pl-2 border-l-2 border-amber-300">
                 ${editHist.map(eh => `
                   <div class="text-zinc-700">
@@ -5796,6 +6041,9 @@
       if (!appState.deletedOrderIds.includes(String(ord.orderId))) appState.deletedOrderIds.push(String(ord.orderId));
       if (ord.id && !appState.deletedOrderIds.includes(String(ord.id))) appState.deletedOrderIds.push(String(ord.id));
       appState.orders.splice(idx, 1);
+      if (Array.isArray(appState.ownerSaleAdjustments)) {
+        appState.ownerSaleAdjustments = appState.ownerSaleAdjustments.filter(a => !(a && a.autoBillId === orderId));
+      }
       appState.billEditLogs.unshift({
         id: 'LOG-' + Date.now(),
         orderId: ord.orderId,
