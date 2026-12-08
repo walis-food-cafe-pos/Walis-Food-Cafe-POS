@@ -1013,6 +1013,50 @@
           <div id="owner-fixed-expenses-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
         </div>
 
+        <!-- All-Time Expenses Complete History (Owner Only) -->
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-rose-200 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base font-extrabold text-zinc-900">📋 All-Time Expenses Complete List (Daily + Owner/Monthly + Stock)</h3>
+              <p class="text-xs text-zinc-500">Shuru se lekar aaj tak ke tamam expenses ki mukammal list, date, source aur total ke sath</p>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span id="owner-all-expenses-total-badge" class="px-3 py-1 rounded-xl bg-rose-100 text-rose-800 text-xs font-extrabold">All-Time Total: Rs. 0 (0)</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <input type="text" id="owner-all-exp-search" oninput="renderOwnerAllExpensesHistory()" placeholder="Search expense detail, type, stock item, date..."
+              class="sm:col-span-6 px-3 py-2 rounded-xl border border-zinc-300 text-xs font-bold bg-zinc-50" />
+            <select id="owner-all-exp-category-filter" onchange="renderOwnerAllExpensesHistory()" class="sm:col-span-3 px-3 py-2 rounded-xl border border-zinc-300 text-xs font-extrabold bg-white">
+              <option value="ALL">All Types (Daily + Fixed + Stock)</option>
+              <option value="Daily Expense">Counter Daily Expenses</option>
+              <option value="Owner / Monthly">Owner / Monthly Expenses</option>
+              <option value="Stock Purchase">Stock Purchase Expenses</option>
+            </select>
+            <select id="owner-all-exp-source-filter" onchange="renderOwnerAllExpensesHistory()" class="sm:col-span-3 px-3 py-2 rounded-xl border border-zinc-300 text-xs font-extrabold bg-white">
+              <option value="ALL">All Modes (Cash + Account)</option>
+              <option value="Cash">💵 Cash Only</option>
+              <option value="Account">📱 Account Only</option>
+            </select>
+          </div>
+
+          <div class="overflow-x-auto max-h-[42vh] overflow-y-auto border border-zinc-100 rounded-xl">
+            <table class="w-full text-sm">
+              <thead class="bg-zinc-100 sticky top-0 text-xs uppercase text-zinc-600">
+                <tr>
+                  <th class="py-2.5 px-3 text-left">Date</th>
+                  <th class="py-2.5 px-3 text-left">Category / Type</th>
+                  <th class="py-2.5 px-3 text-left">Expense Detail</th>
+                  <th class="py-2.5 px-3 text-center">Payment Mode</th>
+                  <th class="py-2.5 px-3 text-right">Amount (Rs.)</th>
+                </tr>
+              </thead>
+              <tbody id="owner-all-expenses-tbody" class="divide-y divide-zinc-100"></tbody>
+            </table>
+          </div>
+        </div>
+
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <div class="lg:col-span-5 bg-white rounded-2xl p-4 sm:p-5 border border-zinc-200 space-y-2">
             <h3 class="text-base font-extrabold">🛡️ Anti-Fraud &amp; Bill Changes Audit Log</h3>
@@ -5220,9 +5264,116 @@
       renderMonthAndYearSummaryCards(allDedupedOrders, deletedSet);
       renderDaywiseItemSales();
       renderOwnerFixedExpensesList();
+      renderOwnerAllExpensesHistory();
       renderOwnerAuditList();
       renderOwnerOrdersTable();
       renderOwnerPendingVerificationList();
+    }
+
+    function renderOwnerAllExpensesHistory() {
+      const tbody = document.getElementById('owner-all-expenses-tbody');
+      const totalBadge = document.getElementById('owner-all-expenses-total-badge');
+      if (!tbody) return;
+
+      const searchQ = String(document.getElementById('owner-all-exp-search')?.value || '').trim().toLowerCase();
+      const catFilter = document.getElementById('owner-all-exp-category-filter')?.value || 'ALL';
+      const srcFilter = document.getElementById('owner-all-exp-source-filter')?.value || 'ALL';
+
+      const unified = [];
+
+      // 1. Daily Counter Expenses
+      (appState.expenses || []).forEach(e => {
+        if (!e) return;
+        const amt = Number(e.amount) || 0;
+        if (amt <= 0) return;
+        unified.push({
+          id: e.id || '',
+          dateStr: e.dateStr || getTodayStr(),
+          category: 'Daily Expense',
+          subType: e.addedBy ? `Counter (${e.addedBy})` : 'Daily Counter',
+          detail: e.desc || 'Daily Expense',
+          source: e.source === 'Account' ? 'Account' : 'Cash',
+          amount: amt
+        });
+      });
+
+      // 2. Owner Fixed & Monthly Expenses
+      (appState.ownerFixedExpenses || []).forEach(f => {
+        if (!f) return;
+        const amt = Number(f.amount) || 0;
+        if (amt <= 0) return;
+        unified.push({
+          id: f.id || '',
+          dateStr: f.dateStr || getTodayStr(),
+          category: 'Owner / Monthly',
+          subType: f.type || 'Fixed Expense',
+          detail: f.detail || f.type || 'Owner Expense',
+          source: f.source === 'Account' ? 'Account' : 'Cash',
+          amount: amt
+        });
+      });
+
+      // 3. Stock Purchase Expenses (where cost > 0)
+      (appState.purchases || []).forEach(p => {
+        if (!p) return;
+        const amt = Number(p.cost) || 0;
+        if (amt <= 0) return;
+        const qtyLabel = p.qty ? `${p.qty}x ` : '';
+        const noteLabel = p.note ? ` (${p.note})` : '';
+        unified.push({
+          id: p.id || '',
+          dateStr: p.dateStr || getTodayStr(),
+          category: 'Stock Purchase',
+          subType: 'Inventory / Stock',
+          detail: `${qtyLabel}${p.ingName || 'Stock Item'}${noteLabel}`,
+          source: p.payMode || 'Cash',
+          amount: amt
+        });
+      });
+
+      unified.sort((a, b) => String(b.dateStr || '').localeCompare(String(a.dateStr || '')));
+
+      const filtered = unified.filter(item => {
+        if (catFilter !== 'ALL' && item.category !== catFilter) return false;
+        if (srcFilter !== 'ALL' && item.source !== srcFilter) return false;
+        if (!searchQ) return true;
+        return (
+          String(item.dateStr).toLowerCase().includes(searchQ) ||
+          String(item.category).toLowerCase().includes(searchQ) ||
+          String(item.subType).toLowerCase().includes(searchQ) ||
+          String(item.detail).toLowerCase().includes(searchQ) ||
+          String(item.source).toLowerCase().includes(searchQ)
+        );
+      });
+
+      const grandTotal = filtered.reduce((s, x) => s + (Number(x.amount) || 0), 0);
+      if (totalBadge) {
+        totalBadge.textContent = `All-Time Total: Rs. ${grandTotal.toLocaleString()} (${filtered.length} entries)`;
+      }
+
+      tbody.innerHTML = filtered.map(item => {
+        const catBadgeCls = item.category === 'Daily Expense'
+          ? 'bg-amber-100 text-amber-900'
+          : (item.category === 'Owner / Monthly' ? 'bg-purple-100 text-purple-900' : 'bg-sky-100 text-sky-900');
+        const srcBadgeCls = item.source === 'Account'
+          ? 'bg-blue-100 text-blue-800'
+          : (item.source === 'Cash' ? 'bg-emerald-100 text-emerald-800' : 'bg-zinc-100 text-zinc-700');
+
+        return `
+          <tr>
+            <td class="py-2 px-3 text-xs font-bold text-zinc-600 whitespace-nowrap">${item.dateStr}</td>
+            <td class="py-2 px-3 text-xs">
+              <span class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${catBadgeCls}">${item.category}</span>
+              <span class="block text-[10px] text-zinc-500 mt-0.5">${item.subType}</span>
+            </td>
+            <td class="py-2 px-3 text-xs font-extrabold text-zinc-900">${item.detail}</td>
+            <td class="py-2 px-3 text-center">
+              <span class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${srcBadgeCls}">${item.source}</span>
+            </td>
+            <td class="py-2 px-3 text-right font-extrabold text-rose-600 whitespace-nowrap">Rs. ${item.amount.toLocaleString()}</td>
+          </tr>
+        `;
+      }).join('') || `<tr><td colspan="5" class="py-6 text-center text-xs text-zinc-400">Abhi tak koi expense record maujood nahi hai</td></tr>`;
     }
 
     function renderMonthAndYearSummaryCards(allDedupedOrders, deletedSet) {
