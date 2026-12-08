@@ -3915,6 +3915,28 @@
       const recentTop = allActive.slice(0, 3);
       const totalBillCount = allActive.length;
 
+      const buildPaymentStatusBadges = (o) => {
+        const cAmt = getOrderCashContribution(o);
+        const aAmt = getOrderAccountContribution(o);
+        const pAmt = Number(o.pendingAmount) || 0;
+        const totalAmt = Number(o.totalAmount) || 0;
+        const badges = [];
+        if (cAmt > 0) {
+          badges.push(`<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-extrabold">💵 Cash: Rs.${cAmt.toLocaleString()}</span>`);
+        }
+        if (aAmt > 0) {
+          badges.push(`<span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[9px] font-extrabold">📱 Acct: Rs.${aAmt.toLocaleString()}</span>`);
+        }
+        if (pAmt > 0) {
+          badges.push(`<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[9px] font-extrabold">⏳ Pending: Rs.${pAmt.toLocaleString()}</span>`);
+        }
+        if (!badges.length) {
+          const modeTxt = o.paymentMode || 'Cash';
+          badges.push(`<span class="px-1.5 py-0.5 rounded bg-zinc-200 text-zinc-800 text-[9px] font-extrabold">${modeTxt}: Rs.${totalAmt.toLocaleString()}</span>`);
+        }
+        return badges.join(' ');
+      };
+
       bar.innerHTML = `
         <div class="flex items-center justify-between gap-2 mb-1.5">
           <span class="text-[11px] font-extrabold text-zinc-700">🧾 Saved Bills (${totalBillCount})</span>
@@ -3924,15 +3946,31 @@
           </button>
         </div>
 
-        ${showPreviousBillsPanel ? `
-          <div class="flex flex-wrap gap-1.5 mb-2">
-            ${recentTop.map(o => {
-              const perm = canCounterBoyModifyOrder(o);
-              const lockTag = !perm.allowed ? ' 🔒' : '';
-              return `<button type="button" onclick="loadSavedOrderForEdit('${o.orderId}')" class="px-2 py-1 rounded-lg bg-white border border-zinc-300 hover:border-amber-500 text-[11px] font-extrabold text-zinc-800">${o.orderId} • Rs.${o.totalAmount}${lockTag}</button>`;
-            }).join('')}
-          </div>
+        <div class="space-y-1.5 mb-2">
+          ${recentTop.map(o => {
+            const perm = canCounterBoyModifyOrder(o);
+            const lockTag = !perm.allowed ? ' 🔒' : '';
+            return `
+              <div class="p-2 rounded-xl bg-white border border-zinc-200 flex items-center justify-between gap-2 text-[11px]">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <button type="button" onclick="loadSavedOrderForEdit('${o.orderId}')" class="font-extrabold text-zinc-950 hover:text-amber-700 underline decoration-amber-400">${o.orderId}${lockTag}</button>
+                    <span class="text-[10px] text-zinc-500">${o.timeStr || ''}</span>
+                  </div>
+                  <div class="flex items-center gap-1 flex-wrap mt-1">
+                    ${buildPaymentStatusBadges(o)}
+                  </div>
+                </div>
+                <div class="text-right shrink-0">
+                  <div class="font-extrabold text-zinc-950">Rs.${(Number(o.totalAmount) || 0).toLocaleString()}</div>
+                  <button type="button" onclick="reprintSavedOrder('${o.orderId}')" class="mt-0.5 px-2 py-0.5 rounded-lg bg-sky-100 text-sky-900 font-extrabold text-[10px]">🖨️</button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
 
+        ${showPreviousBillsPanel ? `
           <div class="mt-2 pt-2 border-t border-zinc-200 space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
             ${allActive.map(o => {
               const perm = canCounterBoyModifyOrder(o);
@@ -3946,7 +3984,10 @@
                       ${(Number(o.editCount) || 0) > 0 ? `<span class="px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 text-[9px] font-extrabold">Edited x${o.editCount}</span>` : ''}
                       ${!perm.allowed ? `<span class="px-1.5 py-0.2 rounded bg-zinc-200 text-zinc-700 text-[9px] font-extrabold">🔒 5h Locked</span>` : ''}
                     </div>
-                    <div class="text-[10px] text-zinc-600 truncate">${itemsText}</div>
+                    <div class="flex items-center gap-1 flex-wrap mt-1">
+                      ${buildPaymentStatusBadges(o)}
+                    </div>
+                    <div class="text-[10px] text-zinc-600 truncate mt-0.5">${itemsText}</div>
                   </div>
                   <div class="flex items-center gap-1 shrink-0">
                     <span class="font-extrabold text-emerald-700 mr-1">Rs.${(Number(o.totalAmount) || 0).toLocaleString()}</span>
