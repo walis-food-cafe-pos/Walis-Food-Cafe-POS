@@ -4556,6 +4556,7 @@
           const minLvl = Number(appState.minStockLevels?.[ing.id] || 0);
           const isLow = minLvl > 0 && rem <= minLvl;
           const step = ing.unit === 'Kg' ? 0.5 : 1;
+          const usedClean = Number.isInteger(Number(rec.used) || 0) ? (Number(rec.used) || 0) : Number((Number(rec.used) || 0).toFixed(2));
           return `
             <tr class="${isLow ? 'bg-rose-50/70' : ''}">
               <td class="py-2 px-3">
@@ -4563,7 +4564,18 @@
                 <div class="text-[10px] text-zinc-500">${ing.category} • ${ing.unit}</div>
               </td>
               <td class="py-2 px-3 text-center font-bold text-emerald-700">${formatStockAmount(rec.added, ing.unit)}</td>
-              <td class="py-2 px-3 text-center font-bold text-rose-600">${formatStockAmount(rec.used, ing.unit)}</td>
+              <td class="py-2 px-3 text-center font-bold text-rose-600">
+                ${ownerUnlocked
+                  ? `<div class="inline-flex items-center justify-center gap-1">
+                      <input type="number" min="0" step="${ing.unit === 'Kg' ? 0.01 : 0.1}" value="${usedClean}"
+                        onchange="ownerSetInventoryUsed('${ing.id}', this.value)"
+                        title="Edit Used Quantity (Owner)"
+                        class="w-20 px-1.5 py-1 rounded-lg border border-rose-300 bg-rose-50/60 text-center text-xs font-extrabold text-rose-700" />
+                      <span class="text-[10px] text-zinc-500">${ing.unit}</span>
+                    </div>`
+                  : formatStockAmount(rec.used, ing.unit)
+                }
+              </td>
               <td class="py-2 px-3 text-center font-extrabold ${isLow ? 'text-rose-700' : 'text-zinc-900'}">${formatStockAmount(rem, ing.unit)}</td>
               <td class="py-2 px-3 text-center">
                 <input type="number" min="0" step="${step}" value="${minLvl}" ${!ownerUnlocked ? 'disabled' : ''}
@@ -4591,11 +4603,20 @@
           const inFridge = Math.max(0, Number(((Number(fRec.added) || 0) - (Number(fRec.used) || 0)).toFixed(2)));
           totalFridgeQty += inFridge;
           const fMin = Number(appState.fridgeMinLevels?.[d.id] || 0);
+          const fUsedClean = Number.isInteger(Number(fRec.used) || 0) ? (Number(fRec.used) || 0) : Number((Number(fRec.used) || 0).toFixed(2));
           return `
             <tr>
               <td class="py-2 px-3 font-extrabold text-sky-950">${d.name}</td>
               <td class="py-2 px-3 text-center font-bold text-emerald-700">${fRec.added || 0}</td>
-              <td class="py-2 px-3 text-center font-bold text-rose-600">${fRec.used || 0}</td>
+              <td class="py-2 px-3 text-center font-bold text-rose-600">
+                ${ownerUnlocked
+                  ? `<input type="number" min="0" step="1" value="${fUsedClean}"
+                      onchange="ownerSetFridgeUsed('${d.id}', this.value)"
+                      title="Edit Fridge Used Quantity (Owner)"
+                      class="w-16 px-1.5 py-0.5 rounded-lg border border-rose-300 bg-rose-50/60 text-center text-xs font-extrabold text-rose-700" />`
+                  : (fRec.used || 0)
+                }
+              </td>
               <td class="py-2 px-3 text-center font-extrabold text-sky-900">${inFridge}</td>
               <td class="py-2 px-3 text-center">
                 <input type="number" min="0" value="${fMin}" ${!ownerUnlocked ? 'disabled' : ''}
@@ -4674,6 +4695,53 @@
       saveState(true);
       renderStockTab();
       checkAndRunScheduledLowStockAlert();
+    }
+
+    function ownerSetInventoryUsed(ingId, newVal) {
+      if (!ownerUnlocked) {
+        showToast('Sirf Owner used quantity edit kar sakta hai!', '🔒');
+        renderStockTab();
+        return;
+      }
+      if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
+      const oldUsed = Number(appState.inventory[ingId].used) || 0;
+      const cleanVal = Math.max(0, Number(Number(newVal || 0).toFixed(3)));
+      if (oldUsed === cleanVal) return;
+
+      appState.inventory[ingId].used = cleanVal;
+      const ing = (appState.ingredients || []).find(i => i.id === ingId);
+      const unit = ing?.unit || 'Pcs';
+      recordCounterChange(
+        'Owner Edited Used Qty',
+        `Owner updated "${ing ? ing.name : ingId}" Used Qty: ${oldUsed} ${unit} → ${cleanVal} ${unit}`
+      );
+      saveState(true);
+      renderStockTab();
+      checkAndRunScheduledLowStockAlert();
+      showToast(`${ing ? ing.name : 'Item'} Used Qty updated to ${cleanVal} ${unit}!`, '✅');
+    }
+
+    function ownerSetFridgeUsed(drinkId, newVal) {
+      if (!ownerUnlocked) {
+        showToast('Sirf Owner fridge used quantity edit kar sakta hai!', '🔒');
+        renderStockTab();
+        return;
+      }
+      if (!appState.fridgeInventory[drinkId]) appState.fridgeInventory[drinkId] = { added: 0, used: 0 };
+      const oldUsed = Number(appState.fridgeInventory[drinkId].used) || 0;
+      const cleanVal = Math.max(0, Number(Number(newVal || 0).toFixed(3)));
+      if (oldUsed === cleanVal) return;
+
+      appState.fridgeInventory[drinkId].used = cleanVal;
+      const d = (appState.ingredients || []).find(i => i.id === drinkId);
+      recordCounterChange(
+        'Owner Edited Fridge Used',
+        `Owner updated "${d ? d.name : drinkId}" Fridge Used Qty: ${oldUsed} → ${cleanVal}`
+      );
+      saveState(true);
+      renderStockTab();
+      checkAndRunScheduledLowStockAlert();
+      showToast(`${d ? d.name : 'Drink'} Fridge Used updated to ${cleanVal}!`, '✅');
     }
 
     function ownerDeleteInventoryItem(ingId) {
