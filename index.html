@@ -3751,6 +3751,7 @@
         const amt = usage[ingId];
         if (!amt) return;
         const ing = (appState.ingredients || []).find(i => i.id === ingId);
+        // Cold drinks sale hone par SIRF Fridge inventory se deduct hongi (Main Stock se deduct nahi hongi)
         if (ing && isColdDrinkIngredient(ing)) {
           if (!appState.fridgeInventory[ingId]) appState.fridgeInventory[ingId] = { added: 0, used: 0 };
           appState.fridgeInventory[ingId].used = Number(((Number(appState.fridgeInventory[ingId].used) || 0) + amt).toFixed(4));
@@ -3767,6 +3768,7 @@
         const amt = usage[ingId];
         if (!amt) return;
         const ing = (appState.ingredients || []).find(i => i.id === ingId);
+        // Edit/Delete par cold drinks wapis SIRF Fridge inventory mein restore hongi
         if (ing && isColdDrinkIngredient(ing)) {
           if (!appState.fridgeInventory[ingId]) appState.fridgeInventory[ingId] = { added: 0, used: 0 };
           appState.fridgeInventory[ingId].used = Math.max(0, Number(((Number(appState.fridgeInventory[ingId].used) || 0) - amt).toFixed(4)));
@@ -4765,8 +4767,33 @@
 
     function adjustFridgeDrinkStock(drinkId, field, delta) {
       if (!appState.fridgeInventory[drinkId]) appState.fridgeInventory[drinkId] = { added: 0, used: 0 };
+      if (!appState.inventory[drinkId]) appState.inventory[drinkId] = { added: 0, used: 0 };
       const cur = Number(appState.fridgeInventory[drinkId][field]) || 0;
-      appState.fridgeInventory[drinkId][field] = Math.max(0, Number((cur + delta).toFixed(3)));
+      const nextVal = Math.max(0, Number((cur + delta).toFixed(3)));
+      const actualDelta = Number((nextVal - cur).toFixed(3));
+      if (actualDelta === 0) return;
+
+      // Jab Fridge mein cold drinks add (+1/-1) ki jayein to Main Stock inventory se utni hi deduct/restore hon
+      if (field === 'added') {
+        if (actualDelta > 0) {
+          const mainRem = getRemainingIngredientStock(drinkId);
+          if (mainRem < actualDelta) {
+            showToast(`Main Stock inventory mein sirf ${mainRem} available hain!`, '⚠️');
+            return;
+          }
+        }
+        appState.inventory[drinkId].used = Math.max(
+          0,
+          Number(((Number(appState.inventory[drinkId].used) || 0) + actualDelta).toFixed(3))
+        );
+      }
+
+      appState.fridgeInventory[drinkId][field] = nextVal;
+      const d = (appState.ingredients || []).find(i => i.id === drinkId);
+      recordCounterChange(
+        'Fridge Stock Updated',
+        `${d ? d.name : drinkId} Fridge (${field}): ${actualDelta > 0 ? '+' : ''}${actualDelta} (Main Stock synced)`
+      );
       saveState(true);
       renderStockTab();
     }
