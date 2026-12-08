@@ -4503,6 +4503,7 @@
                 <button type="button" onclick="adjustStockAdded('${ing.id}', -1)" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-800 font-extrabold text-xs">-Add</button>
                 <button type="button" onclick="adjustStockAdded('${ing.id}', 1)" class="px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-extrabold text-xs">+Add</button>
                 <button type="button" onclick="adjustStockUsed('${ing.id}', 1)" class="px-2 py-1 rounded-lg bg-amber-100 text-amber-900 font-extrabold text-xs">+Used</button>
+                ${ownerUnlocked ? `<button type="button" onclick="ownerDeleteInventoryItem('${ing.id}')" class="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs">Del</button>` : ''}
               </div>
             </td>
           </tr>
@@ -4800,30 +4801,41 @@
       showToast(`Ingredient "${name}" added!`, '📦');
     }
 
-    function renderOwnerMenuTable() {
-      const tbody = document.getElementById('owner-menu-tbody');
-      if (!tbody) return;
-      const q = (document.getElementById('owner-menu-search')?.value || '').toLowerCase().trim();
-      const list = (appState.menu || []).filter(m => !q || m.name.toLowerCase().includes(q) || m.category.toLowerCase().includes(q));
-      tbody.innerHTML = list.map(item => {
-        const recSummary = (item.recipe || []).map(r => {
-          const ing = (appState.ingredients || []).find(i => i.id === r.ingId);
-          return `${ing ? ing.name : r.ingId} (${r.inGrams ? r.qty + 'g' : r.qty})`;
-        }).join(', ') || 'None';
-        return `
-          <tr>
-            <td class="py-2 px-3 font-bold">${item.name}</td>
-            <td class="py-2 px-3 text-xs text-zinc-500">${item.category}</td>
-            <td class="py-2 px-3 text-xs text-zinc-600 max-w-xs truncate">${recSummary}</td>
-            <td class="py-2 px-3 text-right font-extrabold">Rs. ${item.price}</td>
-            <td class="py-2 px-3 text-center whitespace-nowrap">
-              <button type="button" onclick="openRecipeModal('${item.id}')" class="px-2 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-extrabold mr-1">Recipe</button>
-              <button type="button" onclick="ownerEditMenuPrice('${item.id}')" class="px-2 py-1 rounded-lg bg-zinc-100 text-xs font-bold mr-1">Price</button>
-              <button type="button" onclick="ownerDeleteMenuItem('${item.id}')" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-700 text-xs font-bold">Del</button>
-            </td>
-          </tr>
-        `;
-      }).join('');
+    function ownerDeleteInventoryItem(ingId) {
+      if (!ownerUnlocked) {
+        showToast('Sirf Owner inventory item delete kar sakta hai!', '🔒');
+        return;
+      }
+      const ing = (appState.ingredients || []).find(i => i.id === ingId);
+      if (!ing) return;
+      const confirmed = window.confirm(`Kya aap waqai inventory se "${ing.name}" delete karna chahte hain?`);
+      if (!confirmed) return;
+
+      if (!Array.isArray(appState.deletedIngredientIds)) appState.deletedIngredientIds = [];
+      if (!appState.deletedIngredientIds.includes(String(ingId))) {
+        appState.deletedIngredientIds.push(String(ingId));
+      }
+      appState.ingredients = (appState.ingredients || []).filter(i => i && i.id !== ingId);
+      if (appState.inventory && Object.prototype.hasOwnProperty.call(appState.inventory, ingId)) {
+        delete appState.inventory[ingId];
+      }
+      if (appState.fridgeInventory && Object.prototype.hasOwnProperty.call(appState.fridgeInventory, ingId)) {
+        delete appState.fridgeInventory[ingId];
+      }
+      if (appState.minStockLevels && Object.prototype.hasOwnProperty.call(appState.minStockLevels, ingId)) {
+        delete appState.minStockLevels[ingId];
+      }
+      if (appState.fridgeMinLevels && Object.prototype.hasOwnProperty.call(appState.fridgeMinLevels, ingId)) {
+        delete appState.fridgeMinLevels[ingId];
+      }
+
+      recordCounterChange('Inventory Item Deleted', `Owner deleted inventory item "${ing.name}" (${ingId})`);
+      saveState(true);
+      renderStockTab();
+      renderMenuOwnerTab();
+      if (ownerUnlocked) renderOwnerDashboard();
+      checkAndRunScheduledLowStockAlert();
+      showToast(`"${ing.name}" inventory se delete ho gaya!`, '🗑️');
     }
 
     function ownerEditMenuPrice(menuId) {
