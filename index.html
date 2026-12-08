@@ -823,7 +823,7 @@
                 <span id="kpi-cafe-shift-window" class="text-amber-800"></span>
               </div>
               <div id="kpi-cafe-shift-sale" class="text-base font-extrabold text-zinc-950 mt-0.5">Rs. 0</div>
-              <div class="text-[10px] text-zinc-600">Shift Cash: <strong id="kpi-cafe-shift-cash">Rs. 0</strong> • Acct: <strong id="kpi-cafe-shift-acct">Rs. 0</strong> (<span id="kpi-cafe-shift-count">0</span> bills)</div>
+              <div class="text-[10px] text-zinc-600">Shift Cash: <strong id="kpi-cafe-shift-cash">Rs. 0</strong> • Acct: <strong id="kpi-cafe-shift-acct">Rs. 0</strong> • Pend: <strong id="kpi-cafe-shift-pend" class="text-rose-700">Rs. 0</strong> (<span id="kpi-cafe-shift-count">0</span> bills)</div>
             </div>
             <details id="owner-bill-payments-dropdown" class="mt-2.5 pt-2 border-t border-zinc-100 text-[11px]">
               <summary class="cursor-pointer font-extrabold text-zinc-700 hover:text-zinc-950 select-none flex items-center justify-between">
@@ -874,6 +874,7 @@
                   <th class="py-2 px-3 text-center">Bills</th>
                   <th class="py-2 px-3 text-right">Cash Sale</th>
                   <th class="py-2 px-3 text-right">Account Sale</th>
+                  <th class="py-2 px-3 text-right">Pending</th>
                   <th class="py-2 px-3 text-right">Shift Total Sale</th>
                 </tr>
               </thead>
@@ -4171,9 +4172,9 @@
       const body = document.getElementById('receipt-body-content');
       if (!body) return;
       const itemsHtml = (order.items || []).map(i => `
-        <div class="flex justify-between">
-          <span>${i.qty}x ${i.name}</span>
-          <strong>Rs. ${((Number(i.unitPrice) || 0) * (Number(i.qty) || 1)).toLocaleString()}</strong>
+        <div class="flex justify-between items-start gap-2 py-0.5">
+          <span class="font-extrabold text-zinc-950 text-[12px]"><strong>${i.qty}x ${i.name}</strong></span>
+          <strong class="shrink-0">Rs. ${((Number(i.unitPrice) || 0) * (Number(i.qty) || 1)).toLocaleString()}</strong>
         </div>
       `).join('');
 
@@ -5340,12 +5341,31 @@
       const adjCash = saleAdjs.reduce((s, a) => s + (Number(a.cashDelta) || 0), 0);
       const adjAcct = saleAdjs.reduce((s, a) => s + (Number(a.accountDelta) || 0), 0);
 
-      const grossSales = orders.reduce((s, o) => s + (Number(o.totalAmount) || 0), 0) + adjGross;
+      const purchasesTotal = purchases.reduce((s, p) => s + (Number(p.cost) || 0), 0);
+      const dailyExpTotal = expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+      const ownerFixedTotal = ownerFixed.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+      const totalOutflow = purchasesTotal + dailyExpTotal + ownerFixedTotal;
+
+      const cashOutflow =
+        purchases.filter(p => p.paymentMode === 'Cash').reduce((s, p) => s + (Number(p.cost) || 0), 0) +
+        expenses.filter(e => e.source === 'Cash').reduce((s, e) => s + (Number(e.amount) || 0), 0) +
+        ownerFixed.filter(e => e.source === 'Cash').reduce((s, e) => s + (Number(e.amount) || 0), 0);
+
+      const acctOutflow =
+        purchases.filter(p => p.paymentMode === 'Account').reduce((s, p) => s + (Number(p.cost) || 0), 0) +
+        expenses.filter(e => e.source === 'Account').reduce((s, e) => s + (Number(e.amount) || 0), 0) +
+        ownerFixed.filter(e => e.source === 'Account').reduce((s, e) => s + (Number(e.amount) || 0), 0);
+
+      const rawGrossSales = orders.reduce((s, o) => s + (Number(o.totalAmount) || 0), 0) + adjGross;
       const collectedPendingCash = pendingCols.filter(c => !c.mode || String(c.mode).toLowerCase() === 'cash').reduce((s, c) => s + (Number(c.amount) || 0), 0);
       const collectedPendingAcct = pendingCols.filter(c => String(c.mode).toLowerCase() === 'account').reduce((s, c) => s + (Number(c.amount) || 0), 0);
 
-      const cashSales = orders.reduce((s, o) => s + getOrderCashContribution(o), 0) + collectedPendingCash + adjCash;
-      const acctSales = orders.reduce((s, o) => s + getOrderAccountContribution(o), 0) + collectedPendingAcct + adjAcct;
+      const rawCashSales = orders.reduce((s, o) => s + getOrderCashContribution(o), 0) + collectedPendingCash + adjCash;
+      const rawAcctSales = orders.reduce((s, o) => s + getOrderAccountContribution(o), 0) + collectedPendingAcct + adjAcct;
+
+      const grossSales = rawGrossSales - totalOutflow;
+      const cashSales = rawCashSales - cashOutflow;
+      const acctSales = rawAcctSales - acctOutflow;
 
       const activeShift = getCurrentActiveCafeShiftWindow(new Date());
       const shiftOrders = orders.filter(o => isOrderInCafeShiftWindow(o, activeShift));
@@ -5357,17 +5377,20 @@
         + shiftPendingCols.filter(c => !c.mode || String(c.mode).toLowerCase() === 'cash').reduce((s, c) => s + (Number(c.amount) || 0), 0);
       const shiftAcct = shiftOrders.reduce((s, o) => s + getOrderAccountContribution(o), 0)
         + shiftPendingCols.filter(c => String(c.mode).toLowerCase() === 'account').reduce((s, c) => s + (Number(c.amount) || 0), 0);
-      const shiftTotalSale = shiftCash + shiftAcct;
+      const shiftPend = shiftOrders.reduce((s, o) => s + (Number(o.pendingAmount) || 0), 0);
+      const shiftTotalSale = shiftCash + shiftAcct + shiftPend;
 
       const kpiShiftWinEl = document.getElementById('kpi-cafe-shift-window');
       const kpiShiftSaleEl = document.getElementById('kpi-cafe-shift-sale');
       const kpiShiftCashEl = document.getElementById('kpi-cafe-shift-cash');
       const kpiShiftAcctEl = document.getElementById('kpi-cafe-shift-acct');
+      const kpiShiftPendEl = document.getElementById('kpi-cafe-shift-pend');
       const kpiShiftCountEl = document.getElementById('kpi-cafe-shift-count');
       if (kpiShiftWinEl) kpiShiftWinEl.textContent = activeShift.shiftDateStr;
       if (kpiShiftSaleEl) kpiShiftSaleEl.textContent = `Rs. ${shiftTotalSale.toLocaleString()}`;
       if (kpiShiftCashEl) kpiShiftCashEl.textContent = `Rs. ${shiftCash.toLocaleString()}`;
       if (kpiShiftAcctEl) kpiShiftAcctEl.textContent = `Rs. ${shiftAcct.toLocaleString()}`;
+      if (kpiShiftPendEl) kpiShiftPendEl.textContent = `Rs. ${shiftPend.toLocaleString()}`;
       if (kpiShiftCountEl) kpiShiftCountEl.textContent = String(shiftOrders.length);
 
       renderOwnerShiftHistoryTable(orders, pendingCols);
@@ -5401,24 +5424,10 @@
         }
       }
 
-      const purchasesTotal = purchases.reduce((s, p) => s + (Number(p.cost) || 0), 0);
-      const dailyExpTotal = expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
-      const ownerFixedTotal = ownerFixed.reduce((s, e) => s + (Number(e.amount) || 0), 0);
-      const totalOutflow = purchasesTotal + dailyExpTotal + ownerFixedTotal;
-      const netProfit = grossSales - totalOutflow;
+      const netProfit = grossSales;
 
-      const cashOutflow =
-        purchases.filter(p => p.paymentMode === 'Cash').reduce((s, p) => s + (Number(p.cost) || 0), 0) +
-        expenses.filter(e => e.source === 'Cash').reduce((s, e) => s + (Number(e.amount) || 0), 0) +
-        ownerFixed.filter(e => e.source === 'Cash').reduce((s, e) => s + (Number(e.amount) || 0), 0);
-
-      const acctOutflow =
-        purchases.filter(p => p.paymentMode === 'Account').reduce((s, p) => s + (Number(p.cost) || 0), 0) +
-        expenses.filter(e => e.source === 'Account').reduce((s, e) => s + (Number(e.amount) || 0), 0) +
-        ownerFixed.filter(e => e.source === 'Account').reduce((s, e) => s + (Number(e.amount) || 0), 0);
-
-      const netCashBal = cashSales - cashOutflow;
-      const netAcctBal = acctSales - acctOutflow;
+      const netCashBal = cashSales;
+      const netAcctBal = acctSales;
 
       const allCashMetaEntries = Object.entries(appState.dailyCashMeta || {})
         .filter(([dStr]) => isDateInPeriod(dStr, period));
@@ -5517,6 +5526,7 @@
             billsCount: 0,
             cashSale: 0,
             accountSale: 0,
+            pendingSale: 0,
             totalSale: 0
           });
         }
@@ -5533,10 +5543,12 @@
         const b = ensureShiftBucket(sKey);
         const cVal = getOrderCashContribution(o);
         const aVal = getOrderAccountContribution(o);
+        const pVal = Number(o.pendingAmount) || 0;
         b.billsCount += 1;
         b.cashSale += cVal;
         b.accountSale += aVal;
-        b.totalSale += (cVal + aVal);
+        b.pendingSale += pVal;
+        b.totalSale += (cVal + aVal + pVal);
       });
 
       (periodPendingCols || []).forEach(c => {
@@ -5561,7 +5573,7 @@
       if (countBadge) countBadge.textContent = `${list.length} Shift(s)`;
 
       if (!list.length) {
-        tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-xs text-zinc-400">Is period mein koi shift sale record nahi hai</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" class="py-4 text-center text-xs text-zinc-400">Is period mein koi shift sale record nahi hai</td></tr>`;
         return;
       }
 
@@ -5571,6 +5583,7 @@
           <td class="py-2 px-3 text-center font-bold text-zinc-700">${s.billsCount}</td>
           <td class="py-2 px-3 text-right font-extrabold text-emerald-700">Rs. ${s.cashSale.toLocaleString()}</td>
           <td class="py-2 px-3 text-right font-extrabold text-blue-700">Rs. ${s.accountSale.toLocaleString()}</td>
+          <td class="py-2 px-3 text-right font-extrabold text-rose-600">Rs. ${s.pendingSale.toLocaleString()}</td>
           <td class="py-2 px-3 text-right font-extrabold text-zinc-950">Rs. ${s.totalSale.toLocaleString()}</td>
         </tr>
       `).join('');
