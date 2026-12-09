@@ -2012,6 +2012,7 @@
     let lastShownReceiptOrder = null;
     let showPreviousBillsPanel = false;
     let counterCashHidden = false;
+    let liveReservedFridgeDrinks = {};
     let toastTimer = null;
     let lastPushStatus = 'Ready';
     let lastPullStatus = 'Ready';
@@ -2048,6 +2049,74 @@
     function getRemainingIngredientStock(ingId) {
       const r = appState.inventory?.[ingId] || { added: 0, used: 0 };
       return Number(((Number(r.added) || 0) - (Number(r.used) || 0)).toFixed(3));
+    }
+
+    function getCartColdDrinkUsageMap(cartLines, orderType = 'Service') {
+      const usage = {};
+      (Array.isArray(cartLines) ? cartLines : []).forEach(line => {
+        const qty = Number(line?.qty) || 0;
+        if (qty <= 0) return;
+        const activeRecipe = Array.isArray(line?.customRecipe)
+          ? line.customRecipe
+          : (Array.isArray(line?.recipe) ? line.recipe : []);
+        activeRecipe.forEach(r => {
+          if (r.parcelOnly && orderType !== 'Parcel') return;
+          const ing = (appState.ingredients || []).find(i => i.id === r.ingId);
+          if (!ing || !isColdDrinkIngredient(ing)) return;
+          const rawQty = (Number(r.qty) || 0) * qty;
+          const amt = r.inGrams ? (rawQty / 1000) : rawQty;
+          usage[r.ingId] = Number(((usage[r.ingId] || 0) + amt).toFixed(4));
+        });
+      });
+      return usage;
+    }
+
+    function syncLiveCartFridgeInventory(shouldSave = true) {
+      ensureFridgeLinkedToInventory();
+      const targetUsage = getCartColdDrinkUsageMap(currentCart, currentOrderType);
+      const allIds = new Set([
+        ...Object.keys(liveReservedFridgeDrinks || {}),
+        ...Object.keys(targetUsage)
+      ]);
+      let changed = false;
+      allIds.forEach(ingId => {
+        const prevReserved = Number(liveReservedFridgeDrinks[ingId] || 0);
+        const nextReserved = Number(targetUsage[ingId] || 0);
+        const delta = Number((nextReserved - prevReserved).toFixed(4));
+        if (delta !== 0) {
+          if (!appState.fridgeInventory[ingId]) appState.fridgeInventory[ingId] = { added: 0, used: 0 };
+          appState.fridgeInventory[ingId].used = Math.max(
+            0,
+            Number(((Number(appState.fridgeInventory[ingId].used) || 0) + delta).toFixed(4))
+          );
+          changed = true;
+        }
+        if (nextReserved > 0) liveReservedFridgeDrinks[ingId] = nextReserved;
+        else delete liveReservedFridgeDrinks[ingId];
+      });
+      if (changed) {
+        if (shouldSave) saveState(true);
+        renderStockTab();
+        checkAndRunScheduledLowStockAlert();
+      }
+    }
+
+    function releaseLiveCartFridgeReservations(shouldSave = false) {
+      ensureFridgeLinkedToInventory();
+      const ids = Object.keys(liveReservedFridgeDrinks || {});
+      if (!ids.length) return;
+      ids.forEach(ingId => {
+        const reserved = Number(liveReservedFridgeDrinks[ingId] || 0);
+        if (reserved > 0 && appState.fridgeInventory[ingId]) {
+          appState.fridgeInventory[ingId].used = Math.max(
+            0,
+            Number(((Number(appState.fridgeInventory[ingId].used) || 0) - reserved).toFixed(4))
+          );
+        }
+      });
+      liveReservedFridgeDrinks = {};
+      if (shouldSave) saveState(true);
+      renderStockTab();
     }
 
     function getOrderTimestampMs(orderObj) {
@@ -2108,10 +2177,13 @@
 
     function canCounterBoyModifyOrder(orderObj) {
       if (ownerUnlocked) return { allowed: true, reason: '' };
-      const ageMs = Date.now() - getOrderTimestampMs(orderObj);
-      const fiveHoursMs = 5 * 60 * 60 * 1000;
-      if (ageMs > fiveHoursMs) {
-        return { allowed: false, reason: '5 hours guzar chuke hain — ab sirf Owner edit/delete kar sakta hai!' };
+      const activeShiftKey = getCafeShiftWindowInfo(new Date()).shiftKey;
+      const orderShiftKey = getOrderShiftKey(orderObj);
+      if (orderShiftKey !== activeShiftKey) {
+        return {
+          allowed: false,
+          reason: `Previous shift (${orderShiftKey}) ka time end ho chuka hai — ab sirf Owner edit/delete kar sakta hai!`
+        };
       }
       return { allowed: true, reason: '' };
     }
@@ -2873,10 +2945,11 @@
        TAB 1: POS & CUSTOMER LEDGER LOGIC
        ========================================================================= */
     function renderPosTab() {
+      const activeShift = getCafeShiftWindowInfo(new Date());
       const orderIdEl = document.getElementById('current-order-id');
       const orderDateEl = document.getElementById('current-order-date');
       if (orderIdEl) orderIdEl.textContent = editingSavedOrderOriginal ? `${editingSavedOrderOriginal.orderId} (EDIT)` : `WFC-${appState.nextOrderNumber}`;
-      if (orderDateEl) orderDateEl.textContent = getTodayStr();
+      if (orderDateEl) orderDateEl.textContent = `Shift: ${activeShift.shiftKey} (${activeShift.isPreOpeningHold ? 'Holding Prev Shift till 11:00 AM' : '11:00 AM – 01:30 AM'})`;
       updateOrderTypeUI();
       populateLeftoverPackingSelect();
       renderCategoryPills();
@@ -2889,6 +2962,7 @@
     function setOrderType(type) {
       currentOrderType = type === 'Parcel' ? 'Parcel' : 'Service';
       updateOrderTypeUI();
+      syncLiveCartFridgeInventory(true);
     }
 
     function toggleLeftoverPackingPanel() {
@@ -3139,6 +3213,7 @@
           customRecipe: null
         });
       }
+      syncLiveCartFridgeInventory(true);
       renderCart();
     }
 
@@ -3195,6 +3270,7 @@
       if (!currentCart[idx]) return;
       currentCart[idx].qty += delta;
       if (currentCart[idx].qty <= 0) currentCart.splice(idx, 1);
+      syncLiveCartFridgeInventory(true);
       renderCart();
       syncPaymentToCartTotalIfNeeded();
     }
@@ -3284,6 +3360,7 @@
     }
 
     function clearCurrentCart() {
+      releaseLiveCartFridgeReservations(false);
       if (editingSavedOrderOriginal) {
         const restoredOrder = JSON.parse(JSON.stringify(editingSavedOrderOriginal));
         if (!Array.isArray(appState.orders)) appState.orders = [];
@@ -3611,6 +3688,7 @@
       const nextVal = Number((Number(target.qty || 0) + Number(delta || 0)).toFixed(3));
       if (nextVal <= 0) line.customRecipe.splice(rIdx, 1);
       else target.qty = nextVal;
+      syncLiveCartFridgeInventory(true);
       renderDealItemsModalList();
     }
 
@@ -3622,6 +3700,7 @@
         line.customRecipe = JSON.parse(JSON.stringify(line.recipe || []));
       }
       line.customRecipe.splice(rIdx, 1);
+      syncLiveCartFridgeInventory(true);
       renderDealItemsModalList();
     }
 
@@ -3638,6 +3717,7 @@
       const existing = line.customRecipe.find(x => x.ingId === ingId);
       if (existing) existing.qty = Number((Number(existing.qty || 0) + qty).toFixed(3));
       else line.customRecipe.push({ ingId, qty });
+      syncLiveCartFridgeInventory(true);
       renderDealItemsModalList();
     }
 
@@ -3692,6 +3772,7 @@
       }
       const inp = document.getElementById('deal-modal-unit-price');
       if (inp) inp.value = line.unitPrice;
+      syncLiveCartFridgeInventory(true);
       renderDealItemsModalList();
       updateDealPriceDiffBadge(document.getElementById('deal-price-diff-badge'), line);
       renderCart();
@@ -3801,9 +3882,10 @@
       const custAddr = String(document.getElementById('customer-address-input')?.value || '').trim();
 
       const now = new Date();
+      const activeShiftInfo = getCafeShiftWindowInfo(now);
       const isEdit = Boolean(editingSavedOrderOriginal);
       const orderId = isEdit ? editingSavedOrderOriginal.orderId : `WFC-${appState.nextOrderNumber}`;
-      const dateStr = isEdit && editingSavedOrderOriginal.dateStr ? editingSavedOrderOriginal.dateStr : getTodayStr();
+      const dateStr = isEdit && editingSavedOrderOriginal.dateStr ? editingSavedOrderOriginal.dateStr : activeShiftInfo.shiftKey;
       const timeStr = isEdit && editingSavedOrderOriginal.timeStr ? editingSavedOrderOriginal.timeStr : now.toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       const createdAtMs = isEdit && editingSavedOrderOriginal.createdAtMs ? Number(editingSavedOrderOriginal.createdAtMs) : Date.now();
       const createdAt = isEdit && editingSavedOrderOriginal.createdAt ? editingSavedOrderOriginal.createdAt : now.toISOString();
@@ -3890,6 +3972,8 @@
         appState.deletedOrderIds = appState.deletedOrderIds.filter(id => id !== orderId);
       }
 
+      // Release live cart fridge reservations first so final order deduction applies cleanly once
+      releaseLiveCartFridgeReservations(false);
       deductStockForOrder(orderObj);
       appState.orders = sortOrdersSequenceWise([orderObj, ...(appState.orders || [])]);
       editingSavedOrderOriginal = null;
@@ -4009,7 +4093,7 @@
                       <span class="font-extrabold text-zinc-950">${o.orderId}</span>
                       <span class="text-[10px] text-zinc-500">${o.dateStr || ''} ${o.timeStr || ''}</span>
                       ${(Number(o.editCount) || 0) > 0 ? `<span class="px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 text-[9px] font-extrabold">Edited x${o.editCount}</span>` : ''}
-                      ${!perm.allowed ? `<span class="px-1.5 py-0.2 rounded bg-zinc-200 text-zinc-700 text-[9px] font-extrabold">🔒 5h Locked</span>` : ''}
+                      ${!perm.allowed ? `<span class="px-1.5 py-0.2 rounded bg-zinc-200 text-zinc-700 text-[9px] font-extrabold">🔒 Shift Ended (Owner Only)</span>` : ''}
                     </div>
                     <div class="flex items-center gap-1 flex-wrap mt-1">
                       ${buildPaymentStatusBadges(o)}
@@ -4044,10 +4128,12 @@
         showToast('Pehle maujooda edit save ya cancel karein!', '⚠️');
         return;
       }
+      releaseLiveCartFridgeReservations(false);
       restoreStockForOrder(target);
       editingSavedOrderOriginal = JSON.parse(JSON.stringify(target));
       currentCart = JSON.parse(JSON.stringify(target.items || []));
       currentOrderType = target.orderType === 'Parcel' ? 'Parcel' : 'Service';
+      syncLiveCartFridgeInventory(false);
       deliveryChargesAmount = Number(target.deliveryCharges) || 0;
       if (document.getElementById('delivery-charges-input')) document.getElementById('delivery-charges-input').value = deliveryChargesAmount;
       if (document.getElementById('cash-paid-input')) document.getElementById('cash-paid-input').value = Number(target.cashPaid) || 0;
@@ -4219,8 +4305,7 @@
     function canEditCashForDate(dStr) {
       if (ownerUnlocked) return true;
       const activeShiftKey = getCafeShiftWindowInfo(new Date()).shiftKey;
-      const todayStr = getTodayStr();
-      return dStr === activeShiftKey || dStr === todayStr;
+      return dStr === activeShiftKey;
     }
 
     function toggleCounterCashPrivacy() {
@@ -4229,9 +4314,10 @@
     }
 
     function renderCashTab() {
+      const activeShiftKey = getCafeShiftWindowInfo(new Date()).shiftKey;
       const dateInput = document.getElementById('cash-tab-date');
-      if (dateInput && !dateInput.value) dateInput.value = getTodayStr();
-      const dStr = dateInput?.value || getTodayStr();
+      if (dateInput && !dateInput.value) dateInput.value = activeShiftKey;
+      const dStr = dateInput?.value || activeShiftKey;
       const isEditable = canEditCashForDate(dStr);
 
       if (!appState.dailyCashMeta[dStr]) {
@@ -4479,7 +4565,12 @@
 
     function addExpense(e) {
       e.preventDefault();
-      const dStr = document.getElementById('cash-tab-date')?.value || getTodayStr();
+      const activeShiftKey = getCafeShiftWindowInfo(new Date()).shiftKey;
+      const dStr = document.getElementById('cash-tab-date')?.value || activeShiftKey;
+      if (!canEditCashForDate(dStr)) {
+        showToast('Previous shift ka time end ho chuka hai — sirf Owner expense add/edit kar sakta hai!', '🔒');
+        return;
+      }
       const desc = document.getElementById('exp-desc').value.trim();
       const amount = Number(document.getElementById('exp-amount').value) || 0;
       const source = document.getElementById('exp-source').value;
@@ -5152,7 +5243,10 @@
       const d = dateObj instanceof Date && !Number.isNaN(dateObj.getTime()) ? dateObj : new Date();
       const mins = d.getHours() * 60 + d.getMinutes();
       const shiftDate = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-      if (mins < 90) {
+      // Shift runs from 11:00 AM (660 mins) until next day 11:00 AM;
+      // until 11:00 AM starts, app stays on previous shift's date/data.
+      const isPreOpeningHold = mins >= 90 && mins < 660;
+      if (mins < 660) {
         shiftDate.setDate(shiftDate.getDate() - 1);
       }
       const y = shiftDate.getFullYear();
@@ -5164,6 +5258,7 @@
       const curDayLabel = shiftDate.toLocaleDateString('en-PK', { month: 'short', day: '2-digit' });
       return {
         shiftKey,
+        isPreOpeningHold,
         windowLabel: `${curDayLabel} 11:00 AM – ${nextDayLabel} 01:30 AM`
       };
     }
@@ -6064,7 +6159,10 @@
     });
 
     window.addEventListener('beforeunload', () => {
-      try { persistAllMirrors(appState); } catch (e) {}
+      try {
+        releaseLiveCartFridgeReservations(false);
+        persistAllMirrors(appState);
+      } catch (e) {}
     });
 
     document.addEventListener('visibilitychange', () => {
@@ -6083,11 +6181,11 @@
       updateNetworkStatusUI();
       checkCafeAccessGate();
 
-      const today = getTodayStr();
+      const activeShiftKey = getCafeShiftWindowInfo(new Date()).shiftKey;
       const cashDateEl = document.getElementById('cash-tab-date');
       const daywiseDateEl = document.getElementById('owner-daywise-date');
-      if (cashDateEl) cashDateEl.value = today;
-      if (daywiseDateEl) daywiseDateEl.value = today;
+      if (cashDateEl) cashDateEl.value = activeShiftKey;
+      if (daywiseDateEl) daywiseDateEl.value = activeShiftKey;
 
       renderAllTabs();
       startFirebaseRealtimeStream();
