@@ -2013,6 +2013,7 @@
     let showPreviousBillsPanel = false;
     let counterCashHidden = false;
     let liveReservedFridgeDrinks = {};
+    let orderCommittedFridgeDrinks = {};
     let lastObservedShiftKey = '';
     let toastTimer = null;
     let lastPushStatus = 'Ready';
@@ -2072,52 +2073,16 @@
       return usage;
     }
 
-    function syncLiveCartFridgeInventory(shouldSave = true) {
-      ensureFridgeLinkedToInventory();
-      const targetUsage = getCartColdDrinkUsageMap(currentCart, currentOrderType);
-      const allIds = new Set([
-        ...Object.keys(liveReservedFridgeDrinks || {}),
-        ...Object.keys(targetUsage)
-      ]);
-      let changed = false;
-      allIds.forEach(ingId => {
-        const prevReserved = Number(liveReservedFridgeDrinks[ingId] || 0);
-        const nextReserved = Number(targetUsage[ingId] || 0);
-        const delta = Number((nextReserved - prevReserved).toFixed(4));
-        if (delta !== 0) {
-          if (!appState.fridgeInventory[ingId]) appState.fridgeInventory[ingId] = { added: 0, used: 0 };
-          appState.fridgeInventory[ingId].used = Math.max(
-            0,
-            Number(((Number(appState.fridgeInventory[ingId].used) || 0) + delta).toFixed(4))
-          );
-          changed = true;
-        }
-        if (nextReserved > 0) liveReservedFridgeDrinks[ingId] = nextReserved;
-        else delete liveReservedFridgeDrinks[ingId];
-      });
-      if (changed) {
-        if (shouldSave) saveState(true);
-        renderStockTab();
-        checkAndRunScheduledLowStockAlert();
-      }
+    function syncLiveCartFridgeInventory(shouldSave = false) {
+      // Live cart preview does NOT mutate stored fridge inventory until order is saved,
+      // preventing automatic drift during cart adjustments or reloads.
+      liveReservedFridgeDrinks = getCartColdDrinkUsageMap(currentCart, currentOrderType);
+      if (shouldSave) persistAllMirrors(appState);
     }
 
     function releaseLiveCartFridgeReservations(shouldSave = false) {
-      ensureFridgeLinkedToInventory();
-      const ids = Object.keys(liveReservedFridgeDrinks || {});
-      if (!ids.length) return;
-      ids.forEach(ingId => {
-        const reserved = Number(liveReservedFridgeDrinks[ingId] || 0);
-        if (reserved > 0 && appState.fridgeInventory[ingId]) {
-          appState.fridgeInventory[ingId].used = Math.max(
-            0,
-            Number(((Number(appState.fridgeInventory[ingId].used) || 0) - reserved).toFixed(4))
-          );
-        }
-      });
       liveReservedFridgeDrinks = {};
-      if (shouldSave) saveState(true);
-      renderStockTab();
+      if (shouldSave) persistAllMirrors(appState);
     }
 
     function getOrderTimestampMs(orderObj) {
@@ -2602,7 +2567,10 @@
       const curTs = Number(appState.updatedAtMs || 0);
       const localEmpty = !hasMeaningfulCafeData(appState);
       const remoteHasData = hasMeaningfulCafeData(incoming.snapshot);
-      if (!incoming.forceAccept && incTs <= curTs && !remoteHasData) return;
+      // Only accept genuinely newer remote snapshots or when local state is empty;
+      // never overwrite local inventory/orders with stale or equal-timestamp packets.
+      if (!incoming.forceAccept && incTs <= curTs) return;
+      if (!remoteHasData && !localEmpty && !incoming.forceAccept) return;
 
       const prevOrderCount = (appState.orders || []).length;
       const prevExpCount = (appState.expenses || []).length;
@@ -2610,7 +2578,7 @@
       const typing = Boolean(document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName));
       appState = mergeTwoStates(incoming.snapshot, appState);
       ensureFridgeLinkedToInventory();
-      appState.updatedAtMs = Math.max(incTs, curTs, Date.now());
+      appState.updatedAtMs = Math.max(incTs, curTs);
       const nowTime = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       appState.syncConfig.lastSyncedAt = nowTime;
       lastPullStatus = `Live @ ${nowTime}`;
@@ -3816,10 +3784,12 @@
       const orderType = orderObj?.orderType === 'Parcel' ? 'Parcel' : 'Service';
       (orderObj?.items || []).forEach(line => {
         const qty = Number(line.qty) || 0;
+        if (qty <= 0) return;
         const activeRecipe = Array.isArray(line.customRecipe) ? line.customRecipe : (Array.isArray(line.recipe) ? line.recipe : []);
         activeRecipe.forEach(r => {
           if (r.parcelOnly && orderType !== 'Parcel') return;
           const rawQty = (Number(r.qty) || 0) * qty;
+          if (rawQty <= 0) return;
           const amountInStockUnit = r.inGrams ? (rawQty / 1000) : rawQty;
           usage[r.ingId] = Number(((usage[r.ingId] || 0) + amountInStockUnit).toFixed(4));
         });
@@ -3828,10 +3798,13 @@
     }
 
     function deductStockForOrder(orderObj) {
+      if (!orderObj || !Array.isArray(orderObj.items) || orderObj.items.length === 0) return;
+      const oid = String(orderObj.orderId || orderObj.id || '');
+      if (oid && orderCommittedFridgeDrinks[oid]) return;
       const usage = getOrderStockUsageMap(orderObj);
       Object.keys(usage).forEach(ingId => {
-        const amt = usage[ingId];
-        if (!amt) return;
+        const amt = Number(usage[ingId]) || 0;
+        if (amt <= 0) return;
         const ing = (appState.ingredients || []).find(i => i.id === ingId);
         // Cold drinks sale hone par SIRF Fridge inventory se deduct hongi (Main Stock se deduct nahi hongi)
         if (ing && isColdDrinkIngredient(ing)) {
@@ -3842,13 +3815,16 @@
           appState.inventory[ingId].used = Number(((Number(appState.inventory[ingId].used) || 0) + amt).toFixed(4));
         }
       });
+      if (oid) orderCommittedFridgeDrinks[oid] = true;
     }
 
     function restoreStockForOrder(orderObj) {
+      if (!orderObj || !Array.isArray(orderObj.items) || orderObj.items.length === 0) return;
+      const oid = String(orderObj.orderId || orderObj.id || '');
       const usage = getOrderStockUsageMap(orderObj);
       Object.keys(usage).forEach(ingId => {
-        const amt = usage[ingId];
-        if (!amt) return;
+        const amt = Number(usage[ingId]) || 0;
+        if (amt <= 0) return;
         const ing = (appState.ingredients || []).find(i => i.id === ingId);
         // Edit/Delete par cold drinks wapis SIRF Fridge inventory mein restore hongi
         if (ing && isColdDrinkIngredient(ing)) {
@@ -3859,6 +3835,7 @@
           appState.inventory[ingId].used = Math.max(0, Number(((Number(appState.inventory[ingId].used) || 0) - amt).toFixed(4)));
         }
       });
+      if (oid) delete orderCommittedFridgeDrinks[oid];
     }
 
     function completeOrder() {
@@ -6223,7 +6200,6 @@
       renderAllTabs();
       startFirebaseRealtimeStream();
       setTimeout(() => bootstrapCloudSyncNow(true), 400);
-      setInterval(() => pullLatestFromCloudNow(true), 2500);
       setInterval(() => {
         const curShiftKey = getCafeShiftWindowInfo(new Date()).shiftKey;
         if (lastObservedShiftKey && lastObservedShiftKey !== curShiftKey) {
