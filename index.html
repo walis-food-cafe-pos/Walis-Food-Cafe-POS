@@ -4371,14 +4371,19 @@
       if (carryBtn) carryBtn.disabled = !isEditable;
 
       // Calculate cash sales, expenses & owner handover for selected date/shift
-      const dayOrders = allActiveOrders.filter(o =>
-        o && o.status !== 'Cancelled' && (getOrderShiftKey(o) === dStr || (o.dateStr || getTodayStr()) === dStr)
-      );
-      const dayCollections = (appState.pendingCashCollections || []).filter(c =>
-        c && ((c.shiftKey && c.shiftKey === dStr) || (c.dateStr || getTodayStr()) === dStr)
-      );
+      const isSelectedActiveShift = dStr === shiftNow.shiftKey;
+      const dayOrders = isSelectedActiveShift
+        ? currentShiftOrders
+        : allActiveOrders.filter(o => o && o.status !== 'Cancelled' && getOrderShiftKey(o) === dStr);
+      const dayCollections = isSelectedActiveShift
+        ? currentShiftPendingCols
+        : (appState.pendingCashCollections || []).filter(c =>
+            c && (c.shiftKey ? c.shiftKey === dStr : (c.dateStr || getTodayStr()) === dStr)
+          );
       const todayCashSales = dayOrders.reduce((s, o) => s + getOrderCashContribution(o), 0)
-        + dayCollections.reduce((s, c) => s + (Number(c.amount) || 0), 0);
+        + dayCollections
+            .filter(c => (c.mode || 'Cash') !== 'Account')
+            .reduce((s, c) => s + (Number(c.amount) || 0), 0);
 
       const dayExpenses = (appState.expenses || []).filter(e => (e.dateStr || getTodayStr()) === dStr);
       const cashExp = dayExpenses.filter(e => e.source === 'Cash').reduce((s, e) => s + (Number(e.amount) || 0), 0);
