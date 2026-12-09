@@ -4326,20 +4326,12 @@
       const currentShiftPendingCols = (appState.pendingCashCollections || []).filter(c =>
         c && (c.shiftKey ? c.shiftKey === shiftNow.shiftKey : (c.dateStr || getTodayStr()) === shiftNow.shiftKey)
       );
-      const currentShiftCashExp = (appState.expenses || [])
-        .filter(e => e && (e.dateStr || getTodayStr()) === shiftNow.shiftKey && e.source === 'Cash')
-        .reduce((s, e) => s + (Number(e.amount) || 0), 0);
-      const currentShiftCashPurch = (appState.purchases || [])
-        .filter(p => p && (p.dateStr || getTodayStr()) === shiftNow.shiftKey && p.payMode === 'Cash')
-        .reduce((s, p) => s + (Number(p.cost) || 0), 0);
 
-      const currentShiftCashSale = Math.max(
-        0,
-        currentShiftOrders.reduce((s, o) => s + getOrderCashContribution(o), 0)
-        + currentShiftPendingCols.reduce((s, c) => s + (Number(c.amount) || 0), 0)
-        - currentShiftCashExp
-        - currentShiftCashPurch
-      );
+      // Exact Gross Shift Cash Sale (Orders ki Cash Sale + Cash Pending Collections)
+      const currentShiftCashSale = currentShiftOrders.reduce((s, o) => s + getOrderCashContribution(o), 0)
+        + currentShiftPendingCols
+            .filter(c => (c.mode || 'Cash') !== 'Account')
+            .reduce((s, c) => s + (Number(c.amount) || 0), 0);
 
       const shiftCashValEl = document.getElementById('counter-shift-cash-sale-total');
       const privacyBtn = document.getElementById('toggle-counter-cash-privacy-btn');
