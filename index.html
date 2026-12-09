@@ -2013,6 +2013,7 @@
     let showPreviousBillsPanel = false;
     let counterCashHidden = false;
     let liveReservedFridgeDrinks = {};
+    let lastObservedShiftKey = '';
     let toastTimer = null;
     let lastPushStatus = 'Ready';
     let lastPullStatus = 'Ready';
@@ -4326,6 +4327,10 @@
       const meta = appState.dailyCashMeta[dStr];
       if (!meta.notes) meta.notes = {};
       if (!meta.ownerHandoverNotes) meta.ownerHandoverNotes = {};
+      if (!meta.ownerHandoverInitializedForShift && dStr === activeShiftKey) {
+        meta.ownerHandoverNotes = {};
+        meta.ownerHandoverInitializedForShift = true;
+      }
 
       // Current shift cash sale
       const shiftNow = getCafeShiftWindowInfo(new Date());
@@ -5271,6 +5276,31 @@
       return orderObj.dateStr || getTodayStr();
     }
 
+    function ensureNewShiftHandoverReset(shouldSave = true) {
+      const activeShiftKey = getCafeShiftWindowInfo(new Date()).shiftKey;
+      if (!appState.dailyCashMeta || typeof appState.dailyCashMeta !== 'object') {
+        appState.dailyCashMeta = {};
+      }
+      const isNewShiftTransition = lastObservedShiftKey && lastObservedShiftKey !== activeShiftKey;
+      lastObservedShiftKey = activeShiftKey;
+
+      if (!appState.dailyCashMeta[activeShiftKey]) {
+        appState.dailyCashMeta[activeShiftKey] = {
+          prevCash: 0,
+          notes: {},
+          ownerHandoverNotes: {},
+          ownerHandoverInitializedForShift: true
+        };
+        if (shouldSave) saveState(true);
+      } else if (isNewShiftTransition && !appState.dailyCashMeta[activeShiftKey].ownerHandoverInitializedForShift) {
+        appState.dailyCashMeta[activeShiftKey].ownerHandoverNotes = {};
+        appState.dailyCashMeta[activeShiftKey].ownerHandoverInitializedForShift = true;
+        if (shouldSave) saveState(true);
+      } else if (!appState.dailyCashMeta[activeShiftKey].ownerHandoverInitializedForShift) {
+        appState.dailyCashMeta[activeShiftKey].ownerHandoverInitializedForShift = true;
+      }
+    }
+
     function renderOwnerTab() {
       const locked = document.getElementById('owner-locked-banner');
       const content = document.getElementById('owner-dashboard-content');
@@ -6139,6 +6169,7 @@
     }
 
     function renderAllTabs() {
+      ensureNewShiftHandoverReset(false);
       renderPosTab();
       renderCashTab();
       renderStockTab();
@@ -6175,13 +6206,15 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       ensureFridgeLinkedToInventory();
+      const activeShiftKey = getCafeShiftWindowInfo(new Date()).shiftKey;
+      lastObservedShiftKey = activeShiftKey;
+      ensureNewShiftHandoverReset(false);
       persistAllMirrors(appState);
       setupLiveBroadcastListeners();
       updateOwnerAuthUI();
       updateNetworkStatusUI();
       checkCafeAccessGate();
 
-      const activeShiftKey = getCafeShiftWindowInfo(new Date()).shiftKey;
       const cashDateEl = document.getElementById('cash-tab-date');
       const daywiseDateEl = document.getElementById('owner-daywise-date');
       if (cashDateEl) cashDateEl.value = activeShiftKey;
@@ -6191,7 +6224,16 @@
       startFirebaseRealtimeStream();
       setTimeout(() => bootstrapCloudSyncNow(true), 400);
       setInterval(() => pullLatestFromCloudNow(true), 2500);
-      setInterval(() => checkAndRunScheduledLowStockAlert(), 60000);
+      setInterval(() => {
+        const curShiftKey = getCafeShiftWindowInfo(new Date()).shiftKey;
+        if (lastObservedShiftKey && lastObservedShiftKey !== curShiftKey) {
+          ensureNewShiftHandoverReset(true);
+          const cInp = document.getElementById('cash-tab-date');
+          if (cInp) cInp.value = curShiftKey;
+          renderAllTabs();
+        }
+        checkAndRunScheduledLowStockAlert();
+      }, 60000);
     });
   </script>
 </body>
