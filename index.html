@@ -1086,11 +1086,14 @@
         </div>
 
         <div class="bg-white rounded-2xl p-4 sm:p-5 border border-zinc-200 space-y-3">
-          <div class="flex items-center justify-between gap-2">
-            <h3 class="text-base font-extrabold">✅ Pending Bills &amp; Account Verification</h3>
-            <span id="owner-pending-summary-badge" class="px-3 py-1 rounded-xl bg-rose-100 text-rose-800 text-xs font-extrabold">Pending Total: Rs. 0</span>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-base font-extrabold">✅ Pending Bills &amp; Account Payments Verification</h3>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span id="owner-account-verify-badge" class="px-3 py-1 rounded-xl bg-blue-100 text-blue-800 text-xs font-extrabold">Account Unverified: Rs. 0</span>
+              <span id="owner-pending-summary-badge" class="px-3 py-1 rounded-xl bg-rose-100 text-rose-800 text-xs font-extrabold">Pending Total: Rs. 0</span>
+            </div>
           </div>
-          <div id="owner-pending-verification-list" class="space-y-2 max-h-[40vh] overflow-y-auto"></div>
+          <div id="owner-pending-verification-list" class="space-y-3 max-h-[46vh] overflow-y-auto"></div>
         </div>
       </div>
     </section>
@@ -5973,27 +5976,107 @@
     function renderOwnerPendingVerificationList() {
       const list = document.getElementById('owner-pending-verification-list');
       const badge = document.getElementById('owner-pending-summary-badge');
+      const acctBadge = document.getElementById('owner-account-verify-badge');
       if (!list) return;
       const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
-      const pendingOrders = getDeduplicatedOrdersByBillNo(appState.orders || [], deletedSet).filter(o =>
-        o && o.status !== 'Cancelled' && (Number(o.pendingAmount) || 0) > 0
+      const allActive = getDeduplicatedOrdersByBillNo(appState.orders || [], deletedSet).filter(o =>
+        o && o.status !== 'Cancelled'
       );
-      const totalPending = pendingOrders.reduce((s, o) => s + (Number(o.pendingAmount) || 0), 0);
-      if (badge) badge.textContent = `Pending Total: Rs. ${totalPending.toLocaleString()}`;
 
-      list.innerHTML = pendingOrders.map(o => `
-        <div class="p-3 rounded-xl bg-rose-50/70 border border-rose-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div>
-            <strong class="text-zinc-900">${o.orderId}</strong> • ${o.customerName || 'Walk-in'} ${o.customerPhone ? `(${o.customerPhone})` : ''}
-            <span class="block text-[11px] text-zinc-600">${o.dateStr} • Bill Total: Rs. ${o.totalAmount}</span>
-          </div>
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <strong class="text-rose-700 text-sm mr-1">Due: Rs. ${Number(o.pendingAmount).toLocaleString()}</strong>
-            <button type="button" onclick="ownerMarkPendingPaid('${o.orderId}', 'Cash')" class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs">💵 Paid Cash</button>
-            <button type="button" onclick="ownerMarkPendingPaid('${o.orderId}', 'Account')" class="px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs">📱 Paid Account</button>
-          </div>
-        </div>
-      `).join('') || `<div class="text-xs text-zinc-400 py-3 text-center">Koi pending bill baqi nahi hai!</div>`;
+      const pendingOrders = allActive.filter(o => (Number(o.pendingAmount) || 0) > 0);
+      const accountOrders = allActive.filter(o => getOrderAccountContribution(o) > 0);
+
+      const totalPending = pendingOrders.reduce((s, o) => s + (Number(o.pendingAmount) || 0), 0);
+      const unverifiedAcctOrders = accountOrders.filter(o => !o.accountVerified);
+      const totalUnverifiedAcct = unverifiedAcctOrders.reduce((s, o) => s + getOrderAccountContribution(o), 0);
+
+      if (badge) badge.textContent = `Pending Total: Rs. ${totalPending.toLocaleString()}`;
+      if (acctBadge) acctBadge.textContent = `Account Unverified: Rs. ${totalUnverifiedAcct.toLocaleString()} (${unverifiedAcctOrders.length})`;
+
+      const pendingHtml = pendingOrders.length
+        ? `<div class="space-y-2">
+            <div class="text-xs font-extrabold text-rose-900">⏳ Pending Bills (${pendingOrders.length})</div>
+            ${pendingOrders.map(o => `
+              <div class="p-3 rounded-xl bg-rose-50/70 border border-rose-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div>
+                  <strong class="text-zinc-900">${o.orderId}</strong> • ${o.customerName || 'Walk-in'} ${o.customerPhone ? `(${o.customerPhone})` : ''}
+                  <span class="block text-[11px] text-zinc-600">${o.dateStr} ${o.timeStr || ''} • Bill Total: Rs. ${Number(o.totalAmount || 0).toLocaleString()}</span>
+                </div>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <strong class="text-rose-700 text-sm mr-1">Due: Rs. ${Number(o.pendingAmount).toLocaleString()}</strong>
+                  <button type="button" onclick="ownerMarkPendingPaid('${o.orderId}', 'Cash')" class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs">💵 Paid Cash</button>
+                  <button type="button" onclick="ownerMarkPendingPaid('${o.orderId}', 'Account')" class="px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs">📱 Paid Account</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>`
+        : `<div class="text-xs text-zinc-400 py-1.5">✅ Koi pending bill baqi nahi hai!</div>`;
+
+      const accountHtml = accountOrders.length
+        ? `<div class="space-y-2 pt-2 border-t border-zinc-200">
+            <div class="text-xs font-extrabold text-blue-950">📱 Account Payment Bills Verification (${accountOrders.length})</div>
+            ${accountOrders.map(o => {
+              const acctAmt = getOrderAccountContribution(o);
+              const isVerified = Boolean(o.accountVerified);
+              const itemsShort = (o.items || []).map(i => `${i.qty}x ${i.name}`).join(', ');
+              return `
+                <div class="p-3 rounded-xl ${isVerified ? 'bg-emerald-50/70 border-emerald-200' : 'bg-blue-50/70 border-blue-200'} border flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <strong class="text-zinc-900">${o.orderId}</strong>
+                      <span class="text-[11px] text-zinc-600">• ${o.dateStr || ''} ${o.timeStr || ''}</span>
+                      <span class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${isVerified ? 'bg-emerald-600 text-white' : 'bg-amber-200 text-amber-950'}">
+                        ${isVerified ? `✅ Approved${o.accountVerifiedAt ? ' (' + o.accountVerifiedAt + ')' : ''}` : '⏳ Pending Approval'}
+                      </span>
+                    </div>
+                    <div class="text-[11px] text-zinc-600 mt-0.5">
+                      ${o.customerName || 'Walk-in'}${o.customerPhone ? ` (${o.customerPhone})` : ''} • Total Bill: Rs. ${Number(o.totalAmount || 0).toLocaleString()}
+                    </div>
+                    <div class="text-[10px] text-zinc-500 truncate mt-0.5">${itemsShort}</div>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <strong class="text-blue-800 text-sm">Acct: Rs. ${acctAmt.toLocaleString()}</strong>
+                    ${isVerified
+                      ? `<button type="button" onclick="ownerToggleAccountPaymentVerification('${o.orderId}', false)" class="px-2.5 py-1.5 rounded-xl bg-zinc-200 hover:bg-zinc-300 text-zinc-800 font-extrabold text-xs">↩️ Undo</button>`
+                      : `<button type="button" onclick="ownerToggleAccountPaymentVerification('${o.orderId}', true)" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs shadow">✅ Approve Payment</button>`
+                    }
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>`
+        : `<div class="text-xs text-zinc-400 pt-2 border-t border-zinc-200">Abhi koi Account payment wala bill nahi hai.</div>`;
+
+      list.innerHTML = pendingHtml + accountHtml;
+    }
+
+    function ownerToggleAccountPaymentVerification(orderId, approve = true) {
+      if (!ownerUnlocked) return;
+      const o = (appState.orders || []).find(x => x && x.orderId === orderId);
+      if (!o) return;
+      const acctAmt = getOrderAccountContribution(o);
+      if (approve) {
+        const nowStr = new Date().toLocaleString('en-PK', {
+          month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit'
+        });
+        o.accountVerified = true;
+        o.accountVerifiedAt = nowStr;
+        recordCounterChange(
+          'Account Payment Approved',
+          `Owner approved Account payment of Rs. ${acctAmt.toLocaleString()} for Bill ${o.orderId}`
+        );
+        showToast(`Bill ${o.orderId} ki Account payment (Rs. ${acctAmt.toLocaleString()}) approve ho gayi!`, '✅');
+      } else {
+        o.accountVerified = false;
+        o.accountVerifiedAt = '';
+        recordCounterChange(
+          'Account Approval Reverted',
+          `Owner reverted Account payment verification for Bill ${o.orderId}`
+        );
+        showToast(`Bill ${o.orderId} ki Account approval undo kar di gayi.`, '↩️');
+      }
+      saveState(true);
+      renderOwnerDashboard();
     }
 
     function ownerMarkPendingPaid(orderId, payMethod = 'Cash') {
