@@ -1132,6 +1132,35 @@
           </div>
         </div>
 
+        <!-- Dedicated Complete Counter Boy Bill Edits History Card (Owner Only) -->
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-amber-300 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base font-extrabold text-zinc-900">📝 Counter Boy Bill Edits — Complete History</h3>
+              <p class="text-xs text-zinc-500">Counter boy ne kisi bill mein jo bhi item, quantity, price, delivery, payment ya customer detail edit ki ho uski mukammal detail</p>
+            </div>
+            <span id="owner-bill-edits-count-badge" class="px-3 py-1 rounded-xl bg-amber-100 text-amber-950 text-xs font-extrabold">0 Bill Edits</span>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <input type="text" id="owner-bill-edits-search" oninput="renderOwnerCompleteBillEditsHistory()"
+              placeholder="Search Bill # (e.g. WFC-1001), item, price, payment..."
+              class="w-full sm:w-80 px-3 py-2 rounded-xl border border-zinc-300 text-xs font-bold bg-zinc-50" />
+          </div>
+          <div class="overflow-x-auto max-h-[44vh] overflow-y-auto border border-zinc-100 rounded-xl">
+            <table class="w-full text-sm">
+              <thead class="bg-zinc-100 sticky top-0 text-xs uppercase text-zinc-600">
+                <tr>
+                  <th class="py-2.5 px-3 text-left">Bill # &amp; Edit #</th>
+                  <th class="py-2.5 px-3 text-left">Edited Date / Time</th>
+                  <th class="py-2.5 px-3 text-left">Before → After (Complete Edit Diff)</th>
+                  <th class="py-2.5 px-3 text-right">Total Change</th>
+                </tr>
+              </thead>
+              <tbody id="owner-complete-bill-edits-tbody" class="divide-y divide-zinc-100"></tbody>
+            </table>
+          </div>
+        </div>
+
         <div class="bg-white rounded-2xl p-4 sm:p-5 border border-zinc-200 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="text-base font-extrabold">✅ Pending Bills &amp; Account Payments Verification</h3>
@@ -4090,9 +4119,26 @@
       }
 
       if (isEditingExisting) {
+        const diffSummary = buildDetailedBillEditDiff(editingSavedOrderOriginal, orderObj);
+        if (!Array.isArray(appState.billEditLogs)) appState.billEditLogs = [];
+        appState.billEditLogs.unshift({
+          id: 'BILLEDIT-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+          dateStr: getTodayStr(),
+          orderId: orderObj.orderId,
+          editNumber: orderObj.editCount,
+          editedBy: ownerUnlocked ? 'Owner' : 'Counter Boy',
+          oldTotal: Number(editingSavedOrderOriginal.totalAmount) || 0,
+          newTotal: Number(orderObj.totalAmount) || 0,
+          diffLines: diffSummary.lines,
+          summaryText: diffSummary.text,
+          timeLabel: now.toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+        });
+        if (appState.billEditLogs.length > 500) {
+          appState.billEditLogs = appState.billEditLogs.slice(0, 500);
+        }
         recordCounterChange(
           'Bill Edited & Resaved',
-          `${orderObj.orderId} updated (#${orderObj.editCount}) • Total Rs. ${orderObj.totalAmount.toLocaleString()} (${orderObj.paymentMode})`
+          `${orderObj.orderId} updated (#${orderObj.editCount}) • ${diffSummary.text}`
         );
       } else {
         recordCounterChange(
@@ -5640,9 +5686,164 @@
       renderDaywiseItemSales();
       renderOwnerFixedExpenses();
       renderOwnerAllExpensesHistory();
+      renderOwnerCompleteBillEditsHistory();
       renderAuditList();
       renderOwnerOrdersTable();
       renderPendingVerification();
+    }
+
+    function summarizeCartItemsMap(itemsArr) {
+      const map = new Map();
+      (Array.isArray(itemsArr) ? itemsArr : []).forEach(it => {
+        if (!it) return;
+        const name = String(it.name || 'Item').trim();
+        const qty = Number(it.qty) || 1;
+        const unitPrice = Number(it.unitPrice) || 0;
+        const key = `${name}@@${unitPrice}`;
+        if (!map.has(key)) {
+          map.set(key, { name, qty: 0, unitPrice });
+        }
+        map.get(key).qty += qty;
+      });
+      return map;
+    }
+
+    function buildDetailedBillEditDiff(oldOrder, newOrder) {
+      const lines = [];
+      const oldMap = summarizeCartItemsMap(oldOrder?.items);
+      const newMap = summarizeCartItemsMap(newOrder?.items);
+      const allKeys = new Set([...oldMap.keys(), ...newMap.keys()]);
+
+      allKeys.forEach(k => {
+        const prev = oldMap.get(k);
+        const next = newMap.get(k);
+        if (prev && !next) {
+          lines.push(`Removed Item: ${prev.qty}x ${prev.name} (@ Rs. ${prev.unitPrice.toLocaleString()})`);
+        } else if (!prev && next) {
+          lines.push(`Added Item: ${next.qty}x ${next.name} (@ Rs. ${next.unitPrice.toLocaleString()})`);
+        } else if (prev && next && prev.qty !== next.qty) {
+          lines.push(`${next.name} Qty: ${prev.qty} → ${next.qty} (@ Rs. ${next.unitPrice.toLocaleString()})`);
+        }
+      });
+
+      const oldDel = Number(oldOrder?.deliveryCharges) || 0;
+      const newDel = Number(newOrder?.deliveryCharges) || 0;
+      if (oldDel !== newDel) {
+        lines.push(`Delivery Charges: Rs. ${oldDel.toLocaleString()} → Rs. ${newDel.toLocaleString()}`);
+      }
+
+      const oldType = oldOrder?.orderType || 'Service';
+      const newType = newOrder?.orderType || 'Service';
+      if (oldType !== newType) {
+        lines.push(`Order Type: ${oldType} → ${newType}`);
+      }
+
+      const oldMode = oldOrder?.paymentMode || 'Cash';
+      const newMode = newOrder?.paymentMode || 'Cash';
+      const oldCash = Number(oldOrder?.cashPaid) || 0;
+      const newCash = Number(newOrder?.cashPaid) || 0;
+      const oldAcct = Number(oldOrder?.accountPaid) || 0;
+      const newAcct = Number(newOrder?.accountPaid) || 0;
+      const oldPend = Number(oldOrder?.pendingAmount) || 0;
+      const newPend = Number(newOrder?.pendingAmount) || 0;
+
+      if (oldMode !== newMode || oldCash !== newCash || oldAcct !== newAcct || oldPend !== newPend) {
+        lines.push(
+          `Payment (${oldMode} → ${newMode}): Cash Rs.${oldCash.toLocaleString()}→Rs.${newCash.toLocaleString()}, Acct Rs.${oldAcct.toLocaleString()}→Rs.${newAcct.toLocaleString()}, Pend Rs.${oldPend.toLocaleString()}→Rs.${newPend.toLocaleString()}`
+        );
+      }
+
+      const oldCust = [oldOrder?.customerName, oldOrder?.customerPhone, oldOrder?.customerAddress].filter(Boolean).join(' | ');
+      const newCust = [newOrder?.customerName, newOrder?.customerPhone, newOrder?.customerAddress].filter(Boolean).join(' | ');
+      if (oldCust !== newCust) {
+        lines.push(`Customer: "${oldCust || 'None'}" → "${newCust || 'None'}"`);
+      }
+
+      const oldTotal = Number(oldOrder?.totalAmount) || 0;
+      const newTotal = Number(newOrder?.totalAmount) || 0;
+      if (oldTotal !== newTotal) {
+        lines.push(`Bill Total: Rs. ${oldTotal.toLocaleString()} → Rs. ${newTotal.toLocaleString()}`);
+      }
+
+      if (!lines.length) {
+        lines.push(`Bill resaved without item/amount change (Total: Rs. ${newTotal.toLocaleString()})`);
+      }
+
+      return {
+        lines,
+        text: lines.join(' • ')
+      };
+    }
+
+    function renderOwnerCompleteBillEditsHistory() {
+      const tbody = document.getElementById('owner-complete-bill-edits-tbody');
+      const badge = document.getElementById('owner-bill-edits-count-badge');
+      if (!tbody) return;
+
+      const q = String(document.getElementById('owner-bill-edits-search')?.value || '').trim().toLowerCase();
+      const rawLogs = Array.isArray(appState.billEditLogs) ? appState.billEditLogs : [];
+
+      const filtered = rawLogs.filter(log => {
+        if (!log) return false;
+        if (!q) return true;
+        const linesJoined = Array.isArray(log.diffLines) ? log.diffLines.join(' ') : '';
+        return (
+          String(log.orderId || '').toLowerCase().includes(q) ||
+          String(log.summaryText || '').toLowerCase().includes(q) ||
+          String(log.itemName || '').toLowerCase().includes(q) ||
+          String(log.reason || '').toLowerCase().includes(q) ||
+          String(log.dateStr || '').toLowerCase().includes(q) ||
+          linesJoined.toLowerCase().includes(q)
+        );
+      });
+
+      if (badge) {
+        badge.textContent = `${filtered.length} Bill Edit${filtered.length === 1 ? '' : 's'}`;
+      }
+
+      tbody.innerHTML = filtered.map(log => {
+        const diffLines = Array.isArray(log.diffLines) && log.diffLines.length
+          ? log.diffLines
+          : [
+              log.itemName
+                ? `${log.itemName} Price: Rs. ${Number(log.oldPrice || 0).toLocaleString()} → Rs. ${Number(log.newPrice || 0).toLocaleString()}${log.reason ? ` (Reason: ${log.reason})` : ''}`
+                : (log.summaryText || 'Bill edited')
+            ];
+
+        const hasOldNewTotal = typeof log.oldTotal === 'number' || typeof log.newTotal === 'number';
+        const oldT = Number(log.oldTotal || 0);
+        const newT = Number(log.newTotal || 0);
+        const deltaT = newT - oldT;
+
+        return `
+          <tr>
+            <td class="py-2.5 px-3 whitespace-nowrap">
+              <div class="font-extrabold text-zinc-950">${log.orderId || 'Bill'}</div>
+              <div class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-950 text-[10px] font-extrabold">
+                ${log.editedBy || 'Counter Boy'}${log.editNumber ? ` • Edit #${log.editNumber}` : ''}
+              </div>
+            </td>
+            <td class="py-2.5 px-3 text-xs text-zinc-600 whitespace-nowrap">
+              <div>${log.dateStr || ''}</div>
+              <div class="text-[11px] font-semibold text-zinc-500">${log.timeLabel || ''}</div>
+            </td>
+            <td class="py-2.5 px-3 text-xs text-zinc-800">
+              <ul class="list-disc list-inside space-y-0.5">
+                ${diffLines.map(line => `<li class="font-semibold text-zinc-800">${line}</li>`).join('')}
+              </ul>
+            </td>
+            <td class="py-2.5 px-3 text-right whitespace-nowrap">
+              ${hasOldNewTotal
+                ? `<div class="font-extrabold text-xs text-zinc-900">Rs. ${oldT.toLocaleString()} → Rs. ${newT.toLocaleString()}</div>
+                   <div class="text-[11px] font-extrabold ${deltaT > 0 ? 'text-emerald-700' : (deltaT < 0 ? 'text-rose-600' : 'text-zinc-500')}">
+                     ${deltaT > 0 ? `+Rs. ${deltaT.toLocaleString()}` : (deltaT < 0 ? `-Rs. ${Math.abs(deltaT).toLocaleString()}` : 'No Change')}
+                   </div>`
+                : `<span class="text-xs font-bold text-zinc-500">Price Log</span>`
+              }
+            </td>
+          </tr>
+        `;
+      }).join('') || `<tr><td colspan="4" class="py-6 text-center text-xs text-zinc-400">Abhi tak counter boy ne kisi bill mein koi edit nahi kiya</td></tr>`;
     }
 
     function populateOwnerStockExpenseSelect() {
@@ -5820,22 +6021,143 @@
       renderOwnerDashboard();
     }
 
+    function editOwnerFixedExpense(id) {
+      if (!ownerUnlocked) return;
+      const found = (appState.ownerFixedExpenses || []).find(f => f.id === id);
+      if (!found) return;
+
+      const nextDetail = prompt('Edit Expense Detail / Staff Name:', found.detail || '');
+      if (nextDetail === null) return;
+      const cleanDetail = String(nextDetail).trim();
+      if (!cleanDetail) {
+        showToast('Expense detail khali nahi ho sakti!', '⚠️');
+        return;
+      }
+
+      const nextAmtStr = prompt('Edit Expense Amount (Rs.):', String(Number(found.amount) || 0));
+      if (nextAmtStr === null) return;
+      const nextAmt = Number(nextAmtStr);
+      if (Number.isNaN(nextAmt) || nextAmt <= 0) {
+        showToast('Valid amount likhein!', '⚠️');
+        return;
+      }
+
+      const nextSourceRaw = prompt('Payment Source (Type Cash or Account):', found.source || 'Cash');
+      if (nextSourceRaw === null) return;
+      const nextSource = String(nextSourceRaw).trim().toLowerCase() === 'account' ? 'Account' : 'Cash';
+
+      const oldSummary = `${found.type} (${found.detail}) • Rs. ${(Number(found.amount) || 0).toLocaleString()} (${found.source || 'Cash'})`;
+      found.detail = cleanDetail;
+      found.amount = nextAmt;
+      found.source = nextSource;
+
+      recordCounterChange(
+        'Owner Fixed Expense Edited',
+        `${oldSummary} → ${found.type} (${found.detail}) • Rs. ${nextAmt.toLocaleString()} (${nextSource})`
+      );
+      saveState(true);
+      renderCashTab();
+      renderOwnerDashboard();
+      showToast('Owner / Monthly expense update ho gaya!', '✏️');
+    }
+
+    function editAnyAddedExpense(category, id) {
+      if (!ownerUnlocked) return;
+      if (category === 'Daily Expense') {
+        const exp = (appState.expenses || []).find(x => x.id === id);
+        if (!exp) return;
+        const nextDesc = prompt('Edit Counter Expense Detail:', exp.desc || '');
+        if (nextDesc === null) return;
+        const cleanDesc = String(nextDesc).trim();
+        if (!cleanDesc) {
+          showToast('Detail khali nahi ho sakti!', '⚠️');
+          return;
+        }
+        const nextAmtStr = prompt('Edit Counter Expense Amount (Rs.):', String(Number(exp.amount) || 0));
+        if (nextAmtStr === null) return;
+        const nextAmt = Number(nextAmtStr);
+        if (Number.isNaN(nextAmt) || nextAmt <= 0) {
+          showToast('Valid amount likhein!', '⚠️');
+          return;
+        }
+        const nextSrcRaw = prompt('Payment Mode (Type Cash or Account):', exp.source || 'Cash');
+        if (nextSrcRaw === null) return;
+        const nextSrc = String(nextSrcRaw).trim().toLowerCase() === 'account' ? 'Account' : 'Cash';
+
+        const oldTxt = `${exp.desc} • Rs. ${(Number(exp.amount) || 0).toLocaleString()} (${exp.source || 'Cash'})`;
+        exp.desc = cleanDesc;
+        exp.amount = nextAmt;
+        exp.source = nextSrc;
+
+        recordCounterChange('Expense Edited', `Counter Expense: ${oldTxt} → ${cleanDesc} • Rs. ${nextAmt.toLocaleString()} (${nextSrc})`);
+        saveState(true);
+        renderCashTab();
+        renderOwnerDashboard();
+        showToast('Counter expense update ho gaya!', '✏️');
+        return;
+      }
+
+      if (category === 'Owner / Monthly') {
+        editOwnerFixedExpense(id);
+        return;
+      }
+
+      if (category === 'Stock Purchase') {
+        const pur = (appState.purchases || []).find(p => p.id === id);
+        if (!pur) return;
+        const nextName = prompt('Edit Stock Purchase Item / Detail:', pur.ingName || '');
+        if (nextName === null) return;
+        const cleanName = String(nextName).trim();
+        if (!cleanName) {
+          showToast('Stock item name khali nahi ho sakta!', '⚠️');
+          return;
+        }
+        const nextCostStr = prompt('Edit Stock Purchase Cost (Rs.):', String(Number(pur.cost) || 0));
+        if (nextCostStr === null) return;
+        const nextCost = Number(nextCostStr);
+        if (Number.isNaN(nextCost) || nextCost < 0) {
+          showToast('Valid cost likhein!', '⚠️');
+          return;
+        }
+        const nextModeRaw = prompt('Payment Mode (Type Cash, Account, or Manual Only):', pur.paymentMode || 'Cash');
+        if (nextModeRaw === null) return;
+        const lowMode = String(nextModeRaw).trim().toLowerCase();
+        const nextMode = lowMode === 'account' ? 'Account' : (lowMode.includes('manual') ? 'Manual Only' : 'Cash');
+
+        const oldTxt = `${pur.ingName} • Rs. ${(Number(pur.cost) || 0).toLocaleString()} (${pur.paymentMode || 'Cash'})`;
+        pur.ingName = cleanName;
+        pur.cost = nextCost;
+        pur.paymentMode = nextMode;
+
+        recordCounterChange('Stock Purchase Edited', `${oldTxt} → ${cleanName} • Rs. ${nextCost.toLocaleString()} (${nextMode})`);
+        saveState(true);
+        renderStockTab();
+        renderCashTab();
+        renderOwnerDashboard();
+        showToast('Stock purchase expense update ho gaya!', '✏️');
+      }
+    }
+
     function renderOwnerFixedExpenses() {
       const box = document.getElementById('owner-fixed-expenses-list');
       if (!box) return;
       const list = appState.ownerFixedExpenses || [];
-      box.innerHTML = list.map(f => `
-        <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center justify-between gap-2 text-xs">
-          <div>
-            <div class="font-extrabold text-zinc-900">${f.type}</div>
-            <div class="text-zinc-600">${f.detail} • <span class="font-bold">${f.source || 'Cash'}</span> (${f.dateStr || ''})</div>
+      box.innerHTML = list.map(f => {
+        const safeId = String(f.id || '').replace(/'/g, "\\'");
+        return `
+          <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center justify-between gap-2 text-xs">
+            <div>
+              <div class="font-extrabold text-zinc-900">${f.type}</div>
+              <div class="text-zinc-600">${f.detail} • <span class="font-bold">${f.source || 'Cash'}</span> (${f.dateStr || ''})</div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <strong class="text-rose-600">Rs. ${(Number(f.amount) || 0).toLocaleString()}</strong>
+              <button type="button" onclick="editOwnerFixedExpense('${safeId}')" class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-950 font-extrabold text-[10px]">Edit</button>
+              <button type="button" onclick="deleteOwnerFixedExpense('${safeId}')" class="text-rose-600 font-bold px-1">✕</button>
+            </div>
           </div>
-          <div class="flex items-center gap-2">
-            <strong class="text-rose-600">Rs. ${(Number(f.amount) || 0).toLocaleString()}</strong>
-            <button type="button" onclick="deleteOwnerFixedExpense('${f.id}')" class="text-rose-600 font-bold">✕</button>
-          </div>
-        </div>
-      `).join('') || `<div class="text-xs text-zinc-400">Koi owner/monthly expense darj nahi</div>`;
+        `;
+      }).join('') || `<div class="text-xs text-zinc-400">Koi owner/monthly expense darj nahi</div>`;
     }
 
     function renderOwnerAllExpensesHistory() {
@@ -5915,6 +6237,8 @@
         const badgeClass = row.category === 'Stock Purchase'
           ? 'bg-emerald-100 text-emerald-900'
           : (row.category === 'Owner / Monthly' ? 'bg-indigo-100 text-indigo-900' : 'bg-amber-100 text-amber-950');
+        const safeCat = String(row.category || '').replace(/'/g, "\\'");
+        const safeId = String(row.id || '').replace(/'/g, "\\'");
         return `
           <tr>
             <td class="py-2 px-3 text-xs font-bold text-zinc-700 whitespace-nowrap">${row.dateStr}</td>
@@ -5923,7 +6247,10 @@
             </td>
             <td class="py-2 px-3 text-xs font-extrabold text-zinc-900">${row.detail}</td>
             <td class="py-2 px-3 text-center text-xs font-bold">${row.source}</td>
-            <td class="py-2 px-3 text-right text-xs font-extrabold text-rose-600 whitespace-nowrap">Rs. ${(Number(row.amount) || 0).toLocaleString()}</td>
+            <td class="py-2 px-3 text-right text-xs font-extrabold text-rose-600 whitespace-nowrap">
+              <div>Rs. ${(Number(row.amount) || 0).toLocaleString()}</div>
+              ${safeId ? `<button type="button" onclick="editAnyAddedExpense('${safeCat}', '${safeId}')" class="mt-1 px-2 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-950 text-[10px] font-extrabold">✏️ Edit</button>` : ''}
+            </td>
           </tr>
         `;
       }).join('') || `<tr><td colspan="5" class="py-6 text-center text-xs text-zinc-400">Koi expense record nahi mila</td></tr>`;
