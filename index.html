@@ -339,12 +339,13 @@
                 </div>
               </div>
               <div class="flex items-center justify-between text-[11px] pt-0.5">
-                <span class="text-zinc-500">Mode: <strong id="detected-pay-mode" class="text-zinc-800">Cash</strong></span>
-                <span id="split-balance-status" class="font-extrabold text-zinc-600">Enter Cash / Account / Pending</span>
-              </div>
-            </div>
+            <span class="text-zinc-500">Mode: <strong id="detected-pay-mode" class="text-zinc-800">Cash</strong></span>
+            <span id="split-balance-status" class="font-extrabold text-zinc-600">Enter Cash / Account / Pending</span>
+          </div>
+          <div id="split-payment-exact-breakdown" class="hidden pt-1.5 border-t border-zinc-200/80 flex flex-wrap items-center justify-between gap-1 text-[11px] font-extrabold bg-amber-50/90 px-2 py-1.5 rounded-xl border border-amber-200"></div>
+        </div>
 
-            <div class="grid grid-cols-12 gap-2">
+        <div class="grid grid-cols-12 gap-2">
               <button type="button" onclick="completeOrder()" class="col-span-12 py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs sm:text-sm shadow-md">
                 ✅ Save, Print &amp; Deduct Stock
               </button>
@@ -3052,6 +3053,9 @@
           const itemsLine = (o.items || []).map(i => `${i.qty || 1}x ${i.name}`).join(', ') || 'No items';
           const custLine = [o.customerName, o.customerPhone].filter(Boolean).join(' • ');
           const pendVal = Number(o.pendingAmount) || 0;
+          const cashVal = getOrderCashContribution(o);
+          const acctVal = getOrderAccountContribution(o);
+          const hasSplitBreakdown = (cashVal > 0 && acctVal > 0) || String(o.paymentMode || '').includes('+');
           return `
             <tr class="${pendVal > 0 ? 'bg-rose-50/40' : ''}">
               <td class="py-2 px-3 font-extrabold text-zinc-900 whitespace-nowrap">${billId}</td>
@@ -3065,7 +3069,8 @@
               </td>
               <td class="py-2 px-3 text-center text-xs font-bold whitespace-nowrap">
                 <div>${o.orderType || 'Service'}</div>
-                <div class="text-[11px] text-zinc-600">${o.paymentMode || 'Cash'}</div>
+                <div class="text-[11px] text-zinc-700 font-extrabold">${o.paymentMode || 'Cash'}</div>
+                ${hasSplitBreakdown ? `<div class="text-[10px] font-extrabold text-zinc-900 mt-0.5"><span class="text-emerald-700">Cash: Rs.${cashVal.toLocaleString()}</span> • <span class="text-blue-700">Acct: Rs.${acctVal.toLocaleString()}</span></div>` : ''}
                 ${pendVal > 0 ? `<div class="text-[10px] font-extrabold text-rose-600">Due: Rs.${pendVal.toLocaleString()}</div>` : ''}
               </td>
               <td class="py-2 px-3 text-right whitespace-nowrap">
@@ -3105,6 +3110,12 @@
         return;
       }
       const itemsText = (found.items || []).map(i => `${i.qty || 1}x ${i.name} (Rs.${((Number(i.unitPrice) || 0) * (Number(i.qty) || 1)).toLocaleString()})`).join(' • ');
+      const fCash = getOrderCashContribution(found);
+      const fAcct = getOrderAccountContribution(found);
+      const fPend = getOrderPendingContribution(found);
+      const splitInfoLine = (fCash > 0 || fAcct > 0 || fPend > 0)
+        ? `<div class="text-[11px] font-extrabold text-zinc-800 pt-0.5">Payment Split: <span class="text-emerald-700">Cash Rs.${fCash.toLocaleString()}</span> • <span class="text-blue-700">Account Rs.${fAcct.toLocaleString()}</span>${fPend > 0 ? ` • <span class="text-rose-600">Pending Rs.${fPend.toLocaleString()}</span>` : ''}</div>`
+        : '';
       preview.classList.remove('hidden');
       preview.innerHTML = `
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -3114,6 +3125,7 @@
         ${(found.customerName || found.customerPhone || found.customerAddress)
           ? `<div class="text-[11px] text-zinc-700">Customer: <strong>${found.customerName || '-'}</strong> ${found.customerPhone ? `(${found.customerPhone})` : ''} ${found.customerAddress ? `— ${found.customerAddress}` : ''}</div>`
           : ''}
+        ${splitInfoLine}
         <div class="text-[11px] text-zinc-800">${itemsText}</div>
       `;
     }
@@ -3635,7 +3647,24 @@
 
       const modeEl = document.getElementById('detected-pay-mode');
       const statusEl = document.getElementById('split-balance-status');
+      const breakdownEl = document.getElementById('split-payment-exact-breakdown');
       if (modeEl) modeEl.textContent = currentPaymentMode;
+
+      if (breakdownEl) {
+        if (total > 0 && (cashPaidAmount > 0 || accountPaidAmount > 0 || pendingDueAmount > 0)) {
+          breakdownEl.classList.remove('hidden');
+          breakdownEl.innerHTML = `
+            <span class="text-emerald-800">💵 Cash: <strong>Rs. ${cashPaidAmount.toLocaleString()}</strong></span>
+            <span class="text-blue-800">📱 Account: <strong>Rs. ${accountPaidAmount.toLocaleString()}</strong></span>
+            ${pendingDueAmount > 0 ? `<span class="text-rose-700">⏳ Pending: <strong>Rs. ${pendingDueAmount.toLocaleString()}</strong></span>` : ''}
+            <span class="text-zinc-900">🧾 Bill Total: <strong>Rs. ${(cashPaidAmount + accountPaidAmount + pendingDueAmount).toLocaleString()}</strong></span>
+          `;
+        } else {
+          breakdownEl.classList.add('hidden');
+          breakdownEl.innerHTML = '';
+        }
+      }
+
       const entered = cashPaidAmount + accountPaidAmount + pendingDueAmount;
       if (statusEl) {
         if (total === 0) {
@@ -4491,8 +4520,14 @@
 
     function getOrderCashContribution(orderObj) {
       if (!orderObj || orderObj.status === 'Cancelled') return 0;
-      if (typeof orderObj.cashPaid === 'number' || typeof orderObj.accountPaid === 'number' || typeof orderObj.pendingAmount === 'number') {
+      if (typeof orderObj.cashPaid !== 'undefined' && orderObj.cashPaid !== null && orderObj.cashPaid !== '') {
         return Math.max(0, Number(orderObj.cashPaid) || 0);
+      }
+      if (typeof orderObj.accountPaid !== 'undefined' || typeof orderObj.pendingAmount !== 'undefined') {
+        const total = Math.max(0, Number(orderObj.totalAmount) || 0);
+        const acct = Math.max(0, Number(orderObj.accountPaid) || 0);
+        const pend = Math.max(0, Number(orderObj.pendingAmount) || 0);
+        return Math.max(0, total - acct - pend);
       }
       const mode = String(orderObj.paymentMode || 'Cash');
       const total = Number(orderObj.totalAmount) || 0;
@@ -4504,8 +4539,14 @@
 
     function getOrderAccountContribution(orderObj) {
       if (!orderObj || orderObj.status === 'Cancelled') return 0;
-      if (typeof orderObj.cashPaid === 'number' || typeof orderObj.accountPaid === 'number' || typeof orderObj.pendingAmount === 'number') {
+      if (typeof orderObj.accountPaid !== 'undefined' && orderObj.accountPaid !== null && orderObj.accountPaid !== '') {
         return Math.max(0, Number(orderObj.accountPaid) || 0);
+      }
+      if (typeof orderObj.cashPaid !== 'undefined' || typeof orderObj.pendingAmount !== 'undefined') {
+        const total = Math.max(0, Number(orderObj.totalAmount) || 0);
+        const cash = Math.max(0, Number(orderObj.cashPaid) || 0);
+        const pend = Math.max(0, Number(orderObj.pendingAmount) || 0);
+        return Math.max(0, total - cash - pend);
       }
       const mode = String(orderObj.paymentMode || 'Cash');
       const total = Number(orderObj.totalAmount) || 0;
@@ -4516,7 +4557,7 @@
 
     function getOrderPendingContribution(orderObj) {
       if (!orderObj || orderObj.status === 'Cancelled') return 0;
-      if (typeof orderObj.pendingAmount === 'number') {
+      if (typeof orderObj.pendingAmount !== 'undefined' && orderObj.pendingAmount !== null && orderObj.pendingAmount !== '') {
         return Math.max(0, Number(orderObj.pendingAmount) || 0);
       }
       const mode = String(orderObj.paymentMode || 'Cash');
@@ -6306,7 +6347,12 @@
             <td class="py-2 px-3 font-extrabold text-xs">${o.orderId}</td>
             <td class="py-2 px-3 text-[11px] text-zinc-500">${o.dateStr || ''} ${o.timeStr || ''}</td>
             <td class="py-2 px-3 text-xs text-zinc-800">${itemsText}</td>
-            <td class="py-2 px-3 text-center text-xs font-bold">${o.paymentMode || 'Cash'}</td>
+            <td class="py-2 px-3 text-center text-xs font-bold">
+              <div>${o.paymentMode || 'Cash'}</div>
+              ${((getOrderCashContribution(o) > 0 && getOrderAccountContribution(o) > 0) || String(o.paymentMode || '').includes('+'))
+                ? `<div class="text-[10px] font-extrabold mt-0.5"><span class="text-emerald-700">Cash: Rs.${getOrderCashContribution(o).toLocaleString()}</span> • <span class="text-blue-700">Acct: Rs.${getOrderAccountContribution(o).toLocaleString()}</span></div>`
+                : ''}
+            </td>
             <td class="py-2 px-3 text-right">
               <div class="font-extrabold text-xs">Rs. ${(Number(o.totalAmount) || 0).toLocaleString()}</div>
               <div class="inline-flex items-center gap-1 mt-1">
