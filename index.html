@@ -418,7 +418,6 @@
 
         <!-- Right Side: Owner Handover Notes (5000, 1000, 500) + Remaining Counter Cash Notes (100, 50, 20, 10) -->
         <div class="lg:col-span-6 space-y-5">
-          <!-- Section A: Cash Handed Over to Owner (5000, 1000, 500 Notes) -->
           <div class="bg-white rounded-2xl shadow-sm border border-amber-300 p-4 sm:p-5 space-y-3">
             <div class="flex items-center justify-between gap-2">
               <div>
@@ -445,7 +444,6 @@
             </div>
           </div>
 
-          <!-- Section B: Remaining Daily Counter Cash Notes (100, 50, 20, 10 & Coins) -->
           <div class="bg-white rounded-2xl shadow-sm border border-emerald-300 p-4 sm:p-5 space-y-3">
             <div>
               <h2 class="text-base font-extrabold text-emerald-950">💵 Remaining Counter Cash Notes (100, 50, 20, 10)</h2>
@@ -740,7 +738,6 @@
 
         <!-- KPI Summary Cards (Including Cash + Account + Pending Sales & Separate Net Profit/Loss) -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <!-- Card 1: Total Gross Sales (Cash + Account + Pending) -->
           <div class="bg-white rounded-2xl p-4 border border-zinc-200">
             <span class="text-xs font-bold text-zinc-500">Total Gross Sales (Cash + Acct + Pending)</span>
             <div id="kpi-total-sales" class="text-2xl font-extrabold mt-1">Rs. 0</div>
@@ -766,7 +763,6 @@
             </details>
           </div>
 
-          <!-- Card 2: All Expenses & Purchases (Cash vs Account) -->
           <div class="bg-white rounded-2xl p-4 border border-zinc-200">
             <span class="text-xs font-bold text-zinc-500">All Expenses (Counter + Owner + Monthly + Stock)</span>
             <div id="kpi-total-outflow" class="text-2xl font-extrabold text-rose-600 mt-1">Rs. 0</div>
@@ -781,7 +777,6 @@
             </div>
           </div>
 
-          <!-- Card 3: Net Profit / Loss (Total + Separate Cash, Account, Pending) -->
           <div class="bg-white rounded-2xl p-4 border border-emerald-200">
             <span class="text-xs font-bold text-zinc-500">Net Profit / Loss (Total &amp; Mode-Wise)</span>
             <div id="kpi-net-profit" class="text-2xl font-extrabold text-emerald-600 mt-1">Rs. 0</div>
@@ -802,7 +797,6 @@
             </div>
           </div>
 
-          <!-- Card 4: Net Balances & Counter Cash Handover Summary -->
           <div class="bg-zinc-900 text-white rounded-2xl p-4">
             <span class="text-xs font-bold text-amber-400">Net Cash vs Account &amp; Owner Handover</span>
             <div class="mt-1.5 space-y-1 text-xs">
@@ -1253,6 +1247,7 @@
   </div>
 
   <script>
+    // Default raw ingredients and cold drinks
     const DEFAULT_INGREDIENTS = [
       { id: 'ING_BURGER_BUN', name: 'Burger Buns', category: 'Buns & Breads', unit: 'Pcs', defaultCost: 0 },
       { id: 'ING_SHAWARMA_BREAD', name: 'Shawarma Breads (Pita)', category: 'Buns & Breads', unit: 'Pcs', defaultCost: 0 },
@@ -1291,6 +1286,7 @@
       { id: 'DRK_WATER_500', name: 'Mineral Water 500ml', category: 'Cold Drinks', unit: 'Pcs', defaultCost: 0 }
     ];
 
+    // Full Menu Card & Deals (Deals 1-34 + Pizza, Burgers, Snacks, Roll, Pastas, Sandwich, Fried Chicken, Shawarma, Drinks & Cakes)
     const RAW_MENU_LIST = [
       { name: "Deal 1 - Zinger Dhamaka (1 Zinger + Reg Fries + 300ml)", category: "Deals", price: 460 },
       { name: "Deal 2 - Chicken Burger (1 Ch. Burger + 300ml)", category: "Deals", price: 310 },
@@ -1655,10 +1651,8 @@
     const CURRENT_APP_VERSION = '6.8.0';
     const DEFAULT_FIREBASE_URL = '';
 
-    // Owner handover big notes vs Counter remaining small notes
     const OWNER_HANDOVER_DENOMS = [5000, 1000, 500];
     const COUNTER_REMAINING_DENOMS = [100, 50, 20, 10, 1];
-    const NOTE_DENOMS = [5000, 1000, 500, 100, 50, 20, 10, 1];
 
     function createFreshState() {
       const inv = {};
@@ -2022,7 +2016,6 @@
     let editingSavedOrderOriginal = null;
     let customizingDealCartIdx = null;
     let lastShownReceiptOrder = null;
-    let showPreviousBillsPanel = false;
     let counterCashHidden = false;
     let liveReservedFridgeDrinks = {};
     let orderCommittedFridgeDrinks = {};
@@ -2920,9 +2913,7 @@
       }
     }
 
-    /* =========================================================================
-       TAB 1: POS & CUSTOMER LEDGER LOGIC
-       ========================================================================= */
+    // POS & Customer Ledger Logic
     function renderPosTab() {
       const activeShift = getCafeShiftWindowInfo(new Date());
       const orderIdEl = document.getElementById('current-order-id');
@@ -4197,14 +4188,11 @@
       showToast('Bill text copy ho gaya!', '📋');
     }
 
-    /* =========================================================================
-       CAFE SHIFT WINDOW (11:00 AM – 01:30 AM) & DAILY CASH + EXPENSES
-       ========================================================================= */
+    // Cafe Shift Window (11:00 AM – 01:30 AM) & Daily Cash + Expenses
     function getCafeShiftWindowInfo(refDate = new Date()) {
       const d = new Date(refDate.getTime());
       const minutesFromMidnight = d.getHours() * 60 + d.getMinutes();
       const startMin = 11 * 60;
-      const endMin = 25 * 60 + 30;
       let isPreOpeningHold = false;
       if (minutesFromMidnight < startMin) {
         if (minutesFromMidnight <= 90) {
@@ -4449,13 +4437,11 @@
         expEl.textContent = counterCashHidden ? '••••••' : `Rs. ${sum.expectedRemainingCash.toLocaleString()}`;
       }
 
-      // Render Owner Handover Notes (5000, 1000, 500)
       const hNotes = sum.meta.ownerHandoverNotes || {};
       const hTbody = document.getElementById('owner-handover-notes-tbody');
       if (hTbody) {
         hTbody.innerHTML = OWNER_HANDOVER_DENOMS.map(d => {
           const cnt = Number(hNotes[d]) || 0;
-          const activeInp = document.activeElement?.dataset?.handoverDenom === String(d);
           return `
             <tr>
               <td class="py-2 font-extrabold text-amber-950">Rs. ${d.toLocaleString()}</td>
@@ -4473,13 +4459,11 @@
       const hGrandEl = document.getElementById('owner-handover-grand-total');
       if (hGrandEl) hGrandEl.textContent = `Rs. ${sum.ownerHandoverCash.toLocaleString()}`;
 
-      // Render Remaining Daily Counter Cash Notes (100, 50, 20, 10, 1)
       const notes = sum.meta.notes || {};
       const tbody = document.getElementById('notes-table-body');
       if (tbody) {
         tbody.innerHTML = COUNTER_REMAINING_DENOMS.map(d => {
           const cnt = Number(notes[d]) || 0;
-          const activeInp = document.activeElement?.dataset?.denom === String(d);
           return `
             <tr>
               <td class="py-2 font-extrabold text-zinc-800">${d === 1 ? 'Coins / Reezgari (Rs. 1)' : `Rs. ${d.toLocaleString()}`}</td>
@@ -4637,10 +4621,7 @@
       if (ownerUnlocked) renderOwnerDashboard();
     }
 
-    /* =========================================================================
-       TAB 3: INGREDIENT & FRIDGE INVENTORY (COUNTER BOY: VIEW ONLY MAIN STOCK,
-       ADD/MINUS FRIDGE INVENTORY WHICH SYNCS +/- WITH MAIN INVENTORY STOCK)
-       ========================================================================= */
+    // Ingredient & Fridge Inventory
     function renderStockTab() {
       ensureFridgeLinkedToInventory();
       const isOwner = Boolean(ownerUnlocked);
@@ -4832,9 +4813,6 @@
       checkAndRunScheduledLowStockAlert();
     }
 
-    // Counter boy adds (+1) or minuses (-1) Fridge item:
-    // Fridge +1 => Fridge added +1 AND Main Inventory used +1 (so Main remaining decreases by 1)
-    // Fridge -1 => Fridge used +1 AND Main Inventory used -1 (so Main remaining increases by 1, matching previous behavior)
     function adjustFridgeItem(drkId, delta) {
       ensureFridgeLinkedToInventory();
       if (!appState.fridgeInventory[drkId]) appState.fridgeInventory[drkId] = { added: 0, used: 0 };
@@ -4931,9 +4909,7 @@
       showToast(`Added +${qty} ${ing.unit} ${ing.name}!`, '📦');
     }
 
-    /* =========================================================================
-       TAB 4: MENU, COLD DRINKS & RECIPES
-       ========================================================================= */
+    // Menu, Cold Drinks & Recipes
     function renderMenuOwnerTab() {
       const unlocked = Boolean(ownerUnlocked || accessLevel === 'delegated');
       const banner = document.getElementById('menu-locked-banner');
@@ -4971,7 +4947,7 @@
             </td>
             <td class="py-2.5 px-3 text-center whitespace-nowrap">
               <button type="button" onclick="openRecipeModal('${item.id}')" class="px-2.5 py-1 rounded-lg bg-sky-100 text-sky-800 text-xs font-bold">Recipe</button>
-              <button type="button" onclick="deleteMenuItem('${item.id}')" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-700 text-xs font-bold">Delete</button>
+              <button type="button" onclick="deleteMenuItem('${item.id}')" class="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-700 text-xs font-bold">Delete</button>
             </td>
           </tr>
         `;
@@ -5195,9 +5171,7 @@
       renderOwnerMenuTable();
     }
 
-    /* =========================================================================
-       TAB 5: OWNER PROFIT & LOSS + PENDING CASH COLLECTIONS (IN ORIGINAL SHIFT)
-       ========================================================================= */
+    // Owner Profit & Loss + Pending Cash Collections (In Original Shift)
     function renderOwnerTab() {
       const banner = document.getElementById('owner-locked-banner');
       const dash = document.getElementById('owner-dashboard-content');
@@ -5459,7 +5433,6 @@
       const expenses = (appState.expenses || []).filter(e => e && isDateInPeriod(e.dateStr || getTodayStr(), period));
       const fixedExps = (appState.ownerFixedExpenses || []).filter(f => f && isDateInPeriod(f.dateStr || getTodayStr(), period));
       const saleAdjs = (appState.ownerSaleAdjustments || []).filter(a => a && !a.autoBillId && isDateInPeriod(a.dateStr || getTodayStr(), period));
-      // Pending collections are attributed to the original shift in which the bill was created
       const pendingCols = (appState.pendingCashCollections || []).filter(c => c && isDateInPeriod(getPendingCollectionShiftKey(c), period));
 
       const orderCashSale = orders.reduce((s, o) => s + getOrderCashContribution(o), 0);
@@ -5602,7 +5575,6 @@
       document.getElementById('kpi-net-cash-bal').textContent = `${f.netCashProfit < 0 ? '-' : ''}Rs. ${Math.abs(f.netCashProfit).toLocaleString()}`;
       document.getElementById('kpi-net-acct-bal').textContent = `${f.netAcctProfit < 0 ? '-' : ''}Rs. ${Math.abs(f.netAcctProfit).toLocaleString()}`;
 
-      // Total Owner Handover across shifts in period
       const allMetaEntries = Object.entries(appState.dailyCashMeta || {}).filter(([dKey]) => isDateInPeriod(dKey, period));
       const totalOwnerHandover = allMetaEntries.reduce((s, [, m]) => s + getOwnerHandoverNotesTotal(m), 0);
       const prevShiftsOpeningCounterCash = allMetaEntries.reduce((s, [, m]) => s + (Number(m?.prevCash) || 0), 0);
@@ -5623,7 +5595,6 @@
         prevShiftRemEl.className = remainingCounterCash >= 0 ? 'text-emerald-400' : 'text-rose-400';
       }
 
-      // Full Month & Full Year Summary
       document.getElementById('month-total-sale').textContent = `Rs. ${monthSum.totalSales.toLocaleString()}`;
       document.getElementById('month-cash-sale').textContent = `Rs. ${monthSum.cashSales.toLocaleString()}`;
       document.getElementById('month-acct-sale').textContent = `Rs. ${monthSum.acctSales.toLocaleString()}`;
@@ -6043,7 +6014,6 @@
       showToast(`${orderId} account payment verified!`, '✅');
     }
 
-    // Pending payment is recorded under the bill's original shift (never added to present shift sale)
     function recordPartialPendingPayment(orderId, mode = 'Cash') {
       if (!ownerUnlocked) return;
       const ord = (appState.orders || []).find(o => o && o.orderId === orderId);
