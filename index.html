@@ -352,6 +352,57 @@
           </div>
         </div>
       </div>
+
+      <!-- Counter Boy Previous Bills Dropdown & Quick Table -->
+      <div class="bg-white rounded-2xl shadow-sm border border-zinc-200 p-3.5 sm:p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm sm:text-base font-extrabold text-zinc-900">📋 Previous Bills Dropdown &amp; Quick Search (Counter Boy)</h3>
+            <p class="text-xs text-zinc-500">Dropdown se koi bhi purana bill chunein ya search karein — Reprint, Edit, ya Delete yahin se karein</p>
+          </div>
+          <span id="pos-prev-bills-count-badge" class="px-2.5 py-1 rounded-xl bg-amber-100 text-amber-950 text-xs font-extrabold">0 Bills</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-zinc-50 p-2.5 rounded-2xl border border-zinc-200">
+          <div class="sm:col-span-5">
+            <label for="pos-previous-bills-dropdown" class="sr-only">Select Previous Bill</label>
+            <select id="pos-previous-bills-dropdown" onchange="onPosPreviousBillDropdownChange(this.value)"
+              class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs sm:text-sm font-extrabold text-zinc-900">
+              <option value="">▾ Select Previous Bill from Dropdown...</option>
+            </select>
+          </div>
+          <div class="sm:col-span-3">
+            <input type="text" id="pos-prev-bills-search" oninput="renderPosPreviousBillsDropdownAndList()"
+              placeholder="Search Bill #, Name, Phone..."
+              class="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white text-xs sm:text-sm font-bold text-zinc-900" />
+          </div>
+          <div class="sm:col-span-4 flex items-center gap-1.5 flex-wrap justify-end">
+            <button type="button" onclick="reprintSelectedPosDropdownBill()"
+              class="px-2.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-amber-400 text-xs font-extrabold">🖨️ Reprint</button>
+            <button type="button" onclick="editSelectedPosDropdownBill()"
+              class="px-2.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-extrabold">✏️ Edit Bill</button>
+            <button type="button" onclick="deleteSelectedPosDropdownBill()"
+              class="px-2.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold">🗑️ Delete</button>
+          </div>
+        </div>
+
+        <div id="pos-selected-bill-preview" class="hidden p-3 rounded-xl bg-amber-50/70 border border-amber-200 text-xs space-y-1"></div>
+
+        <div class="overflow-x-auto max-h-64 overflow-y-auto border border-zinc-100 rounded-xl">
+          <table class="w-full text-xs sm:text-sm">
+            <thead class="bg-zinc-100 sticky top-0 text-zinc-600 text-[11px] uppercase">
+              <tr>
+                <th class="py-2 px-3 text-left">Bill #</th>
+                <th class="py-2 px-3 text-left">Date / Shift</th>
+                <th class="py-2 px-3 text-left">Customer &amp; Items</th>
+                <th class="py-2 px-3 text-center">Type / Pay</th>
+                <th class="py-2 px-3 text-right">Total &amp; Actions</th>
+              </tr>
+            </thead>
+            <tbody id="pos-previous-bills-tbody" class="divide-y divide-zinc-100"></tbody>
+          </table>
+        </div>
+      </div>
     </section>
 
     <!-- TAB 2: DAILY CASH & EXPENSES -->
@@ -2918,7 +2969,149 @@
       renderPosMenu();
       renderCart();
       renderRecentCounterBillsBar();
+      renderPosPreviousBillsDropdownAndList();
       lookupCustomerHistoryLive();
+    }
+
+    function getFilteredCounterOrdersList() {
+      const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
+      const q = String(document.getElementById('pos-prev-bills-search')?.value || '').trim().toLowerCase();
+      return getDeduplicatedOrdersByBillNo(appState.orders || [], deletedSet)
+        .filter(o => o && o.status !== 'Cancelled' && !deletedSet.has(String(o.orderId || o.id || '')))
+        .filter(o => {
+          if (!q) return true;
+          const itemsStr = (o.items || []).map(i => `${i.qty || 1}x ${i.name || ''}`).join(' ').toLowerCase();
+          return (
+            String(o.orderId || '').toLowerCase().includes(q) ||
+            String(o.customerName || '').toLowerCase().includes(q) ||
+            String(o.customerPhone || '').toLowerCase().includes(q) ||
+            String(o.dateStr || '').toLowerCase().includes(q) ||
+            String(o.paymentMode || '').toLowerCase().includes(q) ||
+            itemsStr.includes(q)
+          );
+        });
+    }
+
+    function renderPosPreviousBillsDropdownAndList() {
+      const sel = document.getElementById('pos-previous-bills-dropdown');
+      const tbody = document.getElementById('pos-previous-bills-tbody');
+      const countBadge = document.getElementById('pos-prev-bills-count-badge');
+      const orders = getFilteredCounterOrdersList();
+      const activeShiftKey = getCafeShiftWindowInfo(new Date()).shiftKey;
+
+      if (countBadge) countBadge.textContent = `${orders.length} Bill${orders.length === 1 ? '' : 's'}`;
+
+      if (sel) {
+        const prevSelected = sel.value;
+        sel.innerHTML = `<option value="">▾ Select Previous Bill from Dropdown (${orders.length} available)...</option>` +
+          orders.map(o => {
+            const billId = String(o.orderId || o.id || '');
+            const custPart = o.customerName ? ` • ${o.customerName}` : (o.customerPhone ? ` • ${o.customerPhone}` : '');
+            const totalVal = (Number(o.totalAmount) || 0).toLocaleString();
+            const sKey = getOrderShiftKey(o);
+            return `<option value="${billId.replace(/"/g, '&quot;')}">${billId} — Rs. ${totalVal} (${o.paymentMode || 'Cash'}${custPart} • ${o.timeStr || sKey})</option>`;
+          }).join('');
+        if (prevSelected && orders.some(o => String(o.orderId || o.id || '') === prevSelected)) {
+          sel.value = prevSelected;
+        }
+      }
+
+      if (tbody) {
+        tbody.innerHTML = orders.slice(0, 40).map(o => {
+          const billId = String(o.orderId || o.id || '');
+          const safeId = billId.replace(/'/g, "\\'");
+          const isPastShift = !ownerUnlocked && getOrderShiftKey(o) !== activeShiftKey;
+          const itemsLine = (o.items || []).map(i => `${i.qty || 1}x ${i.name}`).join(', ') || 'No items';
+          const custLine = [o.customerName, o.customerPhone].filter(Boolean).join(' • ');
+          const pendVal = Number(o.pendingAmount) || 0;
+          return `
+            <tr class="${pendVal > 0 ? 'bg-rose-50/40' : ''}">
+              <td class="py-2 px-3 font-extrabold text-zinc-900 whitespace-nowrap">${billId}</td>
+              <td class="py-2 px-3 text-[11px] text-zinc-600 whitespace-nowrap">
+                <div>${o.dateStr || ''} ${o.timeStr || ''}</div>
+                <div class="text-[10px] text-zinc-400">Shift: ${getOrderShiftKey(o)}</div>
+              </td>
+              <td class="py-2 px-3 text-xs text-zinc-800">
+                ${custLine ? `<div class="font-extrabold text-sky-900">${custLine}</div>` : ''}
+                <div class="line-clamp-2">${itemsLine}</div>
+              </td>
+              <td class="py-2 px-3 text-center text-xs font-bold whitespace-nowrap">
+                <div>${o.orderType || 'Service'}</div>
+                <div class="text-[11px] text-zinc-600">${o.paymentMode || 'Cash'}</div>
+                ${pendVal > 0 ? `<div class="text-[10px] font-extrabold text-rose-600">Due: Rs.${pendVal.toLocaleString()}</div>` : ''}
+              </td>
+              <td class="py-2 px-3 text-right whitespace-nowrap">
+                <div class="font-extrabold text-emerald-700 text-xs sm:text-sm">Rs. ${(Number(o.totalAmount) || 0).toLocaleString()}</div>
+                <div class="inline-flex items-center gap-1 mt-1">
+                  <button type="button" onclick="reprintOrderById('${safeId}')" class="px-1.5 py-0.5 rounded bg-zinc-200 hover:bg-zinc-300 text-zinc-900 text-[10px] font-extrabold">Print</button>
+                  ${isPastShift
+                    ? `<span class="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-400 text-[10px] font-bold">🔒 Shift</span>`
+                    : `<button type="button" onclick="loadOrderIntoPosForEdit('${safeId}')" class="px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-950 text-[10px] font-extrabold">Edit</button>
+                       <button type="button" onclick="deleteSavedOrderById('${safeId}')" class="px-1.5 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-700 text-[10px] font-extrabold">Del</button>`
+                  }
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('') || `<tr><td colspan="5" class="py-5 text-center text-xs text-zinc-400">Koi previous bill nahi mila</td></tr>`;
+      }
+
+      onPosPreviousBillDropdownChange(sel?.value || '');
+    }
+
+    function onPosPreviousBillDropdownChange(selectedBillId) {
+      const preview = document.getElementById('pos-selected-bill-preview');
+      if (!preview) return;
+      if (!selectedBillId) {
+        preview.classList.add('hidden');
+        preview.innerHTML = '';
+        return;
+      }
+      const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
+      const found = getDeduplicatedOrdersByBillNo(appState.orders || [], deletedSet).find(
+        o => String(o.orderId || o.id || '') === String(selectedBillId)
+      );
+      if (!found) {
+        preview.classList.add('hidden');
+        preview.innerHTML = '';
+        return;
+      }
+      const itemsText = (found.items || []).map(i => `${i.qty || 1}x ${i.name} (Rs.${((Number(i.unitPrice) || 0) * (Number(i.qty) || 1)).toLocaleString()})`).join(' • ');
+      preview.classList.remove('hidden');
+      preview.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <strong class="text-zinc-950">${found.orderId} • Total: Rs. ${(Number(found.totalAmount) || 0).toLocaleString()} (${found.paymentMode || 'Cash'})</strong>
+          <span class="text-[11px] text-zinc-600">${found.dateStr || ''} ${found.timeStr || ''} • ${found.orderType || 'Service'}</span>
+        </div>
+        ${(found.customerName || found.customerPhone || found.customerAddress)
+          ? `<div class="text-[11px] text-zinc-700">Customer: <strong>${found.customerName || '-'}</strong> ${found.customerPhone ? `(${found.customerPhone})` : ''} ${found.customerAddress ? `— ${found.customerAddress}` : ''}</div>`
+          : ''}
+        <div class="text-[11px] text-zinc-800">${itemsText}</div>
+      `;
+    }
+
+    function getSelectedPosDropdownBillId() {
+      const val = String(document.getElementById('pos-previous-bills-dropdown')?.value || '').trim();
+      if (!val) {
+        showToast('Pehle dropdown se koi previous bill select karein!', '⚠️');
+        return '';
+      }
+      return val;
+    }
+
+    function reprintSelectedPosDropdownBill() {
+      const billId = getSelectedPosDropdownBillId();
+      if (billId) reprintOrderById(billId);
+    }
+
+    function editSelectedPosDropdownBill() {
+      const billId = getSelectedPosDropdownBillId();
+      if (billId) loadOrderIntoPosForEdit(billId);
+    }
+
+    function deleteSelectedPosDropdownBill() {
+      const billId = getSelectedPosDropdownBillId();
+      if (billId) deleteSavedOrderById(billId);
     }
 
     function setOrderType(type) {
