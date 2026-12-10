@@ -1907,9 +1907,10 @@
         const oid = String(o.orderId || o.id || '');
         return !deletedSet.has(oid);
       });
+      const deduplicatedMergedOrders = getDeduplicatedOrdersByBillNo(mergedOrders, deletedSet);
 
       let nextOrderNum = Math.max(1001, Number(a.nextOrderNumber || 0), Number(b.nextOrderNumber || 0));
-      mergedOrders.forEach(o => {
+      deduplicatedMergedOrders.forEach(o => {
         const m = String(o.orderId || '').match(/(\d+)$/);
         if (m) {
           const n = parseInt(m[1], 10);
@@ -1933,7 +1934,7 @@
           ...(older.alertSettings || {}),
           ...(newer.alertSettings || {})
         },
-        orders: mergedOrders,
+        orders: deduplicatedMergedOrders,
         pendingCashCollections: mergeById(a.pendingCashCollections, b.pendingCashCollections),
         deletedOrderIds: Array.from(deletedSet),
         deletedIngredientIds: Array.from(deletedIngSet),
@@ -2208,9 +2209,9 @@
         } else {
           const prevEdit = Number(prev.editCount) || 0;
           const curEdit = Number(o.editCount) || 0;
-          const prevTs = getOrderTimestampMs(prev);
-          const curTs = getOrderTimestampMs(o);
-          if (curEdit > prevEdit || (curEdit === prevEdit && curTs >= prevTs)) {
+          const prevMod = Number(prev.updatedAtMs) || getOrderTimestampMs(prev);
+          const curMod = Number(o.updatedAtMs) || getOrderTimestampMs(o);
+          if (curEdit > prevEdit || (curEdit === prevEdit && curMod >= prevMod)) {
             map.set(billKey, o);
           }
         }
@@ -4107,6 +4108,7 @@
         shiftKey: preservedShiftKey,
         createdAt: isEditingExisting ? (editingSavedOrderOriginal.createdAt || now.toISOString()) : now.toISOString(),
         createdAtMs: preservedCreatedAtMs,
+        updatedAtMs: now.getTime(),
         orderType: currentOrderType,
         deliveryCharges: Math.max(0, Number(deliveryChargesAmount) || 0),
         customerName: custName,
@@ -5004,358 +5006,247 @@
       saveState(true);
       renderCashTab();
       if (ownerUnlocked) renderOwnerDashboard();
+      showToast('Daily expense delete ho gaya!', '🗑️');
     }
 
     /* =========================================================================
-       TAB 3: INGREDIENT STOCK, PURCHASES & COLD DRINKS FRIDGE
+       TAB 3: INGREDIENT STOCK, PURCHASES & FRIDGE INVENTORY
        ========================================================================= */
     function renderStockTab() {
       ensureFridgeLinkedToInventory();
-      const sel = document.getElementById('stock-item-select');
-      if (sel) {
-        const cur = sel.value;
-        sel.innerHTML = (appState.ingredients || []).map(ing =>
-          `<option value="${ing.id}">${ing.name} (${ing.unit})</option>`
+      const itemSel = document.getElementById('stock-item-select');
+      if (itemSel) {
+        const prevVal = itemSel.value;
+        itemSel.innerHTML = (appState.ingredients || []).map(ing =>
+          `<option value="${ing.id}">${ing.name} (${ing.unit}) — Left: ${getRemainingIngredientStock(ing.id)}</option>`
         ).join('');
-        if (cur) sel.value = cur;
+        if (prevVal && Array.from(itemSel.options).some(o => o.value === prevVal)) itemSel.value = prevVal;
       }
 
-      const fSel = document.getElementById('fridge-drink-select');
-      const coldDrinks = (appState.ingredients || []).filter(isColdDrinkIngredient);
-      if (fSel) {
-        const fCur = fSel.value;
-        fSel.innerHTML = coldDrinks.map(d =>
-          `<option value="${d.id}">${d.name} (Main: ${getRemainingIngredientStock(d.id)})</option>`
+      const fridgeSel = document.getElementById('fridge-drink-select');
+      if (fridgeSel) {
+        const prevFridgeVal = fridgeSel.value;
+        const drinks = (appState.ingredients || []).filter(isColdDrinkIngredient);
+        fridgeSel.innerHTML = drinks.map(d =>
+          `<option value="${d.id}">${d.name} (Main Stock: ${getRemainingIngredientStock(d.id)})</option>`
         ).join('');
-        if (fCur) fSel.value = fCur;
+        if (prevFridgeVal && Array.from(fridgeSel.options).some(o => o.value === prevFridgeVal)) fridgeSel.value = prevFridgeVal;
       }
 
-      const searchQ = (document.getElementById('inventory-search')?.value || '').toLowerCase().trim();
-      const tbody = document.getElementById('inventory-table-body');
-      if (tbody) {
-        const filtered = (appState.ingredients || []).filter(ing =>
-          !searchQ || ing.name.toLowerCase().includes(searchQ) || ing.category.toLowerCase().includes(searchQ)
+      const recentBox = document.getElementById('recent-purchases-list');
+      if (recentBox) {
+        const recent = (appState.purchases || []).slice(0, 12);
+        recentBox.innerHTML = recent.map(p => `
+          <div class="p-2 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center justify-between gap-2 text-xs">
+            <div class="min-w-0">
+              <div class="font-extrabold text-zinc-900 truncate">${p.ingName || 'Stock Item'} ${Number(p.qty) > 0 ? `(+${p.qty})` : ''}</div>
+              <div class="text-[10px] text-zinc-500">${p.dateStr || ''} • ${p.paymentMode || 'Cash'}${p.note ? ` • ${p.note}` : ''}</div>
+            </div>
+            <strong class="text-rose-600 shrink-0">Rs. ${(Number(p.cost) || 0).toLocaleString()}</strong>
+          </div>
+        `).join('') || `<div class="text-xs text-zinc-400 text-center py-2">Abhi tak koi stock purchase darj nahi</div>`;
+      }
+
+      const q = String(document.getElementById('inventory-search')?.value || '').toLowerCase().trim();
+      const invTbody = document.getElementById('inventory-table-body');
+      if (invTbody) {
+        const list = (appState.ingredients || []).filter(ing =>
+          !q || ing.name.toLowerCase().includes(q) || (ing.category || '').toLowerCase().includes(q)
         );
-        tbody.innerHTML = filtered.map(ing => {
-          const rec = appState.inventory[ing.id] || { added: 0, used: 0 };
-          const rem = Number(((Number(rec.added) || 0) - (Number(rec.used) || 0)).toFixed(3));
+        invTbody.innerHTML = list.map(ing => {
+          const rec = appState.inventory?.[ing.id] || { added: 0, used: 0 };
+          const added = Number(rec.added) || 0;
+          const used = Number(rec.used) || 0;
+          const rem = Number((added - used).toFixed(3));
           const minLvl = Number(appState.minStockLevels?.[ing.id] || 0);
           const isLow = minLvl > 0 && rem <= minLvl;
-          const step = ing.unit === 'Kg' ? 0.5 : 1;
-          const usedClean = Number.isInteger(Number(rec.used) || 0) ? (Number(rec.used) || 0) : Number((Number(rec.used) || 0).toFixed(2));
+          const safeId = String(ing.id).replace(/'/g, "\\'");
           return `
             <tr class="${isLow ? 'bg-rose-50/70' : ''}">
               <td class="py-2 px-3">
-                <div class="font-extrabold text-zinc-900">${ing.name}</div>
-                <div class="text-[10px] text-zinc-500">${ing.category} • ${ing.unit}</div>
+                <div class="font-extrabold text-zinc-900 text-xs sm:text-sm">${ing.name}</div>
+                <div class="text-[10px] text-zinc-500">${ing.category || 'Stock'} • ${ing.unit || 'Pcs'}</div>
               </td>
-              <td class="py-2 px-3 text-center font-bold text-emerald-700">${formatStockAmount(rec.added, ing.unit)}</td>
-              <td class="py-2 px-3 text-center font-bold text-rose-600">
-                ${ownerUnlocked
-                  ? `<div class="inline-flex items-center justify-center gap-1">
-                      <input type="number" min="0" step="${ing.unit === 'Kg' ? 0.01 : 0.1}" value="${usedClean}"
-                        onchange="ownerSetInventoryUsed('${ing.id}', this.value)"
-                        title="Edit Used Quantity (Owner)"
-                        class="w-20 px-1.5 py-1 rounded-lg border border-rose-300 bg-rose-50/60 text-center text-xs font-extrabold text-rose-700" />
-                      <span class="text-[10px] text-zinc-500">${ing.unit}</span>
-                    </div>`
-                  : formatStockAmount(rec.used, ing.unit)
-                }
-              </td>
+              <td class="py-2 px-3 text-center font-bold text-emerald-700">${formatStockAmount(added, ing.unit)}</td>
+              <td class="py-2 px-3 text-center font-bold text-rose-600">${formatStockAmount(used, ing.unit)}</td>
               <td class="py-2 px-3 text-center font-extrabold ${isLow ? 'text-rose-700' : 'text-zinc-900'}">${formatStockAmount(rem, ing.unit)}</td>
               <td class="py-2 px-3 text-center">
-                <input type="number" min="0" step="${step}" value="${minLvl}" ${!ownerUnlocked ? 'disabled' : ''}
-                  onchange="updateMinStockLevel('${ing.id}', this.value)"
-                  class="w-16 px-1.5 py-1 rounded border border-zinc-300 text-center text-xs font-bold disabled:bg-zinc-100" />
+                <input type="number" min="0" step="0.1" value="${minLvl || ''}" placeholder="0"
+                  onchange="updateIngredientMinLevel('${safeId}', this.value)"
+                  class="w-16 px-1.5 py-1 rounded-lg border border-zinc-300 text-center text-xs font-bold" />
               </td>
-              <td class="py-2 px-3 text-right">
-                ${ownerUnlocked
-                  ? `<div class="inline-flex items-center gap-1 flex-wrap justify-end">
-                      <button type="button" onclick="adjustMainInventory('${ing.id}', 'added', ${step})" class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-extrabold text-[11px]">+Add</button>
-                      <button type="button" onclick="adjustMainInventory('${ing.id}', 'added', -${step})" class="px-1.5 py-0.5 rounded bg-zinc-200 text-zinc-800 font-extrabold text-[11px]">-Add</button>
-                      <button type="button" onclick="adjustMainInventory('${ing.id}', 'used', ${step})" class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-extrabold text-[11px]">+Use</button>
-                      <button type="button" onclick="ownerDeleteInventoryItem('${ing.id}')" class="px-1.5 py-0.5 rounded bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-[11px]" title="Delete Item (Owner)">🗑️ Del</button>
-                    </div>`
-                  : `<span class="px-2 py-0.5 rounded bg-zinc-100 text-zinc-500 text-[10px] font-bold">View Only</span>`
-                }
+              <td class="py-2 px-3 text-right whitespace-nowrap">
+                <div class="inline-flex items-center gap-1">
+                  <button type="button" onclick="adjustIngredientStockManual('${safeId}', 'added', 1)" class="px-2 py-1 rounded bg-emerald-100 text-emerald-800 text-[11px] font-extrabold">+Add</button>
+                  <button type="button" onclick="adjustIngredientStockManual('${safeId}', 'used', 1)" class="px-2 py-1 rounded bg-rose-100 text-rose-800 text-[11px] font-extrabold">+Used</button>
+                  ${ownerUnlocked ? `<button type="button" onclick="ownerDeleteIngredient('${safeId}')" class="px-1.5 py-1 rounded bg-zinc-200 text-rose-700 text-[11px] font-extrabold">✕</button>` : ''}
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('') || `<tr><td colspan="6" class="py-5 text-center text-xs text-zinc-400">Koi ingredient nahi mila</td></tr>`;
+      }
+
+      const fridgeTbody = document.getElementById('fridge-inventory-tbody');
+      const fridgeTotalBadge = document.getElementById('fridge-total-badge');
+      const drinksList = (appState.ingredients || []).filter(isColdDrinkIngredient);
+      let totalInFridge = 0;
+
+      if (fridgeTbody) {
+        fridgeTbody.innerHTML = drinksList.map(d => {
+          const fRec = appState.fridgeInventory?.[d.id] || { added: 0, used: 0 };
+          const fAdded = Number(fRec.added) || 0;
+          const fUsed = Number(fRec.used) || 0;
+          const liveCartUse = Number(liveReservedFridgeDrinks[d.id] || 0);
+          const inFridge = Number(Math.max(0, (fAdded - fUsed) - liveCartUse).toFixed(2));
+          totalInFridge += inFridge;
+          const fMin = Number(appState.fridgeMinLevels?.[d.id] || 0);
+          const isLow = fMin > 0 && inFridge <= fMin;
+          const safeId = String(d.id).replace(/'/g, "\\'");
+          return `
+            <tr class="${isLow ? 'bg-rose-50/70' : ''}">
+              <td class="py-2 px-3 font-extrabold text-zinc-900">${d.name}</td>
+              <td class="py-2 px-3 text-center font-bold text-sky-700">${fAdded}</td>
+              <td class="py-2 px-3 text-center font-bold text-rose-600">${fUsed + liveCartUse}</td>
+              <td class="py-2 px-3 text-center font-extrabold ${isLow ? 'text-rose-700' : 'text-sky-950'}">${inFridge}</td>
+              <td class="py-2 px-3 text-center">
+                <input type="number" min="0" value="${fMin || ''}" placeholder="0"
+                  onchange="updateFridgeMinLevel('${safeId}', this.value)"
+                  class="w-14 px-1.5 py-1 rounded-lg border border-sky-300 text-center text-xs font-bold" />
+              </td>
+              <td class="py-2 px-3 text-right whitespace-nowrap">
+                <div class="inline-flex items-center gap-1">
+                  <button type="button" onclick="adjustFridgeStockManual('${safeId}', 'added', 1)" class="px-2 py-0.5 rounded bg-sky-100 text-sky-900 text-[11px] font-extrabold">+1</button>
+                  <button type="button" onclick="adjustFridgeStockManual('${safeId}', 'used', 1)" class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 text-[11px] font-extrabold">-1</button>
+                </div>
               </td>
             </tr>
           `;
         }).join('');
       }
-
-      const pList = document.getElementById('recent-purchases-list');
-      if (pList) {
-        pList.innerHTML = (appState.purchases || []).slice(0, 8).map(p => `
-          <div class="p-2 rounded-xl bg-zinc-50 border border-zinc-100 flex items-center justify-between text-xs">
-            <div><strong class="text-zinc-900">${p.ingName}</strong> <span class="text-emerald-700 font-bold">+${p.qty}</span> <span class="text-[10px] text-zinc-400">(${p.dateStr || ''})</span></div>
-            <div class="font-extrabold text-zinc-800">Rs. ${(Number(p.cost) || 0).toLocaleString()} <span class="text-[10px] text-zinc-500">[${p.paymentMode || 'Cash'}]</span></div>
-          </div>
-        `).join('') || `<div class="text-xs text-zinc-400 text-center py-2">Koi purchase darj nahi</div>`;
-      }
-
-      renderFridgeInventoryTable();
-    }
-
-    function updateMinStockLevel(ingId, val) {
-      if (!ownerUnlocked) return;
-      if (!appState.minStockLevels) appState.minStockLevels = {};
-      appState.minStockLevels[ingId] = Math.max(0, Number(val) || 0);
-      saveState(true);
-      renderStockTab();
-    }
-
-    function adjustMainInventory(ingId, field, delta) {
-      if (!ownerUnlocked) {
-        showToast('Main Inventory Stock sirf Owner edit kar sakta hai — Counter Boy sirf dekh sakta hai!', '🔒');
-        return;
-      }
-      if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
-      const ing = (appState.ingredients || []).find(i => i.id === ingId);
-      const oldVal = Number(appState.inventory[ingId][field]) || 0;
-      const nextVal = Number(Math.max(0, oldVal + Number(delta || 0)).toFixed(4));
-      appState.inventory[ingId][field] = nextVal;
-      recordCounterChange(
-        'Main Inventory Adjusted',
-        `${ing?.name || ingId} (${field}): ${oldVal} → ${nextVal}`
-      );
-      saveState(true);
-      renderStockTab();
-      checkAndRunScheduledLowStockAlert();
-    }
-
-    function ownerSetInventoryUsed(ingId, newUsedVal) {
-      if (!ownerUnlocked) return;
-      if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
-      const ing = (appState.ingredients || []).find(i => i.id === ingId);
-      const oldUsed = Number(appState.inventory[ingId].used) || 0;
-      const nextUsed = Number(Math.max(0, Number(newUsedVal) || 0).toFixed(4));
-      appState.inventory[ingId].used = nextUsed;
-      recordCounterChange(
-        'Owner Stock Used Edited',
-        `${ing?.name || ingId} Used: ${oldUsed} → ${nextUsed} ${ing?.unit || ''}`
-      );
-      saveState(true);
-      renderStockTab();
-      checkAndRunScheduledLowStockAlert();
-      showToast(`${ing?.name || ingId} Used quantity update ho gayi!`, '✏️');
-    }
-
-    function ownerDeleteInventoryItem(ingId) {
-      if (!ownerUnlocked) return;
-      const ing = (appState.ingredients || []).find(i => i.id === ingId);
-      if (!ing) return;
-      appState.ingredients = (appState.ingredients || []).filter(i => i.id !== ingId);
-      delete appState.inventory[ingId];
-      if (appState.fridgeInventory) delete appState.fridgeInventory[ingId];
-      if (appState.minStockLevels) delete appState.minStockLevels[ingId];
-      if (appState.fridgeMinLevels) delete appState.fridgeMinLevels[ingId];
-      if (!Array.isArray(appState.deletedIngredientIds)) appState.deletedIngredientIds = [];
-      if (!appState.deletedIngredientIds.includes(String(ingId))) appState.deletedIngredientIds.push(String(ingId));
-      recordCounterChange('Inventory Item Deleted', `Owner deleted inventory item: ${ing.name}`);
-      saveState(true);
-      renderStockTab();
-      if (accessLevel === 'owner' || accessLevel === 'delegated') renderMenuOwnerTab();
-      showToast(`${ing.name} inventory se delete ho gaya!`, '🗑️');
+      if (fridgeTotalBadge) fridgeTotalBadge.textContent = `Total in Fridge: ${totalInFridge}`;
     }
 
     function addStockPurchase(e) {
       e.preventDefault();
-      if (!ownerUnlocked) {
-        showToast('Main Inventory Stock sirf Owner edit/add kar sakta hai — Counter Boy sirf dekh sakta hai!', '🔒');
-        return;
-      }
-      const ingId = document.getElementById('stock-item-select').value;
-      const qty = Number(document.getElementById('stock-qty-input').value) || 0;
-      const cost = Number(document.getElementById('stock-cost-input').value) || 0;
-      const payMode = document.getElementById('stock-pay-mode').value || 'Cash';
-      const note = document.getElementById('stock-note-input').value.trim();
+      const ingId = document.getElementById('stock-item-select')?.value;
+      const qty = Number(document.getElementById('stock-qty-input')?.value) || 0;
+      const cost = Math.max(0, Number(document.getElementById('stock-cost-input')?.value) || 0);
+      const payMode = document.getElementById('stock-pay-mode')?.value || 'Cash';
+      const note = String(document.getElementById('stock-note-input')?.value || '').trim();
       const ing = (appState.ingredients || []).find(i => i.id === ingId);
       if (!ing || qty <= 0) return;
 
-      if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
-      appState.inventory[ingId].added = Number(((Number(appState.inventory[ingId].added) || 0) + qty).toFixed(4));
+      if (!appState.inventory[ing.id]) appState.inventory[ing.id] = { added: 0, used: 0 };
+      appState.inventory[ing.id].added = Number(((Number(appState.inventory[ing.id].added) || 0) + qty).toFixed(4));
 
       const dateStr = getCafeShiftWindowInfo(new Date()).shiftKey;
+      if (!Array.isArray(appState.purchases)) appState.purchases = [];
       const rec = {
         id: 'PUR-' + Date.now(),
         dateStr,
-        ingId,
+        ingId: ing.id,
         ingName: ing.name,
         qty,
         cost,
         paymentMode: payMode,
         note
       };
-      if (!Array.isArray(appState.purchases)) appState.purchases = [];
       appState.purchases.unshift(rec);
-      recordCounterChange('Stock Purchase Added', `+${qty} ${ing.unit} ${ing.name} • Cost Rs. ${cost.toLocaleString()} (${payMode})`);
-      enqueueSharedRecord('STOCK_PURCHASED', rec, false);
+      recordCounterChange('Stock Added', `+${qty} ${ing.unit} ${ing.name} • Cost Rs. ${cost.toLocaleString()} (${payMode})`);
+      enqueueSharedRecord('STOCK_PURCHASE_ADDED', rec, false);
 
-      document.getElementById('stock-qty-input').value = '';
-      document.getElementById('stock-cost-input').value = '0';
-      document.getElementById('stock-note-input').value = '';
+      if (document.getElementById('stock-qty-input')) document.getElementById('stock-qty-input').value = '';
+      if (document.getElementById('stock-cost-input')) document.getElementById('stock-cost-input').value = '0';
+      if (document.getElementById('stock-note-input')) document.getElementById('stock-note-input').value = '';
+
       saveState(true);
       renderStockTab();
       renderCashTab();
       if (ownerUnlocked) renderOwnerDashboard();
       checkAndRunScheduledLowStockAlert();
-      showToast(`+${qty} ${ing.name} stock mein add ho gaya!`, '✅');
+      showToast(`+${qty} ${ing.unit} ${ing.name} stock mein add ho gaya!`, '📦');
     }
 
-    function renderFridgeInventoryTable() {
-      ensureFridgeLinkedToInventory();
-      const tbody = document.getElementById('fridge-inventory-tbody');
-      const totalBadge = document.getElementById('fridge-total-badge');
-      if (!tbody) return;
-      const coldDrinks = (appState.ingredients || []).filter(isColdDrinkIngredient);
-      let grandInFridge = 0;
-
-      tbody.innerHTML = coldDrinks.map(d => {
-        const fRec = appState.fridgeInventory[d.id] || { added: 0, used: 0 };
-        const fAdded = Number(fRec.added) || 0;
-        const fUsed = Number(fRec.used) || 0;
-        const mainLeft = getRemainingIngredientStock(d.id);
-        const liveCartUse = Number(liveReservedFridgeDrinks[d.id] || 0);
-        const inFridgeNow = Number(Math.max(0, (fAdded - fUsed) - liveCartUse).toFixed(2));
-        grandInFridge += inFridgeNow;
-        const fMin = Number(appState.fridgeMinLevels?.[d.id] || 0);
-        const isLow = fMin > 0 && inFridgeNow <= fMin;
-
-        return `
-          <tr class="${isLow ? 'bg-rose-50/70' : ''}">
-            <td class="py-2 px-3 font-extrabold text-zinc-900">
-              ${d.name}
-              <span class="block text-[10px] font-bold text-zinc-500">Main Stock Left: ${mainLeft}</span>
-              ${liveCartUse > 0 ? `<span class="block text-[10px] font-extrabold text-amber-700">Live Bill Hold: -${liveCartUse}</span>` : ''}
-            </td>
-            <td class="py-2 px-3 text-center font-bold text-sky-700">${fAdded}</td>
-            <td class="py-2 px-3 text-center font-bold text-rose-600">${fUsed}</td>
-            <td class="py-2 px-3 text-center font-extrabold ${isLow ? 'text-rose-700' : 'text-sky-950'}">${inFridgeNow}</td>
-            <td class="py-2 px-3 text-center">
-              <input type="number" min="0" value="${fMin}" ${!ownerUnlocked ? 'disabled' : ''}
-                onchange="updateFridgeMinLevel('${d.id}', this.value)"
-                class="w-16 px-1.5 py-1 rounded border border-zinc-300 text-center text-xs font-bold disabled:bg-zinc-100" />
-            </td>
-            <td class="py-2 px-3 text-right">
-              <div class="inline-flex items-center gap-1">
-                <button type="button" onclick="adjustFridgeStock('${d.id}', 'added', 1)" class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 font-extrabold text-[11px]">+1</button>
-                <button type="button" onclick="adjustFridgeStock('${d.id}', 'added', -1)" class="px-1.5 py-0.5 rounded bg-zinc-200 text-zinc-800 font-extrabold text-[11px]">-1</button>
-                ${ownerUnlocked ? `<button type="button" onclick="adjustFridgeStock('${d.id}', 'used', 1)" class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-extrabold text-[11px]">Sold</button>` : ''}
-              </div>
-            </td>
-          </tr>
-        `;
-      }).join('');
-
-      if (totalBadge) totalBadge.textContent = `Total in Fridge: ${Number(grandInFridge.toFixed(2))}`;
-    }
-
-    function updateFridgeMinLevel(drinkId, val) {
-      if (!ownerUnlocked) return;
-      if (!appState.fridgeMinLevels) appState.fridgeMinLevels = {};
-      appState.fridgeMinLevels[drinkId] = Math.max(0, Number(val) || 0);
-      saveState(true);
-      renderFridgeInventoryTable();
-    }
-
-    function adjustFridgeStock(drinkId, field, delta) {
-      ensureFridgeLinkedToInventory();
-      if (!appState.fridgeInventory[drinkId]) appState.fridgeInventory[drinkId] = { added: 0, used: 0 };
-      if (!appState.inventory[drinkId]) appState.inventory[drinkId] = { added: 0, used: 0 };
-      const drink = (appState.ingredients || []).find(i => i.id === drinkId);
-      const dName = drink?.name || drinkId;
-
-      if (field === 'added') {
-        const moveQty = Number(delta) || 0;
-        if (moveQty > 0) {
-          const mainRem = getRemainingIngredientStock(drinkId);
-          if (mainRem < moveQty) {
-            showToast(`Main Store mein ${dName} ka sirf ${mainRem} stock bacha hai!`, '⚠️');
-            return;
-          }
-          appState.fridgeInventory[drinkId].added = Number(((Number(appState.fridgeInventory[drinkId].added) || 0) + moveQty).toFixed(4));
-          appState.inventory[drinkId].used = Number(((Number(appState.inventory[drinkId].used) || 0) + moveQty).toFixed(4));
-          recordCounterChange('Fridge Stock Added', `${dName}: +${moveQty} moved from Main Store to Fridge`);
-        } else if (moveQty < 0) {
-          const returnQty = Math.min(Math.abs(moveQty), Number(appState.fridgeInventory[drinkId].added) || 0);
-          if (returnQty <= 0) return;
-          appState.fridgeInventory[drinkId].added = Number(Math.max(0, (Number(appState.fridgeInventory[drinkId].added) || 0) - returnQty).toFixed(4));
-          appState.inventory[drinkId].used = Number(Math.max(0, (Number(appState.inventory[drinkId].used) || 0) - returnQty).toFixed(4));
-          recordCounterChange('Fridge Stock Returned', `${dName}: -${returnQty} returned from Fridge to Main Store`);
-        }
-      } else if (field === 'used') {
-        if (!ownerUnlocked) return;
-        appState.fridgeInventory[drinkId].used = Number(Math.max(0, (Number(appState.fridgeInventory[drinkId].used) || 0) + Number(delta || 0)).toFixed(4));
-        recordCounterChange('Fridge Sold Adjusted', `${dName} fridge sold ${delta > 0 ? '+' + delta : delta}`);
-      }
-
+    function updateIngredientMinLevel(ingId, val) {
+      if (!appState.minStockLevels) appState.minStockLevels = {};
+      appState.minStockLevels[ingId] = Math.max(0, Number(val) || 0);
       saveState(true);
       renderStockTab();
       checkAndRunScheduledLowStockAlert();
     }
 
-    function counterAdjustFridgeFromMainInventory(delta) {
-      const selId = document.getElementById('fridge-drink-select')?.value;
-      const coldDrinks = (appState.ingredients || []).filter(isColdDrinkIngredient);
-      const targetId = selId || coldDrinks[0]?.id;
-      if (!targetId) {
-        showToast('Pehle cold drink select karein', '⚠️');
-        return;
-      }
-      adjustFridgeStock(targetId, 'added', Number(delta) || 0);
+    function updateFridgeMinLevel(ingId, val) {
+      if (!appState.fridgeMinLevels) appState.fridgeMinLevels = {};
+      appState.fridgeMinLevels[ingId] = Math.max(0, Number(val) || 0);
+      saveState(true);
+      renderStockTab();
+      checkAndRunScheduledLowStockAlert();
+    }
+
+    function adjustIngredientStockManual(ingId, field, delta) {
+      if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
+      const cur = Number(appState.inventory[ingId][field]) || 0;
+      appState.inventory[ingId][field] = Number(Math.max(0, cur + delta).toFixed(4));
+      const ing = (appState.ingredients || []).find(i => i.id === ingId);
+      recordCounterChange('Stock Adjusted', `${ing ? ing.name : ingId}: ${field} ${delta > 0 ? '+' : ''}${delta}`);
+      saveState(true);
+      renderStockTab();
+      checkAndRunScheduledLowStockAlert();
     }
 
     function transferDrinksToFridge(e) {
       e.preventDefault();
+      const drinkId = document.getElementById('fridge-drink-select')?.value;
+      const qty = Math.max(1, parseInt(document.getElementById('fridge-transfer-qty')?.value || '0', 10) || 0);
+      if (!drinkId || qty <= 0) return;
       ensureFridgeLinkedToInventory();
-      const drinkId = document.getElementById('fridge-drink-select').value;
-      const qty = Math.max(1, parseInt(document.getElementById('fridge-transfer-qty').value || '0', 10) || 0);
-      const drink = (appState.ingredients || []).find(i => i.id === drinkId);
-      if (!drink || qty <= 0) return;
-
-      const mainRem = getRemainingIngredientStock(drinkId);
-      if (mainRem < qty) {
-        showToast(`Main Store mein ${drink.name} ka sirf ${mainRem} stock bacha hai!`, '⚠️');
-        return;
-      }
-
       if (!appState.fridgeInventory[drinkId]) appState.fridgeInventory[drinkId] = { added: 0, used: 0 };
-      if (!appState.inventory[drinkId]) appState.inventory[drinkId] = { added: 0, used: 0 };
-      appState.fridgeInventory[drinkId].added = Number(((Number(appState.fridgeInventory[drinkId].added) || 0) + qty).toFixed(4));
-      appState.inventory[drinkId].used = Number(((Number(appState.inventory[drinkId].used) || 0) + qty).toFixed(4));
+      appState.fridgeInventory[drinkId].added = (Number(appState.fridgeInventory[drinkId].added) || 0) + qty;
+      const drink = (appState.ingredients || []).find(i => i.id === drinkId);
+      recordCounterChange('Fridge Stock Added', `Put ${qty}x ${drink ? drink.name : drinkId} in Cold Drinks Fridge`);
+      if (document.getElementById('fridge-transfer-qty')) document.getElementById('fridge-transfer-qty').value = '';
+      saveState(true);
+      renderStockTab();
+      showToast(`${qty}x ${drink ? drink.name : 'Drink'} fridge mein add ho gaya!`, '🧊');
+    }
 
-      if (!Array.isArray(appState.fridgeTransfers)) appState.fridgeTransfers = [];
-      appState.fridgeTransfers.unshift({
-        id: 'FRG-' + Date.now(),
-        dateStr: getTodayStr(),
-        drinkId,
-        drinkName: drink.name,
-        qty
-      });
-      recordCounterChange('Put in Fridge', `${qty}x ${drink.name} moved from Main Store to Fridge`);
-      document.getElementById('fridge-transfer-qty').value = '';
+    function counterAdjustFridgeFromMainInventory(delta) {
+      const drinkId = document.getElementById('fridge-drink-select')?.value;
+      if (!drinkId) return;
+      ensureFridgeLinkedToInventory();
+      if (!appState.fridgeInventory[drinkId]) appState.fridgeInventory[drinkId] = { added: 0, used: 0 };
+      appState.fridgeInventory[drinkId].added = Math.max(0, (Number(appState.fridgeInventory[drinkId].added) || 0) + delta);
+      const drink = (appState.ingredients || []).find(i => i.id === drinkId);
+      recordCounterChange('Fridge Quick Adjust', `${drink ? drink.name : drinkId}: Fridge ${delta > 0 ? '+1' : '-1'}`);
+      saveState(true);
+      renderStockTab();
+    }
+
+    function adjustFridgeStockManual(drinkId, field, delta) {
+      ensureFridgeLinkedToInventory();
+      if (!appState.fridgeInventory[drinkId]) appState.fridgeInventory[drinkId] = { added: 0, used: 0 };
+      appState.fridgeInventory[drinkId][field] = Math.max(0, (Number(appState.fridgeInventory[drinkId][field]) || 0) + delta);
       saveState(true);
       renderStockTab();
       checkAndRunScheduledLowStockAlert();
-      showToast(`${qty}x ${drink.name} fridge mein rakh diye gaye!`, '🧊');
     }
 
     /* =========================================================================
-       TAB 4: MENU, COLD DRINKS & RECIPES (OWNER / STAFF)
+       TAB 4: OWNER MENU, DRINKS & RECIPES MANAGEMENT
        ========================================================================= */
     function renderMenuOwnerTab() {
+      const canEditMenu = ownerUnlocked || accessLevel === 'delegated';
       const locked = document.getElementById('menu-locked-banner');
       const content = document.getElementById('menu-owner-content');
-      const hasAccess = ownerUnlocked || accessLevel === 'delegated';
-      if (locked) locked.classList.toggle('hidden', hasAccess);
-      if (content) content.classList.toggle('hidden', !hasAccess);
-      if (!hasAccess) return;
+      if (locked) locked.classList.toggle('hidden', canEditMenu);
+      if (content) content.classList.toggle('hidden', !canEditMenu);
+      if (!canEditMenu) return;
 
-      const recSel = document.getElementById('new-item-recipe-ing');
-      if (recSel) {
-        recSel.innerHTML = `<option value="">-- Optional Main Ingredient --</option>` +
-          (appState.ingredients || []).map(i => `<option value="${i.id}">${i.name} (${i.unit})</option>`).join('');
+      const recIngSel = document.getElementById('new-item-recipe-ing');
+      if (recIngSel) {
+        recIngSel.innerHTML = `<option value="">-- Optional Main Ingredient --</option>` +
+          (appState.ingredients || []).map(ing => `<option value="${ing.id}">${ing.name} (${ing.unit})</option>`).join('');
       }
       renderOwnerMenuTable();
     }
@@ -5363,76 +5254,79 @@
     function renderOwnerMenuTable() {
       const tbody = document.getElementById('owner-menu-tbody');
       if (!tbody) return;
-      const q = (document.getElementById('owner-menu-search')?.value || '').toLowerCase().trim();
-      const list = (appState.menu || []).filter(m =>
-        !q || m.name.toLowerCase().includes(q) || m.category.toLowerCase().includes(q)
+      const q = String(document.getElementById('owner-menu-search')?.value || '').toLowerCase().trim();
+      const items = (appState.menu || []).filter(m =>
+        !q || m.name.toLowerCase().includes(q) || (m.category || '').toLowerCase().includes(q)
       );
-      tbody.innerHTML = list.map(item => {
-        const recSummary = (item.recipe || []).map(r => {
-          const u = r.inGrams ? 'g' : ((appState.ingredients || []).find(i => i.id === r.ingId)?.unit || 'Pcs');
-          return `${r.qty}${u} ${getIngredientNameById(r.ingId)}`;
-        }).join(', ') || '<span class="text-zinc-400">No recipe</span>';
+      tbody.innerHTML = items.map(item => {
+        const recSummary = (item.recipe || []).map(r => `${getIngredientNameById(r.ingId)} (${r.qty}${r.inGrams ? 'g' : ''})`).join(', ') || 'No recipe';
+        const safeId = String(item.id).replace(/'/g, "\\'");
         return `
           <tr>
-            <td class="py-2 px-3 font-extrabold text-zinc-900">${item.name}</td>
-            <td class="py-2 px-3 text-xs font-bold text-zinc-600">${item.category}</td>
+            <td class="py-2 px-3 font-extrabold text-zinc-900 text-xs sm:text-sm">${item.name}</td>
+            <td class="py-2 px-3 text-xs text-zinc-600">${item.category}</td>
             <td class="py-2 px-3 text-xs text-zinc-600">${recSummary}</td>
             <td class="py-2 px-3 text-right">
-              <input type="number" min="0" value="${item.price}" onchange="ownerUpdateMenuPrice('${item.id}', this.value)"
-                class="w-24 px-2 py-1 rounded-lg border border-zinc-300 text-right font-extrabold text-xs" />
+              <input type="number" min="0" value="${item.price}"
+                onchange="ownerUpdateMenuItemPrice('${safeId}', this.value)"
+                class="w-20 px-2 py-1 rounded-lg border border-zinc-300 text-right font-extrabold text-xs" />
             </td>
-            <td class="py-2 px-3 text-center">
+            <td class="py-2 px-3 text-center whitespace-nowrap">
               <div class="inline-flex items-center gap-1">
-                <button type="button" onclick="openRecipeModal('${item.id}')" class="px-2 py-1 rounded-lg bg-sky-100 text-sky-900 text-xs font-extrabold">Recipe</button>
-                <button type="button" onclick="ownerDeleteMenuItem('${item.id}')" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-700 text-xs font-extrabold">Del</button>
+                <button type="button" onclick="openRecipeModal('${safeId}')" class="px-2 py-1 rounded bg-sky-100 text-sky-900 text-[11px] font-extrabold">Recipe</button>
+                <button type="button" onclick="ownerDeleteMenuItem('${safeId}')" class="px-2 py-1 rounded bg-rose-100 text-rose-700 text-[11px] font-extrabold">✕</button>
               </div>
             </td>
           </tr>
         `;
-      }).join('');
+      }).join('') || `<tr><td colspan="5" class="py-5 text-center text-xs text-zinc-400">Koi menu item nahi mila</td></tr>`;
     }
 
-    function ownerUpdateMenuPrice(menuId, val) {
+    function ownerUpdateMenuItemPrice(menuId, newPrice) {
       const item = (appState.menu || []).find(m => m.id === menuId);
       if (!item) return;
-      const oldP = Number(item.price) || 0;
-      const nextP = Math.max(0, Number(val) || 0);
-      item.price = nextP;
-      recordCounterChange('Menu Price Changed', `${item.name}: Rs. ${oldP} → Rs. ${nextP}`);
+      item.price = Math.max(0, Number(newPrice) || 0);
       saveState(true);
       renderPosMenu();
-      showToast(`${item.name} price updated to Rs. ${nextP}`, '💰');
+      showToast(`${item.name} ki price Rs. ${item.price} update ho gayi!`, '✅');
     }
 
     function ownerDeleteMenuItem(menuId) {
-      const item = (appState.menu || []).find(m => m.id === menuId);
-      if (!item) return;
       appState.menu = (appState.menu || []).filter(m => m.id !== menuId);
-      recordCounterChange('Menu Item Deleted', `Deleted menu item: ${item.name}`);
       saveState(true);
       renderOwnerMenuTable();
-      renderPosMenu();
-      showToast(`${item.name} menu se delete ho gaya`, '🗑️');
+      renderPosTab();
+      showToast('Menu item delete ho gaya!', '🗑️');
+    }
+
+    function ownerDeleteIngredient(ingId) {
+      if (!ownerUnlocked) return;
+      appState.ingredients = (appState.ingredients || []).filter(i => i.id !== ingId);
+      if (!Array.isArray(appState.deletedIngredientIds)) appState.deletedIngredientIds = [];
+      if (!appState.deletedIngredientIds.includes(ingId)) appState.deletedIngredientIds.push(ingId);
+      delete appState.inventory[ingId];
+      delete appState.fridgeInventory[ingId];
+      saveState(true);
+      renderStockTab();
+      showToast('Ingredient delete ho gaya!', '🗑️');
     }
 
     function ownerAddNewMenuItem(e) {
       e.preventDefault();
-      const name = document.getElementById('new-item-name').value.trim();
-      const category = document.getElementById('new-item-cat').value;
-      const price = Math.max(1, Number(document.getElementById('new-item-price').value) || 0);
-      const ingId = document.getElementById('new-item-recipe-ing').value;
+      const name = String(document.getElementById('new-item-name')?.value || '').trim();
+      const category = document.getElementById('new-item-cat')?.value || 'Deals';
+      const price = Math.max(1, Number(document.getElementById('new-item-price')?.value) || 0);
+      const mainIngId = document.getElementById('new-item-recipe-ing')?.value || '';
       if (!name || price <= 0) return;
-      const maxSort = (appState.menu || []).reduce((m, x) => Math.max(m, Number(x.sortOrder || 0)), 0);
-      const newItem = {
-        id: 'MENU_' + Date.now(),
+      const recipe = mainIngId ? [{ ingId: mainIngId, qty: 1 }] : [{ ingId: 'ING_PACKAGING', qty: 1, parcelOnly: true }];
+      appState.menu.unshift({
+        id: 'ITEM_CUSTOM_' + Date.now(),
         name,
         category,
         price,
-        sortOrder: maxSort + 1,
-        recipe: ingId ? [{ ingId, qty: 1 }] : []
-      };
-      appState.menu.push(newItem);
-      recordCounterChange('Menu Item Added', `Added ${name} (${category}) @ Rs. ${price}`);
+        recipe,
+        sortOrder: 0
+      });
       document.getElementById('new-item-name').value = '';
       document.getElementById('new-item-price').value = '';
       saveState(true);
@@ -5443,97 +5337,72 @@
 
     function ownerAddColdDrink(e) {
       e.preventDefault();
-      const company = document.getElementById('drink-company-input').value.trim();
-      const size = document.getElementById('drink-size-input').value.trim();
-      const price = Math.max(1, Number(document.getElementById('drink-price-input').value) || 0);
-      const opening = Math.max(0, Number(document.getElementById('drink-opening-qty').value) || 0);
-      if (!company || !size || price <= 0) return;
+      const company = String(document.getElementById('drink-company-input')?.value || '').trim();
+      const size = String(document.getElementById('drink-size-input')?.value || '').trim();
+      const price = Math.max(1, Number(document.getElementById('drink-price-input')?.value) || 0);
+      const openingQty = Math.max(0, Number(document.getElementById('drink-opening-qty')?.value) || 0);
+      if (!company || !size) return;
       const fullName = `${company} ${size}`;
-      const ingId = 'DRK_' + Date.now();
-      const maxIngSort = (appState.ingredients || []).reduce((m, x) => Math.max(m, Number(x.sortOrder || 0)), 0);
-      const maxMenuSort = (appState.menu || []).reduce((m, x) => Math.max(m, Number(x.sortOrder || 0)), 0);
-
-      appState.ingredients.push({ id: ingId, name: fullName, category: 'Cold Drinks', unit: 'Pcs', defaultCost: 0, sortOrder: maxIngSort + 1 });
-      appState.inventory[ingId] = { added: opening, used: 0 };
+      const ingId = 'DRK_CUSTOM_' + Date.now();
+      appState.ingredients.push({
+        id: ingId,
+        name: fullName,
+        category: 'Cold Drinks',
+        unit: 'Pcs',
+        defaultCost: 0
+      });
+      appState.inventory[ingId] = { added: openingQty, used: 0 };
       appState.fridgeInventory[ingId] = { added: 0, used: 0 };
       appState.menu.push({
-        id: 'MENU_' + Date.now(),
+        id: 'MENU_DRK_' + Date.now(),
         name: fullName,
         category: 'Drinks & Cakes',
         price,
-        sortOrder: maxMenuSort + 1,
         recipe: [{ ingId, qty: 1 }]
       });
-      recordCounterChange('Cold Drink Added', `Added ${fullName} @ Rs. ${price} (Opening: ${opening})`);
       document.getElementById('drink-company-input').value = '';
       document.getElementById('drink-size-input').value = '';
       document.getElementById('drink-price-input').value = '';
       document.getElementById('drink-opening-qty').value = '0';
       saveState(true);
       renderOwnerMenuTable();
-      renderPosTab();
       renderStockTab();
-      showToast(`${fullName} cold drink add ho gayi!`, '🥤');
+      renderPosTab();
+      showToast(`${fullName} cold drink & stock mein add ho gaya!`, '🥤');
     }
 
     function ownerAddRawIngredient(e) {
       e.preventDefault();
-      const name = document.getElementById('new-ing-name').value.trim();
-      const category = document.getElementById('new-ing-cat').value;
-      const unit = document.getElementById('new-ing-unit').value;
-      const opening = Math.max(0, Number(document.getElementById('new-ing-opening').value) || 0);
+      const name = String(document.getElementById('new-ing-name')?.value || '').trim();
+      const category = document.getElementById('new-ing-cat')?.value || 'Sauces & Sides';
+      const unit = document.getElementById('new-ing-unit')?.value || 'Pcs';
+      const opening = Math.max(0, Number(document.getElementById('new-ing-opening')?.value) || 0);
       if (!name) return;
-      const ingId = 'ING_' + Date.now();
-      const maxIngSort = (appState.ingredients || []).reduce((m, x) => Math.max(m, Number(x.sortOrder || 0)), 0);
-      appState.ingredients.push({ id: ingId, name, category, unit, defaultCost: 0, sortOrder: maxIngSort + 1 });
+      const ingId = 'ING_CUSTOM_' + Date.now();
+      appState.ingredients.push({ id: ingId, name, category, unit, defaultCost: 0 });
       appState.inventory[ingId] = { added: opening, used: 0 };
       if (category === 'Cold Drinks') appState.fridgeInventory[ingId] = { added: 0, used: 0 };
-      recordCounterChange('Ingredient Added', `Added ${name} (${unit}, Opening: ${opening})`);
       document.getElementById('new-ing-name').value = '';
       document.getElementById('new-ing-opening').value = '0';
       saveState(true);
       renderStockTab();
       renderMenuOwnerTab();
-      showToast(`${name} stock mein add ho gaya!`, '📦');
+      showToast(`${name} raw stock mein add ho gaya!`, '📦');
     }
 
     function ownerResetToLatestMenuCard() {
       const fresh = createFreshState();
-      const existingByName = new Map();
-      (appState.menu || []).forEach(m => {
-        if (m && m.name) existingByName.set(String(m.name).trim().toLowerCase(), m);
-      });
-
-      const rebuiltMenu = fresh.menu.map((defItem, idx) => {
-        const key = String(defItem.name || '').trim().toLowerCase();
-        const prev = existingByName.get(key);
-        return {
-          ...defItem,
-          id: prev?.id || defItem.id,
-          price: prev && typeof prev.price === 'number' ? prev.price : defItem.price,
-          recipe: prev && Array.isArray(prev.recipe) && prev.recipe.length ? prev.recipe : defItem.recipe,
-          sortOrder: idx + 1
-        };
-      });
-
-      const defaultNameSet = new Set(fresh.menu.map(x => String(x.name || '').trim().toLowerCase()));
-      const customExtras = (appState.menu || []).filter(m => m && m.name && !defaultNameSet.has(String(m.name).trim().toLowerCase()));
-      customExtras.forEach((ex, i) => {
-        rebuiltMenu.push({ ...ex, sortOrder: rebuiltMenu.length + i + 1 });
-      });
-
-      appState.menu = rebuiltMenu;
-      recordCounterChange('Menu Card Synced', `Synced all ${fresh.menu.length} latest menu items & deals`);
+      appState.menu = fresh.menu;
       saveState(true);
       renderOwnerMenuTable();
       renderPosTab();
-      showToast('Latest Menu Card (Deals + All Items) load ho gaya!', '🔄');
+      showToast('Latest menu card load ho gaya!', '🔄');
     }
 
     function openRecipeModal(menuId) {
-      editingRecipeMenuId = menuId;
       const item = (appState.menu || []).find(m => m.id === menuId);
       if (!item) return;
+      editingRecipeMenuId = menuId;
       document.getElementById('recipe-modal-title').textContent = `Recipe: ${item.name}`;
       const sel = document.getElementById('recipe-modal-ing-select');
       if (sel) {
@@ -5547,6 +5416,50 @@
       if (m) {
         m.classList.remove('hidden');
         m.classList.add('flex');
+      }
+    }
+
+    function ownerDeleteAnyAddedExpense(category, id) {
+      if (!ownerUnlocked) return;
+      if (category === 'Daily Expense') {
+        const exp = (appState.expenses || []).find(x => x.id === id);
+        if (!exp) return;
+        appState.expenses = (appState.expenses || []).filter(x => x.id !== id);
+        recordCounterChange(
+          'Owner Deleted Daily Expense',
+          `Deleted Daily Expense: ${exp.desc} — Rs. ${(Number(exp.amount) || 0).toLocaleString()} (${exp.source || 'Cash'}) [${exp.dateStr || ''}]`
+        );
+        saveState(true);
+        renderCashTab();
+        renderOwnerDashboard();
+        showToast('Counter daily expense delete ho gaya!', '🗑️');
+        return;
+      }
+
+      if (category === 'Owner / Monthly') {
+        deleteOwnerFixedExpense(id);
+        showToast('Owner / Monthly expense delete ho gaya!', '🗑️');
+        return;
+      }
+
+      if (category === 'Stock Purchase') {
+        const pur = (appState.purchases || []).find(p => p.id === id);
+        if (!pur) return;
+        if (pur.ingId && (Number(pur.qty) || 0) > 0 && appState.inventory?.[pur.ingId]) {
+          appState.inventory[pur.ingId].added = Number(
+            Math.max(0, (Number(appState.inventory[pur.ingId].added) || 0) - (Number(pur.qty) || 0)).toFixed(4)
+          );
+        }
+        appState.purchases = (appState.purchases || []).filter(p => p.id !== id);
+        recordCounterChange(
+          'Owner Deleted Stock Purchase',
+          `Deleted Stock Purchase: ${pur.ingName} — Rs. ${(Number(pur.cost) || 0).toLocaleString()} (${pur.paymentMode || 'Cash'})`
+        );
+        saveState(true);
+        renderStockTab();
+        renderCashTab();
+        renderOwnerDashboard();
+        showToast('Stock purchase expense delete ho gaya!', '🗑️');
       }
     }
 
@@ -6424,7 +6337,10 @@
             <td class="py-2 px-3 text-center text-xs font-bold">${row.source}</td>
             <td class="py-2 px-3 text-right text-xs font-extrabold text-rose-600 whitespace-nowrap">
               <div>Rs. ${(Number(row.amount) || 0).toLocaleString()}</div>
-              ${safeId ? `<button type="button" onclick="editAnyAddedExpense('${safeCat}', '${safeId}')" class="mt-1 px-2 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-950 text-[10px] font-extrabold">✏️ Edit</button>` : ''}
+              ${safeId ? `<div class="inline-flex items-center gap-1 mt-1">
+                <button type="button" onclick="editAnyAddedExpense('${safeCat}', '${safeId}')" class="px-2 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-950 text-[10px] font-extrabold">✏️ Edit</button>
+                <button type="button" onclick="ownerDeleteAnyAddedExpense('${safeCat}', '${safeId}')" class="px-2 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-700 text-[10px] font-extrabold">🗑️ Del</button>
+              </div>` : ''}
             </td>
           </tr>
         `;
@@ -6582,6 +6498,8 @@
         o.cashPaid = (Number(o.cashPaid) || 0) + due;
       }
       o.pendingAmount = 0;
+      o.editCount = (Number(o.editCount) || 0) + 1;
+      o.updatedAtMs = Date.now();
       const modes = [];
       if ((Number(o.cashPaid) || 0) > 0) modes.push('Cash');
       if ((Number(o.accountPaid) || 0) > 0) modes.push('Account');
@@ -6601,6 +6519,7 @@
         'Pending Payment Cleared',
         `Moved pending Rs. ${due} for ${o.orderId} to ${isAccount ? 'Account' : 'Cash'} (Total Bill Rs. ${(Number(o.totalAmount) || 0).toLocaleString()} unchanged)`
       );
+      enqueueSharedRecord('ORDER_PENDING_CLEARED', o, false);
       saveState(true);
       renderOwnerDashboard();
       renderCashTab();
