@@ -291,7 +291,7 @@
               <div id="customer-history-live-box" class="hidden rounded-xl border p-2.5 space-y-2 transition-all"></div>
             </div>
 
-            <div id="recent-counter-bills-bar" class="mb-2.5 p-2.5 rounded-xl bg-zinc-50 border border-zinc-200"></div>
+            <div id="recent-counter-bills-bar" class="hidden mb-2.5 p-2.5 rounded-xl bg-zinc-50 border border-zinc-200"></div>
             <div id="editing-bill-banner" class="hidden mb-2.5 p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-xs flex flex-wrap items-center justify-between gap-2"></div>
             <div id="customer-previous-bills-history" class="hidden mb-2.5 p-2.5 rounded-2xl bg-sky-50/80 border border-sky-200 space-y-1.5"></div>
 
@@ -354,7 +354,7 @@
       </div>
 
       <!-- Counter Boy Previous Bills Dropdown & Quick Table -->
-      <div class="bg-white rounded-2xl shadow-sm border border-zinc-200 p-3.5 sm:p-5 space-y-3">
+      <div class="hidden bg-white rounded-2xl shadow-sm border border-zinc-200 p-3.5 sm:p-5 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 class="text-sm sm:text-base font-extrabold text-zinc-900">📋 Previous Bills Dropdown &amp; Quick Search (Counter Boy)</h3>
@@ -2968,8 +2968,6 @@
       renderCategoryPills();
       renderPosMenu();
       renderCart();
-      renderRecentCounterBillsBar();
-      renderPosPreviousBillsDropdownAndList();
       lookupCustomerHistoryLive();
     }
 
@@ -4134,40 +4132,8 @@
     function renderRecentCounterBillsBar() {
       const bar = document.getElementById('recent-counter-bills-bar');
       if (!bar) return;
-      const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
-      const activeShiftKey = getCafeShiftWindowInfo(new Date()).shiftKey;
-      const orders = getDeduplicatedOrdersByBillNo(appState.orders || [], deletedSet)
-        .filter(o => o && o.status !== 'Cancelled' && !deletedSet.has(String(o.orderId || o.id || '')));
-
-      if (!orders.length) {
-        bar.innerHTML = `<div class="text-[11px] text-zinc-400">Abhi tak koi bill save nahi hua.</div>`;
-        return;
-      }
-
-      bar.innerHTML = `
-        <div class="flex items-center justify-between gap-2 mb-1.5">
-          <span class="text-[11px] font-extrabold text-zinc-700">🧾 Saved Counter Bills (${orders.length}) — Edit / Reprint</span>
-          <span class="text-[10px] text-zinc-500">Latest first</span>
-        </div>
-        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-          ${orders.slice(0, 12).map(o => {
-            const safeId = String(o.orderId || o.id || '').replace(/'/g, "\\'");
-            const isPastShift = !ownerUnlocked && getOrderShiftKey(o) !== activeShiftKey;
-            return `
-              <div class="shrink-0 px-2.5 py-1.5 rounded-xl bg-white border border-zinc-200 flex items-center gap-1.5 text-[11px] shadow-2xs">
-                <button type="button" onclick="reprintOrderById('${safeId}')" class="font-extrabold text-zinc-900 hover:text-amber-700">
-                  ${o.orderId} <span class="text-emerald-700">Rs.${(Number(o.totalAmount) || 0).toLocaleString()}</span>
-                </button>
-                ${isPastShift
-                  ? `<span class="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-400 font-bold text-[10px]" title="Previous shift bill locked for Counter Boy">🔒 Shift</span>`
-                  : `<button type="button" onclick="loadOrderIntoPosForEdit('${safeId}')" class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-extrabold text-[10px]">Edit</button>
-                     <button type="button" onclick="deleteSavedOrderById('${safeId}')" class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-extrabold text-[10px]">Del</button>`
-                }
-              </div>
-            `;
-          }).join('')}
-        </div>
-      `;
+      bar.classList.add('hidden');
+      bar.innerHTML = '';
     }
 
     function reprintOrderById(orderId) {
@@ -4596,13 +4562,10 @@
         o && o.status !== 'Cancelled' && !deletedSet.has(String(o.orderId || o.id || '')) && getOrderShiftKey(o) === dateStr
       );
       const shiftCashSales = shiftOrders.reduce((s, o) => s + getOrderCashContribution(o), 0);
-      const shiftPendingColsCash = (appState.pendingCashCollections || [])
-        .filter(c => c && !c.isOwnerManual && (c.mode || 'Cash') === 'Cash' && String(c.shiftKey || c.dateStr || '') === dateStr)
-        .reduce((s, c) => s + (Number(c.amount) || 0), 0);
       const shiftSaleAdjsCash = (appState.ownerSaleAdjustments || [])
         .filter(a => a && !a.autoBillId && (a.dateStr || getTodayStr()) === dateStr)
         .reduce((s, a) => s + (Number(a.cashDelta) || 0), 0);
-      const todayCashSales = shiftCashSales + shiftPendingColsCash + shiftSaleAdjsCash;
+      const todayCashSales = shiftCashSales + shiftSaleAdjsCash;
 
       const winLabelEl = document.getElementById('counter-shift-window-label');
       const shiftSaleTotalEl = document.getElementById('counter-shift-cash-sale-total');
@@ -5458,24 +5421,17 @@
       };
 
       const orders = allOrders.filter(o => filterFn(o.dateStr));
-      const pendingCols = (appState.pendingCashCollections || []).filter(c => c && filterFn(c.dateStr || c.shiftKey));
       const saleAdjs = (appState.ownerSaleAdjustments || []).filter(a => a && !a.autoBillId && filterFn(a.dateStr));
       const purchases = (appState.purchases || []).filter(p => filterFn(p.dateStr));
       const expenses = (appState.expenses || []).filter(e => filterFn(e.dateStr));
       const fixedExps = (appState.ownerFixedExpenses || []).filter(f => filterFn(f.dateStr));
 
       const rawCashFromOrders = orders.reduce((s, o) => s + getOrderCashContribution(o), 0);
-      const cashFromPendingCols = pendingCols
-        .filter(c => !c.isOwnerManual && (c.mode || 'Cash') === 'Cash')
-        .reduce((s, c) => s + (Number(c.amount) || 0), 0);
-      const acctFromPendingCols = pendingCols
-        .filter(c => !c.isOwnerManual && (c.mode || 'Cash') === 'Account')
-        .reduce((s, c) => s + (Number(c.amount) || 0), 0);
       const cashAdj = saleAdjs.reduce((s, a) => s + (Number(a.cashDelta) || 0), 0);
       const acctAdj = saleAdjs.reduce((s, a) => s + (Number(a.accountDelta) || 0), 0);
 
-      const cashSales = rawCashFromOrders + cashFromPendingCols + cashAdj;
-      const acctSales = orders.reduce((s, o) => s + getOrderAccountContribution(o), 0) + acctFromPendingCols + acctAdj;
+      const cashSales = rawCashFromOrders + cashAdj;
+      const acctSales = orders.reduce((s, o) => s + getOrderAccountContribution(o), 0) + acctAdj;
       const pendingSales = orders.reduce((s, o) => s + getOrderPendingContribution(o), 0);
       const totalSales = cashSales + acctSales + pendingSales;
 
@@ -5559,16 +5515,10 @@
       const activeShiftInfo = getCafeShiftWindowInfo(new Date());
       const shiftOrders = allOrders.filter(o => getOrderShiftKey(o) === activeShiftInfo.shiftKey);
       const shiftCashBase = shiftOrders.reduce((s, o) => s + getOrderCashContribution(o), 0);
-      const shiftPendingColsCash = (appState.pendingCashCollections || [])
-        .filter(c => c && !c.isOwnerManual && (c.mode || 'Cash') === 'Cash' && String(c.shiftKey || c.dateStr || '') === activeShiftInfo.shiftKey)
-        .reduce((s, c) => s + (Number(c.amount) || 0), 0);
-      const shiftPendingColsAcct = (appState.pendingCashCollections || [])
-        .filter(c => c && !c.isOwnerManual && (c.mode || 'Cash') === 'Account' && String(c.shiftKey || c.dateStr || '') === activeShiftInfo.shiftKey)
-        .reduce((s, c) => s + (Number(c.amount) || 0), 0);
       const shiftAdjs = (appState.ownerSaleAdjustments || [])
         .filter(a => a && !a.autoBillId && (a.dateStr || getTodayStr()) === activeShiftInfo.shiftKey);
-      const shiftCash = shiftCashBase + shiftPendingColsCash + shiftAdjs.reduce((s, a) => s + (Number(a.cashDelta) || 0), 0);
-      const shiftAcct = shiftOrders.reduce((s, o) => s + getOrderAccountContribution(o), 0) + shiftPendingColsAcct + shiftAdjs.reduce((s, a) => s + (Number(a.accountDelta) || 0), 0);
+      const shiftCash = shiftCashBase + shiftAdjs.reduce((s, a) => s + (Number(a.cashDelta) || 0), 0);
+      const shiftAcct = shiftOrders.reduce((s, o) => s + getOrderAccountContribution(o), 0) + shiftAdjs.reduce((s, a) => s + (Number(a.accountDelta) || 0), 0);
       const shiftPend = shiftOrders.reduce((s, o) => s + getOrderPendingContribution(o), 0);
       const shiftTotal = shiftCash + shiftAcct + shiftPend;
 
@@ -5767,19 +5717,6 @@
         entry.acct += getOrderAccountContribution(o);
         entry.pend += getOrderPendingContribution(o);
         entry.total += Number(o.totalAmount) || 0;
-      });
-
-      (appState.pendingCashCollections || []).forEach(c => {
-        if (!c || c.isOwnerManual) return;
-        const sKey = String(c.shiftKey || c.dateStr || getTodayStr());
-        if (!shiftMap.has(sKey)) {
-          shiftMap.set(sKey, { shiftKey: sKey, bills: 0, cash: 0, acct: 0, pend: 0, total: 0 });
-        }
-        const entry = shiftMap.get(sKey);
-        const amt = Number(c.amount) || 0;
-        if ((c.mode || 'Cash') === 'Account') entry.acct += amt;
-        else entry.cash += amt;
-        entry.total += amt;
       });
 
       (appState.ownerSaleAdjustments || []).forEach(a => {
@@ -6154,12 +6091,12 @@
       });
       recordCounterChange(
         'Pending Payment Cleared',
-        `Cleared pending Rs. ${due} for ${o.orderId} via ${isAccount ? 'Account Sale (+)' : 'Cash Sale (+)'} in original bill shift (${originalShiftKey})`
+        `Moved pending Rs. ${due} for ${o.orderId} to ${isAccount ? 'Account' : 'Cash'} (Total Bill Rs. ${(Number(o.totalAmount) || 0).toLocaleString()} unchanged)`
       );
       saveState(true);
       renderOwnerDashboard();
       renderCashTab();
-      showToast(`Pending Rs. ${due.toLocaleString()} (${o.orderId}) bill shift (${originalShiftKey}) ki ${isAccount ? 'Account' : 'Cash'} sale mein add ho gaya!`, '✅');
+      showToast(`Pending Rs. ${due.toLocaleString()} (${o.orderId}) ${isAccount ? 'Account' : 'Cash'} mein transfer ho gaya — Total Sale double count nahi hogi!`, '✅');
     }
 
     /* =========================================================================
