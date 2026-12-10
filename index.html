@@ -2093,6 +2093,7 @@
     let liveReservedFridgeDrinks = {};
     let orderCommittedFridgeDrinks = {};
     let lastObservedShiftKey = '';
+    let lastObservedShiftPeriodSlot = '';
     let toastTimer = null;
     let lastPushStatus = 'Ready';
     let lastPullStatus = 'Ready';
@@ -4496,9 +4497,13 @@
 
       let shiftStartDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
       let isPreOpeningHold = false;
+      let periodSlot = 'ACTIVE_SHIFT';
       if (mins < openingMins) {
         shiftStartDate.setDate(shiftStartDate.getDate() - 1);
-        if (mins >= closingMins) isPreOpeningHold = true;
+        if (mins >= closingMins) {
+          isPreOpeningHold = true;
+          periodSlot = 'POST_SHIFT_LOCKED';
+        }
       }
 
       const startStr = formatDate(shiftStartDate);
@@ -4507,7 +4512,8 @@
       return {
         shiftKey: startStr,
         windowLabel: `${startStr} 11:00 AM → ${endStr} 01:30 AM`,
-        isPreOpeningHold
+        isPreOpeningHold,
+        periodSlot
       };
     }
 
@@ -4571,7 +4577,8 @@
           prevCash: 0,
           notes: {},
           ownerHandoverNotes: {},
-          closed: false
+          closed: false,
+          rolledOverToNextShift: false
         };
       }
       if (!appState.dailyCashMeta[dateStr].notes || typeof appState.dailyCashMeta[dateStr].notes !== 'object') {
@@ -4581,6 +4588,58 @@
         appState.dailyCashMeta[dateStr].ownerHandoverNotes = {};
       }
       return appState.dailyCashMeta[dateStr];
+    }
+
+    function getNextShiftKeyFromDateStr(dateStr) {
+      const parts = String(dateStr || '').split('-').map(Number);
+      if (parts.length !== 3 || parts.some(Number.isNaN)) return getTodayStr();
+      const nextDt = new Date(parts[0], (parts[1] || 1) - 1, (parts[2] || 1) + 1);
+      return `${nextDt.getFullYear()}-${String(nextDt.getMonth() + 1).padStart(2, '0')}-${String(nextDt.getDate()).padStart(2, '0')}`;
+    }
+
+    function syncClosingNotesToNextShiftPrevCash(shiftKey, resetNewShiftNotes = false) {
+      if (!shiftKey) return 0;
+      const meta = ensureDailyMeta(shiftKey);
+      const closingAmount = computeCounterRemainingNotesTotalForDate(shiftKey);
+      const nextShiftKey = getNextShiftKeyFromDateStr(shiftKey);
+      const nextMeta = ensureDailyMeta(nextShiftKey);
+      nextMeta.prevCash = closingAmount;
+      meta.closed = true;
+      meta.rolledOverToNextShift = true;
+      if (resetNewShiftNotes) {
+        nextMeta.notes = {};
+        nextMeta.ownerHandoverNotes = {};
+      }
+      return closingAmount;
+    }
+
+    function finalizeEndedShiftCashIfNeeded(nowDate = new Date()) {
+      const info = getCafeShiftWindowInfo(nowDate);
+      const shiftKey = info.shiftKey;
+      const meta = ensureDailyMeta(shiftKey);
+      const hasAnyClosingNotes = COUNTER_REMAINING_DENOMS.some(d => (parseInt(meta.notes?.[d] || 0, 10) || 0) > 0);
+      const isShiftEnded = info.isPreOpeningHold || info.shiftKey !== getCafeShiftWindowInfo(new Date(nowDate.getTime() - 60000)).shiftKey;
+
+      let changed = false;
+      if (isShiftEnded && hasAnyClosingNotes && !meta.rolledOverToNextShift) {
+        const carried = syncClosingNotesToNextShiftPrevCash(shiftKey, true);
+        recordCounterChange(
+          'Shift End Auto Carry-Forward',
+          `Shift ${shiftKey} ended: Closing Counter Cash Rs. ${carried.toLocaleString()} moved to Shift ${getNextShiftKeyFromDateStr(shiftKey)} Previous Cash & new shift closing notes reset to 0`
+        );
+        changed = true;
+      }
+
+      if (info.shiftKey !== getCafeShiftWindowInfo(new Date(nowDate.getTime() - 60000)).shiftKey) {
+        const curMeta = ensureDailyMeta(info.shiftKey);
+        if (!curMeta.freshShiftNotesResetDone) {
+          curMeta.notes = {};
+          curMeta.ownerHandoverNotes = {};
+          curMeta.freshShiftNotesResetDone = true;
+          changed = true;
+        }
+      }
+      return changed;
     }
 
     function computeOwnerHandoverTotalForDate(dateStr) {
@@ -4613,7 +4672,7 @@
       const dateInput = document.getElementById('cash-tab-date');
       if (dateInput && !dateInput.value) dateInput.value = activeShiftInfo.shiftKey;
       const dateStr = dateInput?.value || activeShiftInfo.shiftKey;
-      const isCurrentActiveShift = dateStr === activeShiftInfo.shiftKey;
+      const isCurrentActiveShift = dateStr === activeShiftInfo.shiftKey && !activeShiftInfo.isPreOpeningHold;
       const canCounterEditCash = ownerUnlocked || isCurrentActiveShift;
 
       const meta = ensureDailyMeta(dateStr);
@@ -4629,17 +4688,17 @@
       if (prevHint) {
         prevHint.textContent = canCounterEditCash
           ? 'Pichli shift ke remaining counter cash notes (100, 50, 20, 10)'
-          : 'Pichli shift lock ho chuki hai — sirf Owner edit kar sakta hai';
+          : 'Shift end ho chuki hai — previous shift cash lock hai, sirf Owner edit kar sakta hai';
       }
       if (lockBadge) {
         if (isCurrentActiveShift) {
           lockBadge.textContent = 'Active Shift Editable';
           lockBadge.className = 'px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-extrabold';
         } else if (ownerUnlocked) {
-          lockBadge.textContent = 'Past Shift (Owner Unlocked)';
+          lockBadge.textContent = 'Shift Ended (Owner Unlocked)';
           lockBadge.className = 'px-2 py-0.5 rounded-lg bg-amber-100 text-amber-900 text-[11px] font-extrabold';
         } else {
-          lockBadge.textContent = 'Past Shift Locked (Owner Only)';
+          lockBadge.textContent = 'Shift Ended — Locked (Owner Only)';
           lockBadge.className = 'px-2 py-0.5 rounded-lg bg-rose-100 text-rose-800 text-[11px] font-extrabold';
         }
       }
@@ -4766,11 +4825,84 @@
     }
 
     function savePrevDayCash() {
-      const activeShiftKey = getCafeShiftWindowInfo(new Date()).shiftKey;
-      const dateStr = document.getElementById('cash-tab-date')?.value || activeShiftKey;
-      if (!ownerUnlocked && dateStr !== activeShiftKey) {
-        showToast('Previous shift ka cash sirf Owner edit kar sakta hai!', '🔒');
+      const activeShiftInfo = getCafeShiftWindowInfo(new Date());
+      const dateStr = document.getElementById('cash-tab-date')?.value || activeShiftInfo.shiftKey;
+      const isEditableShift = dateStr === activeShiftInfo.shiftKey && !activeShiftInfo.isPreOpeningHold;
+      if (!ownerUnlocked && !isEditableShift) {
+        showToast('Shift end hone ke baad cash sirf Owner edit kar sakta hai!', '🔒');
         renderCashTab();
+        return;
+      }
+      const meta = ensureDailyMeta(dateStr);
+      const oldPrev = Number(meta.prevCash) || 0;
+      const newPrev = Number(document.getElementById('prev-day-cash-input')?.value) || 0;
+      meta.prevCash = newPrev;
+      if (oldPrev !== newPrev) recordCounterChange('Previous Cash Updated', `Shift ${dateStr} Previous Counter Cash: Rs. ${oldPrev.toLocaleString()} → Rs. ${newPrev.toLocaleString()}`);
+      saveState(true);
+      renderCashTab();
+    }
+
+    function updateOwnerHandoverNote(dateStr, denom, val) {
+      const activeShiftInfo = getCafeShiftWindowInfo(new Date());
+      const isEditableShift = dateStr === activeShiftInfo.shiftKey && !activeShiftInfo.isPreOpeningHold;
+      if (!ownerUnlocked && !isEditableShift) {
+        showToast('Shift end hone ke baad handover notes sirf Owner edit kar sakta hai!', '🔒');
+        renderCashTab();
+        return;
+      }
+      const meta = ensureDailyMeta(dateStr);
+      const oldCnt = Math.max(0, parseInt(meta.ownerHandoverNotes[denom] || 0, 10) || 0);
+      const nextCnt = Math.max(0, parseInt(val || 0, 10) || 0);
+      meta.ownerHandoverNotes[denom] = nextCnt;
+      if (oldCnt !== nextCnt) recordCounterChange('Owner Cash Handover', `Shift ${dateStr} Rs. ${denom} notes given to Owner: ${oldCnt} → ${nextCnt}`);
+      saveState(true);
+      renderCashTab();
+      if (ownerUnlocked) renderOwnerDashboard();
+    }
+
+    function updateNoteCount(dateStr, denom, val) {
+      const activeShiftInfo = getCafeShiftWindowInfo(new Date());
+      const isEditableShift = dateStr === activeShiftInfo.shiftKey && !activeShiftInfo.isPreOpeningHold;
+      if (!ownerUnlocked && !isEditableShift) {
+        showToast('Shift end hone ke baad closing notes sirf Owner edit kar sakta hai!', '🔒');
+        renderCashTab();
+        return;
+      }
+      const meta = ensureDailyMeta(dateStr);
+      const oldCnt = Math.max(0, parseInt(meta.notes[denom] || 0, 10) || 0);
+      const nextCnt = Math.max(0, parseInt(val || 0, 10) || 0);
+      meta.notes[denom] = nextCnt;
+      meta.rolledOverToNextShift = false;
+      const nextShiftKey = getNextShiftKeyFromDateStr(dateStr);
+      const nextMeta = ensureDailyMeta(nextShiftKey);
+      nextMeta.prevCash = computeCounterRemainingNotesTotalForDate(dateStr);
+      if (oldCnt !== nextCnt) recordCounterChange('Closing Counter Cash Notes', `Shift ${dateStr} Rs. ${denom} closing notes: ${oldCnt} → ${nextCnt} (Next Shift Prev Cash: Rs. ${nextMeta.prevCash.toLocaleString()})`);
+      saveState(true);
+      renderCashTab();
+    }
+
+    function carryForwardClosingCash() {
+      const activeShiftInfo = getCafeShiftWindowInfo(new Date());
+      const dateStr = document.getElementById('cash-tab-date')?.value || activeShiftInfo.shiftKey;
+      const isEditableShift = dateStr === activeShiftInfo.shiftKey && !activeShiftInfo.isPreOpeningHold;
+      if (!ownerUnlocked && !isEditableShift) {
+        showToast('Shift end hone ke baad cash carry-forward sirf Owner kar sakta hai!', '🔒');
+        return;
+      }
+      const nextStr = getNextShiftKeyFromDateStr(dateStr);
+      const remainingTotal = syncClosingNotesToNextShiftPrevCash(dateStr, false);
+      recordCounterChange('Carry Forward Cash', `Carried Closing Counter Cash Rs. ${remainingTotal.toLocaleString()} from ${dateStr} to ${nextStr}`);
+      saveState(true);
+      showToast(`Closing Counter Cash Rs. ${remainingTotal.toLocaleString()} next shift (${nextStr}) ke Previous Cash mein add ho gaya!`, '📌');
+    }
+
+    function addExpense(e) {
+      e.preventDefault();
+      const activeShiftInfo = getCafeShiftWindowInfo(new Date());
+      const dateStr = document.getElementById('cash-tab-date')?.value || activeShiftInfo.shiftKey;
+      const isEditableShift = dateStr === activeShiftInfo.shiftKey && !activeShiftInfo.isPreOpeningHold;
+      if (!ownerUnlocked && !isEditableShift) {
+        showToast('Shift end hone ke baad expense sirf Owner add kar sakta hai!', '🔒');
         return;
       }
       const meta = ensureDailyMeta(dateStr);
@@ -4860,9 +4992,11 @@
 
     function deleteExpense(id) {
       const found = (appState.expenses || []).find(x => x.id === id);
-      const activeShiftKey = getCafeShiftWindowInfo(new Date()).shiftKey;
-      if (found && !ownerUnlocked && (found.dateStr || activeShiftKey) !== activeShiftKey) {
-        showToast('Previous shift ka expense sirf Owner delete kar sakta hai!', '🔒');
+      const activeShiftInfo = getCafeShiftWindowInfo(new Date());
+      const targetDate = found?.dateStr || activeShiftInfo.shiftKey;
+      const isEditableShift = targetDate === activeShiftInfo.shiftKey && !activeShiftInfo.isPreOpeningHold;
+      if (found && !ownerUnlocked && !isEditableShift) {
+        showToast('Shift end hone ke baad expense sirf Owner delete kar sakta hai!', '🔒');
         return;
       }
       appState.expenses = (appState.expenses || []).filter(x => x.id !== id);
@@ -6647,16 +6781,44 @@
     }
 
     function handleShiftBoundaryAutoRollover() {
-      const curShiftKey = getCafeShiftWindowInfo(new Date()).shiftKey;
+      const shiftInfo = getCafeShiftWindowInfo(new Date());
+      const curShiftKey = shiftInfo.shiftKey;
+      const curSlot = `${curShiftKey}:${shiftInfo.periodSlot}`;
+      const rolledOverNow = finalizeEndedShiftCashIfNeeded(new Date());
+
       if (!lastObservedShiftKey) {
         lastObservedShiftKey = curShiftKey;
+        lastObservedShiftPeriodSlot = curSlot;
+        if (rolledOverNow) {
+          saveState(true);
+          renderAllTabs();
+          if (ownerUnlocked) renderOwnerDashboard();
+        }
         return;
       }
-      if (curShiftKey !== lastObservedShiftKey) {
+
+      if (curShiftKey !== lastObservedShiftKey || curSlot !== lastObservedShiftPeriodSlot) {
+        const prevKey = lastObservedShiftKey;
+        const prevMeta = ensureDailyMeta(prevKey);
+        const closingCarried = computeCounterRemainingNotesTotalForDate(prevKey);
+        if (curShiftKey !== prevKey) {
+          const nextMeta = ensureDailyMeta(curShiftKey);
+          nextMeta.prevCash = closingCarried;
+          nextMeta.notes = {};
+          nextMeta.ownerHandoverNotes = {};
+          prevMeta.closed = true;
+          prevMeta.rolledOverToNextShift = true;
+        }
         lastObservedShiftKey = curShiftKey;
+        lastObservedShiftPeriodSlot = curSlot;
+        saveState(true);
         renderAllTabs();
         if (ownerUnlocked) renderOwnerDashboard();
-        showToast(`New Cafe Shift (${curShiftKey} • 11:00 AM) start ho gayi!`, '🕒');
+        showToast(`Shift ${curShiftKey} (${shiftInfo.isPreOpeningHold ? 'Ended & Locked' : 'New Shift Started — Closing Cash Reset to 0'})!`, '🕒');
+      } else if (rolledOverNow) {
+        saveState(true);
+        renderAllTabs();
+        if (ownerUnlocked) renderOwnerDashboard();
       }
     }
 
