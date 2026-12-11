@@ -210,6 +210,43 @@
           </div>
 
           <div id="pos-items-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[60vh] overflow-y-auto pr-1"></div>
+
+          <!-- Previous Bills Selector & History placed below the menu bar/grid on the left -->
+          <div class="mt-4 pt-3 border-t border-zinc-200 p-3 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-2">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="text-xs font-extrabold text-zinc-900">🧾 Previous Bills Selector &amp; History</span>
+              <span id="pos-prev-bills-count-badge" class="px-2 py-0.5 rounded-lg bg-zinc-900 text-amber-400 text-[10px] font-extrabold">0 Bills</span>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <select id="pos-previous-bills-dropdown" onchange="onPosPreviousBillDropdownChange(this.value)"
+                class="flex-1 px-2.5 py-2 rounded-xl border border-zinc-300 bg-white text-xs font-extrabold text-zinc-900">
+                <option value="">▾ Select Previous Bill from Dropdown...</option>
+              </select>
+              <input type="text" id="pos-prev-bills-search" oninput="renderPosPreviousBillsDropdownAndList()"
+                placeholder="Search bill #, name, phone..."
+                class="sm:w-44 px-2.5 py-2 rounded-xl border border-zinc-300 bg-white text-xs font-bold text-zinc-900" />
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button type="button" onclick="reprintSelectedPosDropdownBill()" class="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-amber-400 text-[11px] font-extrabold">🖨️ Reprint</button>
+              <button type="button" onclick="editSelectedPosDropdownBill()" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 text-[11px] font-extrabold">✏️ Edit Bill</button>
+              <button type="button" onclick="deleteSelectedPosDropdownBill()" class="px-2.5 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 text-[11px] font-extrabold">🗑️ Delete</button>
+            </div>
+            <div id="pos-selected-bill-preview" class="hidden p-2.5 rounded-xl bg-white border border-amber-300 space-y-1"></div>
+            <div class="overflow-x-auto max-h-40 overflow-y-auto border border-zinc-200 bg-white rounded-xl">
+              <table class="w-full text-xs">
+                <thead class="bg-zinc-100 sticky top-0 text-[10px] uppercase text-zinc-600">
+                  <tr>
+                    <th class="py-1.5 px-2.5 text-left">Bill #</th>
+                    <th class="py-1.5 px-2.5 text-left">Time / Shift</th>
+                    <th class="py-1.5 px-2.5 text-left">Customer &amp; Items</th>
+                    <th class="py-1.5 px-2.5 text-center">Payment</th>
+                    <th class="py-1.5 px-2.5 text-right">Total &amp; Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="pos-previous-bills-tbody" class="divide-y divide-zinc-100"></tbody>
+              </table>
+            </div>
+          </div>
         </div>
 
         <div class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-zinc-200 p-3.5 sm:p-5 flex flex-col justify-between">
@@ -294,43 +331,6 @@
             <div id="recent-counter-bills-bar" class="hidden mb-2.5 p-2.5 rounded-xl bg-zinc-50 border border-zinc-200"></div>
             <div id="editing-bill-banner" class="hidden mb-2.5 p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-xs flex flex-wrap items-center justify-between gap-2"></div>
             <div id="customer-previous-bills-history" class="hidden mb-2.5 p-2.5 rounded-2xl bg-sky-50/80 border border-sky-200 space-y-1.5"></div>
-
-            <!-- Previous Bills Dropdown & History Section -->
-            <div class="mb-3 p-3 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-2">
-              <div class="flex items-center justify-between gap-2 flex-wrap">
-                <span class="text-xs font-extrabold text-zinc-900">🧾 Previous Bills Selector &amp; History</span>
-                <span id="pos-prev-bills-count-badge" class="px-2 py-0.5 rounded-lg bg-zinc-900 text-amber-400 text-[10px] font-extrabold">0 Bills</span>
-              </div>
-              <div class="flex flex-col sm:flex-row gap-2">
-                <select id="pos-previous-bills-dropdown" onchange="onPosPreviousBillDropdownChange(this.value)"
-                  class="flex-1 px-2.5 py-2 rounded-xl border border-zinc-300 bg-white text-xs font-extrabold text-zinc-900">
-                  <option value="">▾ Select Previous Bill from Dropdown...</option>
-                </select>
-                <input type="text" id="pos-prev-bills-search" oninput="renderPosPreviousBillsDropdownAndList()"
-                  placeholder="Search bill #, name, phone..."
-                  class="sm:w-44 px-2.5 py-2 rounded-xl border border-zinc-300 bg-white text-xs font-bold text-zinc-900" />
-              </div>
-              <div class="flex items-center gap-1.5 flex-wrap">
-                <button type="button" onclick="reprintSelectedPosDropdownBill()" class="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-amber-400 text-[11px] font-extrabold">🖨️ Reprint</button>
-                <button type="button" onclick="editSelectedPosDropdownBill()" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 text-[11px] font-extrabold">✏️ Edit Bill</button>
-                <button type="button" onclick="deleteSelectedPosDropdownBill()" class="px-2.5 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 text-[11px] font-extrabold">🗑️ Delete</button>
-              </div>
-              <div id="pos-selected-bill-preview" class="hidden p-2.5 rounded-xl bg-white border border-amber-300 space-y-1"></div>
-              <div class="overflow-x-auto max-h-40 overflow-y-auto border border-zinc-200 bg-white rounded-xl">
-                <table class="w-full text-xs">
-                  <thead class="bg-zinc-100 sticky top-0 text-[10px] uppercase text-zinc-600">
-                    <tr>
-                      <th class="py-1.5 px-2.5 text-left">Bill #</th>
-                      <th class="py-1.5 px-2.5 text-left">Time / Shift</th>
-                      <th class="py-1.5 px-2.5 text-left">Customer &amp; Items</th>
-                      <th class="py-1.5 px-2.5 text-center">Payment</th>
-                      <th class="py-1.5 px-2.5 text-right">Total &amp; Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody id="pos-previous-bills-tbody" class="divide-y divide-zinc-100"></tbody>
-                </table>
-              </div>
-            </div>
 
             <div id="pos-cart-list" class="space-y-2 max-h-[34vh] overflow-y-auto pr-1"></div>
           </div>
