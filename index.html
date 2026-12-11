@@ -1718,17 +1718,44 @@
     const SESSION_LIVE_STATE_KEY = 'walis_food_cafe_session_live_v1';
     const OFFLINE_QUEUE_KEY = 'walis_food_cafe_offline_queue_v1';
     const CAFE_GATE_VERIFIED_KEY = 'walis_food_cafe_gate_verified_v1';
+    const PIN_VAULT_KEY = 'walis_food_cafe_pin_vault_v1';
     const LIVE_BROADCAST_CHANNEL = 'walis_food_cafe_live_channel_v1';
     const LIVE_WINDOW_NAME_PREFIX = 'WALIS_CAFE_SHARED_STATE_V1::';
-    const CURRENT_APP_VERSION = '6.7.0';
+    const CURRENT_APP_VERSION = '6.8.0';
     const DEFAULT_FIREBASE_URL = '';
 
     const OWNER_HANDOVER_DENOMS = [5000, 1000, 500];
     const COUNTER_REMAINING_DENOMS = [100, 50, 20, 10, 1];
 
+    function loadPinVault() {
+      try {
+        const raw = localStorage.getItem(PIN_VAULT_KEY);
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (parsed && typeof parsed === 'object') {
+          return {
+            ownerPin: String(parsed.ownerPin || '').trim(),
+            managerPin: String(parsed.managerPin || '').trim(),
+            pinUpdatedAtMs: Number(parsed.pinUpdatedAtMs || 0)
+          };
+        }
+      } catch (e) {}
+      return { ownerPin: '', managerPin: '', pinUpdatedAtMs: 0 };
+    }
+
+    function savePinVault(ownerPin, managerPin, ts = Date.now()) {
+      try {
+        localStorage.setItem(PIN_VAULT_KEY, JSON.stringify({
+          ownerPin: String(ownerPin || '1234').trim(),
+          managerPin: String(managerPin || '5678').trim(),
+          pinUpdatedAtMs: Number(ts) || Date.now()
+        }));
+      } catch (e) {}
+    }
+
     function createFreshState() {
       const inv = {};
       const fridgeInv = {};
+      const vault = loadPinVault();
       const seededIngredients = DEFAULT_INGREDIENTS.map((ing, idx) => ({
         ...ing,
         sortOrder: idx + 1
@@ -1743,8 +1770,8 @@
       });
       return {
         appVersion: CURRENT_APP_VERSION,
-        ownerPin: '1234',
-        managerPin: '5678',
+        ownerPin: vault.ownerPin || '1234',
+        managerPin: vault.managerPin || '5678',
         nextOrderNumber: 1001,
         menu: seededMenu,
         ingredients: seededIngredients,
@@ -1768,7 +1795,7 @@
         deletedExpenseIds: [],
         deletedFixedExpenseIds: [],
         deletedPurchaseIds: [],
-        pinUpdatedAtMs: 0,
+        pinUpdatedAtMs: vault.pinUpdatedAtMs || 0,
         expenses: [],
         ownerFixedExpenses: [],
         ownerSaleAdjustments: [],
@@ -1959,15 +1986,39 @@
         }
       });
 
-      const aPinTs = Number(a.pinUpdatedAtMs || (a.ownerPin && a.ownerPin !== '1234' ? primaryTs : 0) || 0);
-      const bPinTs = Number(b.pinUpdatedAtMs || (b.ownerPin && b.ownerPin !== '1234' ? secondaryTs : 0) || 0);
-      const pinSource = aPinTs >= bPinTs ? a : b;
-      const resolvedPinTs = Math.max(aPinTs, bPinTs);
+      const vault = loadPinVault();
+      const aCustomPin = (a.ownerPin && String(a.ownerPin) !== '1234') || (a.managerPin && String(a.managerPin) !== '5678');
+      const bCustomPin = (b.ownerPin && String(b.ownerPin) !== '1234') || (b.managerPin && String(b.managerPin) !== '5678');
+      const aPinTs = Number(a.pinUpdatedAtMs || (aCustomPin ? Math.max(primaryTs, 1) : 0));
+      const bPinTs = Number(b.pinUpdatedAtMs || (bCustomPin ? Math.max(secondaryTs, 1) : 0));
+      const vPinTs = Number(vault.pinUpdatedAtMs || 0);
+
+      let resolvedOwnerPin = base.ownerPin;
+      let resolvedManagerPin = base.managerPin;
+      let resolvedPinTs = Math.max(aPinTs, bPinTs, vPinTs);
+
+      if (vPinTs >= aPinTs && vPinTs >= bPinTs && vault.ownerPin) {
+        resolvedOwnerPin = vault.ownerPin;
+        resolvedManagerPin = vault.managerPin || base.managerPin;
+      } else if (aPinTs >= bPinTs && a.ownerPin) {
+        resolvedOwnerPin = String(a.ownerPin);
+        resolvedManagerPin = String(a.managerPin || vault.managerPin || base.managerPin);
+      } else if (b.ownerPin) {
+        resolvedOwnerPin = String(b.ownerPin);
+        resolvedManagerPin = String(b.managerPin || vault.managerPin || base.managerPin);
+      } else if (vault.ownerPin) {
+        resolvedOwnerPin = vault.ownerPin;
+        resolvedManagerPin = vault.managerPin || base.managerPin;
+      }
+
+      if (resolvedOwnerPin !== '1234' || resolvedManagerPin !== '5678' || resolvedPinTs > 0) {
+        savePinVault(resolvedOwnerPin, resolvedManagerPin, resolvedPinTs || Date.now());
+      }
 
       return {
         ...base,
-        ownerPin: String(pinSource.ownerPin || newer.ownerPin || older.ownerPin || base.ownerPin),
-        managerPin: String(pinSource.managerPin || newer.managerPin || older.managerPin || base.managerPin),
+        ownerPin: resolvedOwnerPin,
+        managerPin: resolvedManagerPin,
         pinUpdatedAtMs: resolvedPinTs,
         nextOrderNumber: nextOrderNum,
         menu: mergedMenu,
@@ -2491,17 +2542,23 @@
 
     function changeOwnerPin() {
       if (!ownerUnlocked) return;
+      let changedAny = false;
       const newPin = prompt('Enter new 4-digit Owner PIN (Current: ' + (appState.ownerPin || '1234') + '):', appState.ownerPin || '1234');
       if (newPin && newPin.trim().length >= 4) {
         appState.ownerPin = newPin.trim();
         appState.pinUpdatedAtMs = Date.now();
         recordCounterChange('PIN Updated', 'Owner PIN updated');
+        changedAny = true;
       }
       const newCounterPin = prompt('Enter new 4-digit Counter Boy / Staff PIN (Current: ' + (appState.managerPin || '5678') + '):', appState.managerPin || '5678');
       if (newCounterPin && newCounterPin.trim().length >= 4) {
         appState.managerPin = newCounterPin.trim();
         appState.pinUpdatedAtMs = Date.now();
         recordCounterChange('Counter PIN Updated', `Counter Boy / Staff PIN changed to ${appState.managerPin}`);
+        changedAny = true;
+      }
+      if (changedAny) {
+        savePinVault(appState.ownerPin, appState.managerPin, appState.pinUpdatedAtMs);
       }
       syncPinInputsInOwnerTab();
       saveState(true);
@@ -2532,6 +2589,7 @@
       appState.ownerPin = oVal;
       appState.managerPin = cVal;
       appState.pinUpdatedAtMs = Date.now();
+      savePinVault(oVal, cVal, appState.pinUpdatedAtMs);
       if (prevOwner !== oVal) recordCounterChange('PIN Updated', 'Owner PIN updated from Owner Panel');
       if (prevCounter !== cVal) recordCounterChange('Counter PIN Updated', `Counter Boy / Staff PIN changed to ${cVal}`);
       saveState(true);
@@ -2764,6 +2822,9 @@
 
     function saveState(pushCloud = true) {
       ensureFridgeLinkedToInventory();
+      if (appState.ownerPin || appState.managerPin) {
+        savePinVault(appState.ownerPin || '1234', appState.managerPin || '5678', appState.pinUpdatedAtMs || Date.now());
+      }
       appState.updatedAtMs = Date.now();
       persistAllMirrors(appState);
       if (!appState.syncConfig) {
@@ -3459,6 +3520,10 @@
     function addItemToCart(menuId) {
       const item = (appState.menu || []).find(m => m.id === menuId);
       if (!item) return;
+      const freshDefaultRecipe = getDefaultRecipeForItem(item);
+      const effectiveRecipe = (Array.isArray(item.recipe) && item.recipe.length > 0)
+        ? JSON.parse(JSON.stringify(item.recipe))
+        : freshDefaultRecipe;
       const existingIdx = currentCart.findIndex(c => c.menuId === menuId && !c.customRecipe);
       if (existingIdx !== -1) {
         currentCart[existingIdx].qty += 1;
@@ -3470,7 +3535,7 @@
           basePrice: Number(item.price) || 0,
           unitPrice: Number(item.price) || 0,
           qty: 1,
-          recipe: JSON.parse(JSON.stringify(item.recipe || [])),
+          recipe: effectiveRecipe,
           customRecipe: null
         });
       }
@@ -4104,9 +4169,21 @@
       const oType = orderObj.orderType || 'Service';
       (orderObj.items || []).forEach(line => {
         const lineQty = Number(line.qty) || 1;
-        const recArr = Array.isArray(line.customRecipe)
-          ? line.customRecipe
-          : ((appState.menu || []).find(m => m.id === line.menuId)?.recipe || line.recipe || []);
+        const menuDef = (appState.menu || []).find(m => m.id === line.menuId)
+          || (appState.menu || []).find(m => String(m.name || '').toLowerCase().trim() === String(line.name || '').toLowerCase().trim());
+        let recArr = [];
+        if (Array.isArray(line.customRecipe) && line.customRecipe.length > 0) {
+          recArr = line.customRecipe;
+        } else if (menuDef && Array.isArray(menuDef.recipe) && menuDef.recipe.length > 0) {
+          recArr = menuDef.recipe;
+        } else if (Array.isArray(line.recipe) && line.recipe.length > 0) {
+          recArr = line.recipe;
+        } else {
+          recArr = getDefaultRecipeForItem({
+            name: line.name || menuDef?.name || '',
+            category: line.category || menuDef?.category || ''
+          });
+        }
         recArr.forEach(r => {
           if (r.parcelOnly && oType !== 'Parcel') return;
           const rawQty = (Number(r.qty) || 0) * lineQty;
@@ -4119,10 +4196,35 @@
 
     function deductStockForOrder(orderObj) {
       const nowTs = Date.now();
+      ensureFridgeLinkedToInventory();
       buildRecipeListForOrder(orderObj).forEach(({ ingId, amt }) => {
         if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
         appState.inventory[ingId].used = Number(((Number(appState.inventory[ingId].used) || 0) + amt).toFixed(4));
         appState.inventory[ingId].updatedAtMs = nowTs;
+
+        const ingObj = (appState.ingredients || []).find(i => i.id === ingId);
+        if (isColdDrinkIngredient(ingObj) || String(ingId).startsWith('DRK_')) {
+          if (!appState.fridgeInventory[ingId]) appState.fridgeInventory[ingId] = { added: 0, used: 0 };
+          appState.fridgeInventory[ingId].used = Number(((Number(appState.fridgeInventory[ingId].used) || 0) + amt).toFixed(4));
+          appState.fridgeInventory[ingId].updatedAtMs = nowTs;
+        }
+      });
+    }
+
+    function reverseStockForOrder(orderObj) {
+      const nowTs = Date.now();
+      ensureFridgeLinkedToInventory();
+      buildRecipeListForOrder(orderObj).forEach(({ ingId, amt }) => {
+        if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
+        appState.inventory[ingId].used = Number(Math.max(0, (Number(appState.inventory[ingId].used) || 0) - amt).toFixed(4));
+        appState.inventory[ingId].updatedAtMs = nowTs;
+
+        const ingObj = (appState.ingredients || []).find(i => i.id === ingId);
+        if (isColdDrinkIngredient(ingObj) || String(ingId).startsWith('DRK_')) {
+          if (!appState.fridgeInventory[ingId]) appState.fridgeInventory[ingId] = { added: 0, used: 0 };
+          appState.fridgeInventory[ingId].used = Number(Math.max(0, (Number(appState.fridgeInventory[ingId].used) || 0) - amt).toFixed(4));
+          appState.fridgeInventory[ingId].updatedAtMs = nowTs;
+        }
       });
     }
 
@@ -4981,74 +5083,6 @@
       const isEditableShift = dateStr === activeShiftInfo.shiftKey && !activeShiftInfo.isPreOpeningHold;
       if (!ownerUnlocked && !isEditableShift) {
         showToast('Shift end hone ke baad expense sirf Owner add kar sakta hai!', '🔒');
-        return;
-      }
-      const meta = ensureDailyMeta(dateStr);
-      const oldPrev = Number(meta.prevCash) || 0;
-      const newPrev = Number(document.getElementById('prev-day-cash-input')?.value) || 0;
-      meta.prevCash = newPrev;
-      if (oldPrev !== newPrev) recordCounterChange('Previous Cash Updated', `Shift ${dateStr} Previous Counter Cash: Rs. ${oldPrev.toLocaleString()} → Rs. ${newPrev.toLocaleString()}`);
-      saveState(true);
-      renderCashTab();
-    }
-
-    function updateOwnerHandoverNote(dateStr, denom, val) {
-      const activeShiftKey = getCafeShiftWindowInfo(new Date()).shiftKey;
-      if (!ownerUnlocked && dateStr !== activeShiftKey) {
-        showToast('Previous shift ke handover notes sirf Owner edit kar sakta hai!', '🔒');
-        renderCashTab();
-        return;
-      }
-      const meta = ensureDailyMeta(dateStr);
-      const oldCnt = Math.max(0, parseInt(meta.ownerHandoverNotes[denom] || 0, 10) || 0);
-      const nextCnt = Math.max(0, parseInt(val || 0, 10) || 0);
-      meta.ownerHandoverNotes[denom] = nextCnt;
-      if (oldCnt !== nextCnt) recordCounterChange('Owner Cash Handover', `Shift ${dateStr} Rs. ${denom} notes given to Owner: ${oldCnt} → ${nextCnt}`);
-      saveState(true);
-      renderCashTab();
-      if (ownerUnlocked) renderOwnerDashboard();
-    }
-
-    function updateNoteCount(dateStr, denom, val) {
-      const activeShiftKey = getCafeShiftWindowInfo(new Date()).shiftKey;
-      if (!ownerUnlocked && dateStr !== activeShiftKey) {
-        showToast('Previous shift ke counter notes sirf Owner edit kar sakta hai!', '🔒');
-        renderCashTab();
-        return;
-      }
-      const meta = ensureDailyMeta(dateStr);
-      const oldCnt = Math.max(0, parseInt(meta.notes[denom] || 0, 10) || 0);
-      const nextCnt = Math.max(0, parseInt(val || 0, 10) || 0);
-      meta.notes[denom] = nextCnt;
-      if (oldCnt !== nextCnt) recordCounterChange('Counter Cash Notes', `Shift ${dateStr} Rs. ${denom} counter notes: ${oldCnt} → ${nextCnt}`);
-      saveState(true);
-      renderCashTab();
-    }
-
-    function carryForwardClosingCash() {
-      const activeShiftInfo = getCafeShiftWindowInfo(new Date());
-      const dateStr = document.getElementById('cash-tab-date')?.value || activeShiftInfo.shiftKey;
-      if (!ownerUnlocked && dateStr !== activeShiftInfo.shiftKey) {
-        showToast('Previous shift ka cash carry-forward sirf Owner kar sakta hai!', '🔒');
-        return;
-      }
-      const remainingTotal = computeCounterRemainingNotesTotalForDate(dateStr);
-      const parts = dateStr.split('-').map(Number);
-      const nextDt = new Date(parts[0], (parts[1] || 1) - 1, (parts[2] || 1) + 1);
-      const nextStr = `${nextDt.getFullYear()}-${String(nextDt.getMonth() + 1).padStart(2, '0')}-${String(nextDt.getDate()).padStart(2, '0')}`;
-      const nextMeta = ensureDailyMeta(nextStr);
-      nextMeta.prevCash = remainingTotal;
-      recordCounterChange('Carry Forward Cash', `Carried Rs. ${remainingTotal.toLocaleString()} from ${dateStr} to ${nextStr}`);
-      saveState(true);
-      showToast(`Rs. ${remainingTotal.toLocaleString()} next shift (${nextStr}) mein add ho gaya!`, '📌');
-    }
-
-    function addExpense(e) {
-      e.preventDefault();
-      const activeShiftKey = getCafeShiftWindowInfo(new Date()).shiftKey;
-      const dateStr = document.getElementById('cash-tab-date')?.value || activeShiftKey;
-      if (!ownerUnlocked && dateStr !== activeShiftKey) {
-        showToast('Previous shift mein expense sirf Owner add kar sakta hai!', '🔒');
         return;
       }
       const desc = document.getElementById('exp-desc').value.trim();
