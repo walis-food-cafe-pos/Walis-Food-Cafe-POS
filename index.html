@@ -5336,7 +5336,10 @@
               <td class="py-2 px-3 text-right whitespace-nowrap">
                 <div class="inline-flex items-center gap-1">
                   <button type="button" onclick="adjustIngredientStockManual('${safeId}', 'added', 1)" class="px-2 py-1 rounded bg-emerald-100 text-emerald-800 text-[11px] font-extrabold">+Add</button>
+                  <button type="button" onclick="adjustIngredientStockManual('${safeId}', 'added', -1)" class="px-2 py-1 rounded bg-amber-100 text-amber-900 text-[11px] font-extrabold">-Add</button>
+                  <button type="button" onclick="editIngredientStockValues('${safeId}')" class="px-2 py-1 rounded bg-sky-100 text-sky-900 text-[11px] font-extrabold">Edit</button>
                   <button type="button" onclick="adjustIngredientStockManual('${safeId}', 'used', 1)" class="px-2 py-1 rounded bg-rose-100 text-rose-800 text-[11px] font-extrabold">+Used</button>
+                  <button type="button" onclick="adjustIngredientStockManual('${safeId}', 'used', -1)" class="px-2 py-1 rounded bg-zinc-100 text-zinc-800 text-[11px] font-extrabold">-Used</button>
                   ${ownerUnlocked ? `<button type="button" onclick="ownerDeleteIngredient('${safeId}')" class="px-1.5 py-1 rounded bg-zinc-200 text-rose-700 text-[11px] font-extrabold">✕</button>` : ''}
                 </div>
               </td>
@@ -5374,8 +5377,11 @@
               </td>
               <td class="py-2 px-3 text-right whitespace-nowrap">
                 <div class="inline-flex items-center gap-1">
-                  <button type="button" onclick="adjustFridgeStockManual('${safeId}', 'added', 1)" class="px-2 py-0.5 rounded bg-sky-100 text-sky-900 text-[11px] font-extrabold">+1</button>
-                  <button type="button" onclick="adjustFridgeStockManual('${safeId}', 'used', 1)" class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 text-[11px] font-extrabold">-1</button>
+                  <button type="button" onclick="adjustFridgeStockManual('${safeId}', 'added', 1)" class="px-2 py-0.5 rounded bg-sky-100 text-sky-900 text-[11px] font-extrabold">+Add</button>
+                  <button type="button" onclick="adjustFridgeStockManual('${safeId}', 'added', -1)" class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[11px] font-extrabold">-Add</button>
+                  <button type="button" onclick="editFridgeStockValues('${safeId}')" class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 text-[11px] font-extrabold">Edit</button>
+                  <button type="button" onclick="adjustFridgeStockManual('${safeId}', 'used', 1)" class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 text-[11px] font-extrabold">+Used</button>
+                  <button type="button" onclick="adjustFridgeStockManual('${safeId}', 'used', -1)" class="px-2 py-0.5 rounded bg-zinc-100 text-zinc-800 text-[11px] font-extrabold">-Used</button>
                 </div>
               </td>
             </tr>
@@ -5445,13 +5451,145 @@
     function adjustIngredientStockManual(ingId, field, delta) {
       if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
       const cur = Number(appState.inventory[ingId][field]) || 0;
-      appState.inventory[ingId][field] = Number(Math.max(0, cur + delta).toFixed(4));
+      const nextVal = Number(Math.max(0, cur + delta).toFixed(4));
+      appState.inventory[ingId][field] = nextVal;
       appState.inventory[ingId].updatedAtMs = Date.now();
       const ing = (appState.ingredients || []).find(i => i.id === ingId);
-      recordCounterChange('Stock Adjusted', `${ing ? ing.name : ingId}: ${field} ${delta > 0 ? '+' : ''}${delta}`);
+      recordCounterChange('Stock Adjusted', `${ing ? ing.name : ingId}: ${field} ${cur} → ${nextVal}`);
+      saveState(true);
+      renderStockTab();
+      if (ownerUnlocked) renderOwnerDashboard();
+      checkAndRunScheduledLowStockAlert();
+    }
+
+    function editIngredientStockValues(ingId) {
+      const ing = (appState.ingredients || []).find(i => i.id === ingId);
+      if (!ing) return;
+      if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
+      const curAdded = Number(appState.inventory[ingId].added) || 0;
+      const curUsed = Number(appState.inventory[ingId].used) || 0;
+
+      const addedInput = prompt(
+        `Edit Added (+) Quantity for "${ing.name}" (${ing.unit || 'Pcs'})\nCurrent Added: ${curAdded}:`,
+        String(curAdded)
+      );
+      if (addedInput === null) return;
+      const nextAdded = Number(addedInput);
+      if (Number.isNaN(nextAdded) || nextAdded < 0) {
+        showToast('Valid Added quantity likhein (0 ya us se zyada)!', '⚠️');
+        return;
+      }
+
+      const usedInput = prompt(
+        `Edit Used (-) Quantity for "${ing.name}" (${ing.unit || 'Pcs'})\nCurrent Used: ${curUsed}:`,
+        String(curUsed)
+      );
+      if (usedInput === null) return;
+      const nextUsed = Number(usedInput);
+      if (Number.isNaN(nextUsed) || nextUsed < 0) {
+        showToast('Valid Used quantity likhein (0 ya us se zyada)!', '⚠️');
+        return;
+      }
+
+      appState.inventory[ingId].added = Number(nextAdded.toFixed(4));
+      appState.inventory[ingId].used = Number(nextUsed.toFixed(4));
+      appState.inventory[ingId].updatedAtMs = Date.now();
+      recordCounterChange(
+        'Stock Quantity Edited',
+        `${ing.name}: Added ${curAdded} → ${nextAdded}, Used ${curUsed} → ${nextUsed}`
+      );
+      saveState(true);
+      renderStockTab();
+      if (ownerUnlocked) renderOwnerDashboard();
+      checkAndRunScheduledLowStockAlert();
+      showToast(`${ing.name} ki stock quantity update ho gayi!`, '✅');
+    }
+
+    function transferDrinksToFridge(e) {
+      e.preventDefault();
+      const drinkId = document.getElementById('fridge-drink-select')?.value;
+      const qty = Math.max(1, parseInt(document.getElementById('fridge-transfer-qty')?.value || '0', 10) || 0);
+      if (!drinkId || qty <= 0) return;
+      ensureFridgeLinkedToInventory();
+      if (!appState.fridgeInventory[drinkId]) appState.fridgeInventory[drinkId] = { added: 0, used: 0 };
+      appState.fridgeInventory[drinkId].added = (Number(appState.fridgeInventory[drinkId].added) || 0) + qty;
+      appState.fridgeInventory[drinkId].updatedAtMs = Date.now();
+      const drink = (appState.ingredients || []).find(i => i.id === drinkId);
+      recordCounterChange('Fridge Stock Added', `Put ${qty}x ${drink ? drink.name : drinkId} in Cold Drinks Fridge`);
+      if (document.getElementById('fridge-transfer-qty')) document.getElementById('fridge-transfer-qty').value = '';
+      saveState(true);
+      renderStockTab();
+      showToast(`${qty}x ${drink ? drink.name : 'Drink'} fridge mein add ho gaya!`, '🧊');
+    }
+
+    function counterAdjustFridgeFromMainInventory(delta) {
+      const drinkId = document.getElementById('fridge-drink-select')?.value;
+      if (!drinkId) return;
+      ensureFridgeLinkedToInventory();
+      if (!appState.fridgeInventory[drinkId]) appState.fridgeInventory[drinkId] = { added: 0, used: 0 };
+      appState.fridgeInventory[drinkId].added = Math.max(0, (Number(appState.fridgeInventory[drinkId].added) || 0) + delta);
+      appState.fridgeInventory[drinkId].updatedAtMs = Date.now();
+      const drink = (appState.ingredients || []).find(i => i.id === drinkId);
+      recordCounterChange('Fridge Quick Adjust', `${drink ? drink.name : drinkId}: Fridge ${delta > 0 ? '+1' : '-1'}`);
+      saveState(true);
+      renderStockTab();
+    }
+
+    function adjustFridgeStockManual(drinkId, field, delta) {
+      ensureFridgeLinkedToInventory();
+      if (!appState.fridgeInventory[drinkId]) appState.fridgeInventory[drinkId] = { added: 0, used: 0 };
+      const cur = Number(appState.fridgeInventory[drinkId][field]) || 0;
+      const nextVal = Number(Math.max(0, cur + delta).toFixed(4));
+      appState.fridgeInventory[drinkId][field] = nextVal;
+      appState.fridgeInventory[drinkId].updatedAtMs = Date.now();
+      const drink = (appState.ingredients || []).find(i => i.id === drinkId);
+      recordCounterChange('Fridge Stock Adjusted', `${drink ? drink.name : drinkId}: ${field} ${cur} → ${nextVal}`);
       saveState(true);
       renderStockTab();
       checkAndRunScheduledLowStockAlert();
+    }
+
+    function editFridgeStockValues(drinkId) {
+      ensureFridgeLinkedToInventory();
+      const drink = (appState.ingredients || []).find(i => i.id === drinkId);
+      if (!drink) return;
+      if (!appState.fridgeInventory[drinkId]) appState.fridgeInventory[drinkId] = { added: 0, used: 0 };
+      const curAdded = Number(appState.fridgeInventory[drinkId].added) || 0;
+      const curUsed = Number(appState.fridgeInventory[drinkId].used) || 0;
+
+      const addedInput = prompt(
+        `Edit Fridge Added (+) Quantity for "${drink.name}"\nCurrent Fridge Added: ${curAdded}:`,
+        String(curAdded)
+      );
+      if (addedInput === null) return;
+      const nextAdded = Number(addedInput);
+      if (Number.isNaN(nextAdded) || nextAdded < 0) {
+        showToast('Valid Fridge Added quantity likhein (0 ya us se zyada)!', '⚠️');
+        return;
+      }
+
+      const usedInput = prompt(
+        `Edit Fridge Used/Sold (-) Quantity for "${drink.name}"\nCurrent Fridge Used/Sold: ${curUsed}:`,
+        String(curUsed)
+      );
+      if (usedInput === null) return;
+      const nextUsed = Number(usedInput);
+      if (Number.isNaN(nextUsed) || nextUsed < 0) {
+        showToast('Valid Fridge Used/Sold quantity likhein (0 ya us se zyada)!', '⚠️');
+        return;
+      }
+
+      appState.fridgeInventory[drinkId].added = Number(nextAdded.toFixed(4));
+      appState.fridgeInventory[drinkId].used = Number(nextUsed.toFixed(4));
+      appState.fridgeInventory[drinkId].updatedAtMs = Date.now();
+      recordCounterChange(
+        'Fridge Quantity Edited',
+        `${drink.name}: Fridge Added ${curAdded} → ${nextAdded}, Used/Sold ${curUsed} → ${nextUsed}`
+      );
+      saveState(true);
+      renderStockTab();
+      checkAndRunScheduledLowStockAlert();
+      showToast(`${drink.name} ki fridge quantity update ho gayi!`, '🧊');
     }
 
     function transferDrinksToFridge(e) {
