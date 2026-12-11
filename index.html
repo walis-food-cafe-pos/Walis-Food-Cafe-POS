@@ -1765,6 +1765,10 @@
         pendingCashCollections: [],
         deletedOrderIds: [],
         deletedIngredientIds: [],
+        deletedExpenseIds: [],
+        deletedFixedExpenseIds: [],
+        deletedPurchaseIds: [],
+        pinUpdatedAtMs: 0,
         expenses: [],
         ownerFixedExpenses: [],
         ownerSaleAdjustments: [],
@@ -1831,6 +1835,21 @@
         ...(Array.isArray(b.deletedIngredientIds) ? b.deletedIngredientIds.map(String) : [])
       ]);
 
+      const deletedExpSet = new Set([
+        ...(Array.isArray(a.deletedExpenseIds) ? a.deletedExpenseIds.map(String) : []),
+        ...(Array.isArray(b.deletedExpenseIds) ? b.deletedExpenseIds.map(String) : [])
+      ]);
+
+      const deletedFixedExpSet = new Set([
+        ...(Array.isArray(a.deletedFixedExpenseIds) ? a.deletedFixedExpenseIds.map(String) : []),
+        ...(Array.isArray(b.deletedFixedExpenseIds) ? b.deletedFixedExpenseIds.map(String) : [])
+      ]);
+
+      const deletedPurSet = new Set([
+        ...(Array.isArray(a.deletedPurchaseIds) ? a.deletedPurchaseIds.map(String) : []),
+        ...(Array.isArray(b.deletedPurchaseIds) ? b.deletedPurchaseIds.map(String) : [])
+      ]);
+
       const menuMap = new Map();
       base.menu.forEach(m => menuMap.set(m.id, { ...m }));
       [older.menu, newer.menu].forEach(list => {
@@ -1870,12 +1889,25 @@
         if (!invObj || typeof invObj !== 'object') return;
         Object.keys(invObj).forEach(k => {
           if (deletedIngSet.has(String(k))) return;
-          const cur = mergedInventory[k] || { added: 0, used: 0 };
+          const cur = mergedInventory[k] || { added: 0, used: 0, updatedAtMs: 0 };
           const inc = invObj[k] || {};
-          mergedInventory[k] = {
-            added: Number(inc.added ?? cur.added ?? 0),
-            used: Number(inc.used ?? cur.used ?? 0)
-          };
+          const curInvTs = Number(cur.updatedAtMs || 0);
+          const incInvTs = Number(inc.updatedAtMs || 0);
+          if (incInvTs > 0 || curInvTs > 0) {
+            if (incInvTs >= curInvTs) {
+              mergedInventory[k] = {
+                added: Number(inc.added ?? cur.added ?? 0),
+                used: Number(inc.used ?? cur.used ?? 0),
+                updatedAtMs: incInvTs
+              };
+            }
+          } else {
+            mergedInventory[k] = {
+              added: Number(inc.added ?? cur.added ?? 0),
+              used: Number(inc.used ?? cur.used ?? 0),
+              updatedAtMs: 0
+            };
+          }
         });
       });
       deletedIngSet.forEach(delId => { delete mergedInventory[delId]; });
@@ -1885,12 +1917,25 @@
         if (!fObj || typeof fObj !== 'object') return;
         Object.keys(fObj).forEach(k => {
           if (deletedIngSet.has(String(k))) return;
-          const cur = mergedFridge[k] || { added: 0, used: 0 };
+          const cur = mergedFridge[k] || { added: 0, used: 0, updatedAtMs: 0 };
           const inc = fObj[k] || {};
-          mergedFridge[k] = {
-            added: Number(inc.added ?? cur.added ?? 0),
-            used: Number(inc.used ?? cur.used ?? 0)
-          };
+          const curFTs = Number(cur.updatedAtMs || 0);
+          const incFTs = Number(inc.updatedAtMs || 0);
+          if (incFTs > 0 || curFTs > 0) {
+            if (incFTs >= curFTs) {
+              mergedFridge[k] = {
+                added: Number(inc.added ?? cur.added ?? 0),
+                used: Number(inc.used ?? cur.used ?? 0),
+                updatedAtMs: incFTs
+              };
+            }
+          } else {
+            mergedFridge[k] = {
+              added: Number(inc.added ?? cur.added ?? 0),
+              used: Number(inc.used ?? cur.used ?? 0),
+              updatedAtMs: 0
+            };
+          }
         });
       });
       deletedIngSet.forEach(delId => { delete mergedFridge[delId]; });
@@ -1902,11 +1947,7 @@
         delete mergedFridgeMin[delId];
       });
 
-      const mergedOrders = mergeById(a.orders, b.orders, deletedSet).filter(o => {
-        if (!o || o.status === 'Cancelled') return false;
-        const oid = String(o.orderId || o.id || '');
-        return !deletedSet.has(oid);
-      });
+      const mergedOrders = mergeOrdersSmartByBillNo(a.orders, b.orders, deletedSet);
       const deduplicatedMergedOrders = getDeduplicatedOrdersByBillNo(mergedOrders, deletedSet);
 
       let nextOrderNum = Math.max(1001, Number(a.nextOrderNumber || 0), Number(b.nextOrderNumber || 0));
@@ -1918,10 +1959,16 @@
         }
       });
 
+      const aPinTs = Number(a.pinUpdatedAtMs || (a.ownerPin && a.ownerPin !== '1234' ? primaryTs : 0) || 0);
+      const bPinTs = Number(b.pinUpdatedAtMs || (b.ownerPin && b.ownerPin !== '1234' ? secondaryTs : 0) || 0);
+      const pinSource = aPinTs >= bPinTs ? a : b;
+      const resolvedPinTs = Math.max(aPinTs, bPinTs);
+
       return {
         ...base,
-        ownerPin: String(a.ownerPin || b.ownerPin || base.ownerPin),
-        managerPin: String(a.managerPin || b.managerPin || base.managerPin),
+        ownerPin: String(pinSource.ownerPin || newer.ownerPin || older.ownerPin || base.ownerPin),
+        managerPin: String(pinSource.managerPin || newer.managerPin || older.managerPin || base.managerPin),
+        pinUpdatedAtMs: resolvedPinTs,
         nextOrderNumber: nextOrderNum,
         menu: mergedMenu,
         ingredients: mergedIngredients,
@@ -1938,12 +1985,15 @@
         pendingCashCollections: mergeById(a.pendingCashCollections, b.pendingCashCollections),
         deletedOrderIds: Array.from(deletedSet),
         deletedIngredientIds: Array.from(deletedIngSet),
-        expenses: mergeById(a.expenses, b.expenses),
-        ownerFixedExpenses: mergeById(a.ownerFixedExpenses, b.ownerFixedExpenses),
+        deletedExpenseIds: Array.from(deletedExpSet),
+        deletedFixedExpenseIds: Array.from(deletedFixedExpSet),
+        deletedPurchaseIds: Array.from(deletedPurSet),
+        expenses: mergeById(a.expenses, b.expenses, deletedExpSet),
+        ownerFixedExpenses: mergeById(a.ownerFixedExpenses, b.ownerFixedExpenses, deletedFixedExpSet),
         ownerSaleAdjustments: mergeById(a.ownerSaleAdjustments, b.ownerSaleAdjustments),
         billEditLogs: mergeById(a.billEditLogs, b.billEditLogs),
         counterChangeHistory: mergeById(a.counterChangeHistory, b.counterChangeHistory),
-        purchases: mergeById(a.purchases, b.purchases),
+        purchases: mergeById(a.purchases, b.purchases, deletedPurSet),
         fridgeTransfers: mergeById(a.fridgeTransfers, b.fridgeTransfers),
         dailyCashMeta: { ...(older.dailyCashMeta || {}), ...(newer.dailyCashMeta || {}) },
         updatedAtMs: Math.max(primaryTs, secondaryTs),
@@ -2211,12 +2261,20 @@
           const curEdit = Number(o.editCount) || 0;
           const prevMod = Number(prev.updatedAtMs) || getOrderTimestampMs(prev);
           const curMod = Number(o.updatedAtMs) || getOrderTimestampMs(o);
-          if (curEdit > prevEdit || (curEdit === prevEdit && curMod >= prevMod)) {
+          if (curMod > prevMod || (curMod === prevMod && curEdit >= prevEdit)) {
             map.set(billKey, o);
           }
         }
       });
       return sortOrdersSequenceWise(Array.from(map.values()));
+    }
+
+    function mergeOrdersSmartByBillNo(listA, listB, deletedSet) {
+      const combined = [
+        ...(Array.isArray(listB) ? listB : []),
+        ...(Array.isArray(listA) ? listA : [])
+      ];
+      return getDeduplicatedOrdersByBillNo(combined, deletedSet);
     }
 
     function canCounterBoyModifyOrder(orderObj) {
@@ -2436,15 +2494,18 @@
       const newPin = prompt('Enter new 4-digit Owner PIN (Current: ' + (appState.ownerPin || '1234') + '):', appState.ownerPin || '1234');
       if (newPin && newPin.trim().length >= 4) {
         appState.ownerPin = newPin.trim();
+        appState.pinUpdatedAtMs = Date.now();
         recordCounterChange('PIN Updated', 'Owner PIN updated');
       }
       const newCounterPin = prompt('Enter new 4-digit Counter Boy / Staff PIN (Current: ' + (appState.managerPin || '5678') + '):', appState.managerPin || '5678');
       if (newCounterPin && newCounterPin.trim().length >= 4) {
         appState.managerPin = newCounterPin.trim();
+        appState.pinUpdatedAtMs = Date.now();
         recordCounterChange('Counter PIN Updated', `Counter Boy / Staff PIN changed to ${appState.managerPin}`);
       }
       syncPinInputsInOwnerTab();
       saveState(true);
+      syncOfflineQueueNow(true, true);
       showToast(`PINs Updated! Owner: ${appState.ownerPin} • Counter Boy: ${appState.managerPin}`, '🔑');
     }
 
@@ -2470,9 +2531,11 @@
       const prevCounter = String(appState.managerPin || '5678');
       appState.ownerPin = oVal;
       appState.managerPin = cVal;
+      appState.pinUpdatedAtMs = Date.now();
       if (prevOwner !== oVal) recordCounterChange('PIN Updated', 'Owner PIN updated from Owner Panel');
       if (prevCounter !== cVal) recordCounterChange('Counter PIN Updated', `Counter Boy / Staff PIN changed to ${cVal}`);
       saveState(true);
+      syncOfflineQueueNow(true, true);
       showToast(`PINs Saved! Owner: ${appState.ownerPin} • Counter Boy: ${appState.managerPin}`, '🔑');
     }
 
@@ -2652,7 +2715,7 @@
       const prevExpCount = (appState.expenses || []).length;
       const prevPurchCount = (appState.purchases || []).length;
       const typing = Boolean(document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName));
-      appState = mergeTwoStates(incoming.snapshot, appState);
+      appState = mergeTwoStates(appState, incoming.snapshot);
       ensureFridgeLinkedToInventory();
       appState.updatedAtMs = Math.max(incTs, curTs);
       const nowTime = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -3214,6 +3277,7 @@
       } else {
         if (!appState.inventory[ing.id]) appState.inventory[ing.id] = { added: 0, used: 0 };
         appState.inventory[ing.id].used = Number(((Number(appState.inventory[ing.id].used) || 0) + qty).toFixed(4));
+        appState.inventory[ing.id].updatedAtMs = Date.now();
         recordCounterChange(
           'Leftover Packing (Free)',
           `Leftover Food Packing: Deducted ${qty}x ${ing.name} from stock (Rs. 0 charges)`
@@ -4054,9 +4118,20 @@
     }
 
     function deductStockForOrder(orderObj) {
+      const nowTs = Date.now();
       buildRecipeListForOrder(orderObj).forEach(({ ingId, amt }) => {
         if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
         appState.inventory[ingId].used = Number(((Number(appState.inventory[ingId].used) || 0) + amt).toFixed(4));
+        appState.inventory[ingId].updatedAtMs = nowTs;
+      });
+    }
+
+    function reverseStockForOrder(orderObj) {
+      const nowTs = Date.now();
+      buildRecipeListForOrder(orderObj).forEach(({ ingId, amt }) => {
+        if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
+        appState.inventory[ingId].used = Number(Math.max(0, (Number(appState.inventory[ingId].used) || 0) - amt).toFixed(4));
+        appState.inventory[ingId].updatedAtMs = nowTs;
       });
     }
 
@@ -4181,6 +4256,7 @@
 
       enqueueSharedRecord(isEditingExisting ? 'ORDER_EDITED' : 'ORDER_CREATED', orderObj, false);
       saveState(true);
+      if (isEditingExisting) syncOfflineQueueNow(true, true);
 
       lastShownReceiptOrder = orderObj;
       currentCart = [];
@@ -5001,9 +5077,12 @@
         showToast('Shift end hone ke baad expense sirf Owner delete kar sakta hai!', '🔒');
         return;
       }
+      if (!Array.isArray(appState.deletedExpenseIds)) appState.deletedExpenseIds = [];
+      if (id && !appState.deletedExpenseIds.includes(String(id))) appState.deletedExpenseIds.push(String(id));
       appState.expenses = (appState.expenses || []).filter(x => x.id !== id);
       if (found) recordCounterChange('Counter Expense Deleted', `Removed ${found.desc} — Rs. ${(Number(found.amount) || 0).toLocaleString()}`);
       saveState(true);
+      syncOfflineQueueNow(true, true);
       renderCashTab();
       if (ownerUnlocked) renderOwnerDashboard();
       showToast('Daily expense delete ho gaya!', '🗑️');
@@ -5139,6 +5218,7 @@
 
       if (!appState.inventory[ing.id]) appState.inventory[ing.id] = { added: 0, used: 0 };
       appState.inventory[ing.id].added = Number(((Number(appState.inventory[ing.id].added) || 0) + qty).toFixed(4));
+      appState.inventory[ing.id].updatedAtMs = Date.now();
 
       const dateStr = getCafeShiftWindowInfo(new Date()).shiftKey;
       if (!Array.isArray(appState.purchases)) appState.purchases = [];
@@ -5188,8 +5268,49 @@
       if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
       const cur = Number(appState.inventory[ingId][field]) || 0;
       appState.inventory[ingId][field] = Number(Math.max(0, cur + delta).toFixed(4));
+      appState.inventory[ingId].updatedAtMs = Date.now();
       const ing = (appState.ingredients || []).find(i => i.id === ingId);
       recordCounterChange('Stock Adjusted', `${ing ? ing.name : ingId}: ${field} ${delta > 0 ? '+' : ''}${delta}`);
+      saveState(true);
+      renderStockTab();
+      checkAndRunScheduledLowStockAlert();
+    }
+
+    function transferDrinksToFridge(e) {
+      e.preventDefault();
+      const drinkId = document.getElementById('fridge-drink-select')?.value;
+      const qty = Math.max(1, parseInt(document.getElementById('fridge-transfer-qty')?.value || '0', 10) || 0);
+      if (!drinkId || qty <= 0) return;
+      ensureFridgeLinkedToInventory();
+      if (!appState.fridgeInventory[drinkId]) appState.fridgeInventory[drinkId] = { added: 0, used: 0 };
+      appState.fridgeInventory[drinkId].added = (Number(appState.fridgeInventory[drinkId].added) || 0) + qty;
+      appState.fridgeInventory[drinkId].updatedAtMs = Date.now();
+      const drink = (appState.ingredients || []).find(i => i.id === drinkId);
+      recordCounterChange('Fridge Stock Added', `Put ${qty}x ${drink ? drink.name : drinkId} in Cold Drinks Fridge`);
+      if (document.getElementById('fridge-transfer-qty')) document.getElementById('fridge-transfer-qty').value = '';
+      saveState(true);
+      renderStockTab();
+      showToast(`${qty}x ${drink ? drink.name : 'Drink'} fridge mein add ho gaya!`, '🧊');
+    }
+
+    function counterAdjustFridgeFromMainInventory(delta) {
+      const drinkId = document.getElementById('fridge-drink-select')?.value;
+      if (!drinkId) return;
+      ensureFridgeLinkedToInventory();
+      if (!appState.fridgeInventory[drinkId]) appState.fridgeInventory[drinkId] = { added: 0, used: 0 };
+      appState.fridgeInventory[drinkId].added = Math.max(0, (Number(appState.fridgeInventory[drinkId].added) || 0) + delta);
+      appState.fridgeInventory[drinkId].updatedAtMs = Date.now();
+      const drink = (appState.ingredients || []).find(i => i.id === drinkId);
+      recordCounterChange('Fridge Quick Adjust', `${drink ? drink.name : drinkId}: Fridge ${delta > 0 ? '+1' : '-1'}`);
+      saveState(true);
+      renderStockTab();
+    }
+
+    function adjustFridgeStockManual(drinkId, field, delta) {
+      ensureFridgeLinkedToInventory();
+      if (!appState.fridgeInventory[drinkId]) appState.fridgeInventory[drinkId] = { added: 0, used: 0 };
+      appState.fridgeInventory[drinkId][field] = Math.max(0, (Number(appState.fridgeInventory[drinkId][field]) || 0) + delta);
+      appState.fridgeInventory[drinkId].updatedAtMs = Date.now();
       saveState(true);
       renderStockTab();
       checkAndRunScheduledLowStockAlert();
@@ -5424,12 +5545,15 @@
       if (category === 'Daily Expense') {
         const exp = (appState.expenses || []).find(x => x.id === id);
         if (!exp) return;
+        if (!Array.isArray(appState.deletedExpenseIds)) appState.deletedExpenseIds = [];
+        if (id && !appState.deletedExpenseIds.includes(String(id))) appState.deletedExpenseIds.push(String(id));
         appState.expenses = (appState.expenses || []).filter(x => x.id !== id);
         recordCounterChange(
           'Owner Deleted Daily Expense',
           `Deleted Daily Expense: ${exp.desc} — Rs. ${(Number(exp.amount) || 0).toLocaleString()} (${exp.source || 'Cash'}) [${exp.dateStr || ''}]`
         );
         saveState(true);
+        syncOfflineQueueNow(true, true);
         renderCashTab();
         renderOwnerDashboard();
         showToast('Counter daily expense delete ho gaya!', '🗑️');
@@ -5445,10 +5569,13 @@
       if (category === 'Stock Purchase') {
         const pur = (appState.purchases || []).find(p => p.id === id);
         if (!pur) return;
+        if (!Array.isArray(appState.deletedPurchaseIds)) appState.deletedPurchaseIds = [];
+        if (id && !appState.deletedPurchaseIds.includes(String(id))) appState.deletedPurchaseIds.push(String(id));
         if (pur.ingId && (Number(pur.qty) || 0) > 0 && appState.inventory?.[pur.ingId]) {
           appState.inventory[pur.ingId].added = Number(
             Math.max(0, (Number(appState.inventory[pur.ingId].added) || 0) - (Number(pur.qty) || 0)).toFixed(4)
           );
+          appState.inventory[pur.ingId].updatedAtMs = Date.now();
         }
         appState.purchases = (appState.purchases || []).filter(p => p.id !== id);
         recordCounterChange(
@@ -5456,6 +5583,7 @@
           `Deleted Stock Purchase: ${pur.ingName} — Rs. ${(Number(pur.cost) || 0).toLocaleString()} (${pur.paymentMode || 'Cash'})`
         );
         saveState(true);
+        syncOfflineQueueNow(true, true);
         renderStockTab();
         renderCashTab();
         renderOwnerDashboard();
@@ -5959,6 +6087,7 @@
       if (ing && qty > 0) {
         if (!appState.inventory[ing.id]) appState.inventory[ing.id] = { added: 0, used: 0 };
         appState.inventory[ing.id].added = Number(((Number(appState.inventory[ing.id].added) || 0) + qty).toFixed(4));
+        appState.inventory[ing.id].updatedAtMs = Date.now();
       }
 
       if (!Array.isArray(appState.purchases)) appState.purchases = [];
@@ -6103,9 +6232,12 @@
 
     function deleteOwnerFixedExpense(id) {
       const found = (appState.ownerFixedExpenses || []).find(f => f.id === id);
+      if (!Array.isArray(appState.deletedFixedExpenseIds)) appState.deletedFixedExpenseIds = [];
+      if (id && !appState.deletedFixedExpenseIds.includes(String(id))) appState.deletedFixedExpenseIds.push(String(id));
       appState.ownerFixedExpenses = (appState.ownerFixedExpenses || []).filter(f => f.id !== id);
       if (found) recordCounterChange('Owner Fixed Expense Deleted', `Removed ${found.type} (${found.detail}) — Rs. ${(Number(found.amount) || 0).toLocaleString()}`);
       saveState(true);
+      syncOfflineQueueNow(true, true);
       renderOwnerDashboard();
     }
 
