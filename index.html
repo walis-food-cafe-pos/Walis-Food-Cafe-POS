@@ -295,6 +295,43 @@
             <div id="editing-bill-banner" class="hidden mb-2.5 p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-xs flex flex-wrap items-center justify-between gap-2"></div>
             <div id="customer-previous-bills-history" class="hidden mb-2.5 p-2.5 rounded-2xl bg-sky-50/80 border border-sky-200 space-y-1.5"></div>
 
+            <!-- Previous Bills Dropdown & History Section -->
+            <div class="mb-3 p-3 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-2">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <span class="text-xs font-extrabold text-zinc-900">🧾 Previous Bills Selector &amp; History</span>
+                <span id="pos-prev-bills-count-badge" class="px-2 py-0.5 rounded-lg bg-zinc-900 text-amber-400 text-[10px] font-extrabold">0 Bills</span>
+              </div>
+              <div class="flex flex-col sm:flex-row gap-2">
+                <select id="pos-previous-bills-dropdown" onchange="onPosPreviousBillDropdownChange(this.value)"
+                  class="flex-1 px-2.5 py-2 rounded-xl border border-zinc-300 bg-white text-xs font-extrabold text-zinc-900">
+                  <option value="">▾ Select Previous Bill from Dropdown...</option>
+                </select>
+                <input type="text" id="pos-prev-bills-search" oninput="renderPosPreviousBillsDropdownAndList()"
+                  placeholder="Search bill #, name, phone..."
+                  class="sm:w-44 px-2.5 py-2 rounded-xl border border-zinc-300 bg-white text-xs font-bold text-zinc-900" />
+              </div>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <button type="button" onclick="reprintSelectedPosDropdownBill()" class="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-amber-400 text-[11px] font-extrabold">🖨️ Reprint</button>
+                <button type="button" onclick="editSelectedPosDropdownBill()" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 text-[11px] font-extrabold">✏️ Edit Bill</button>
+                <button type="button" onclick="deleteSelectedPosDropdownBill()" class="px-2.5 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 text-[11px] font-extrabold">🗑️ Delete</button>
+              </div>
+              <div id="pos-selected-bill-preview" class="hidden p-2.5 rounded-xl bg-white border border-amber-300 space-y-1"></div>
+              <div class="overflow-x-auto max-h-40 overflow-y-auto border border-zinc-200 bg-white rounded-xl">
+                <table class="w-full text-xs">
+                  <thead class="bg-zinc-100 sticky top-0 text-[10px] uppercase text-zinc-600">
+                    <tr>
+                      <th class="py-1.5 px-2.5 text-left">Bill #</th>
+                      <th class="py-1.5 px-2.5 text-left">Time / Shift</th>
+                      <th class="py-1.5 px-2.5 text-left">Customer &amp; Items</th>
+                      <th class="py-1.5 px-2.5 text-center">Payment</th>
+                      <th class="py-1.5 px-2.5 text-right">Total &amp; Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="pos-previous-bills-tbody" class="divide-y divide-zinc-100"></tbody>
+                </table>
+              </div>
+            </div>
+
             <div id="pos-cart-list" class="space-y-2 max-h-[34vh] overflow-y-auto pr-1"></div>
           </div>
 
@@ -338,196 +375,159 @@
                   <input type="number" id="pending-amount-input" min="0" oninput="updateSplitPaymentSummary()" placeholder="0" class="w-full px-2 py-1.5 rounded-xl border border-rose-300 bg-white text-xs sm:text-sm font-extrabold" />
                 </div>
               </div>
+              <div id="split-payment-exact-breakdown" class="hidden px-2.5 py-1.5 rounded-xl bg-white border border-zinc-200 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold"></div>
               <div class="flex items-center justify-between text-[11px] pt-0.5">
-            <span class="text-zinc-500">Mode: <strong id="detected-pay-mode" class="text-zinc-800">Cash</strong></span>
-            <span id="split-balance-status" class="font-extrabold text-zinc-600">Enter Cash / Account / Pending</span>
-          </div>
-          <div id="split-payment-exact-breakdown" class="hidden pt-1.5 border-t border-zinc-200/80 flex flex-wrap items-center justify-between gap-1 text-[11px] font-extrabold bg-amber-50/90 px-2 py-1.5 rounded-xl border border-amber-200"></div>
-        </div>
-
-        <div class="grid grid-cols-12 gap-2">
-              <button type="button" onclick="completeOrder()" class="col-span-12 py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs sm:text-sm shadow-md">
-                ✅ Save, Print &amp; Deduct Stock
-              </button>
+                <span class="text-zinc-500">Mode: <strong id="detected-pay-mode" class="text-zinc-800">Cash</strong></span>
+                <span id="split-balance-status" class="font-extrabold text-zinc-600">Enter Cash / Account / Pending</span>
+              </div>
             </div>
-          </div>
-        </div>
-      </div>
 
-      <!-- Counter Boy Previous Bills Dropdown & Quick Table -->
-      <div class="bg-white rounded-2xl shadow-sm border border-zinc-200 p-3.5 sm:p-5 space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 class="text-sm sm:text-base font-extrabold text-zinc-900">📋 Previous Bills Dropdown &amp; Quick Search (Counter Boy)</h3>
-            <p class="text-xs text-zinc-500">Dropdown se koi bhi purana bill chunein ya search karein — Reprint, Edit, ya Delete yahin se karein</p>
+            <button type="button" onclick="completeOrder()"
+              class="w-full py-3.5 px-4 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-extrabold text-sm sm:text-base shadow-md transition">
+              🧾 Save, Print &amp; Deduct Stock
+            </button>
           </div>
-          <span id="pos-prev-bills-count-badge" class="px-2.5 py-1 rounded-xl bg-amber-100 text-amber-950 text-xs font-extrabold">0 Bills</span>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-zinc-50 p-2.5 rounded-2xl border border-zinc-200">
-          <div class="sm:col-span-5">
-            <label for="pos-previous-bills-dropdown" class="sr-only">Select Previous Bill</label>
-            <select id="pos-previous-bills-dropdown" onchange="onPosPreviousBillDropdownChange(this.value)"
-              class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs sm:text-sm font-extrabold text-zinc-900">
-              <option value="">▾ Select Previous Bill from Dropdown...</option>
-            </select>
-          </div>
-          <div class="sm:col-span-3">
-            <input type="text" id="pos-prev-bills-search" oninput="renderPosPreviousBillsDropdownAndList()"
-              placeholder="Search Bill #, Name, Phone..."
-              class="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white text-xs sm:text-sm font-bold text-zinc-900" />
-          </div>
-          <div class="sm:col-span-4 flex items-center gap-1.5 flex-wrap justify-end">
-            <button type="button" onclick="reprintSelectedPosDropdownBill()"
-              class="px-2.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-amber-400 text-xs font-extrabold">🖨️ Reprint</button>
-            <button type="button" onclick="editSelectedPosDropdownBill()"
-              class="px-2.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-extrabold">✏️ Edit Bill</button>
-            <button type="button" onclick="deleteSelectedPosDropdownBill()"
-              class="px-2.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold">🗑️ Delete</button>
-          </div>
-        </div>
-
-        <div id="pos-selected-bill-preview" class="hidden p-3 rounded-xl bg-amber-50/70 border border-amber-200 text-xs space-y-1"></div>
-
-        <div class="overflow-x-auto max-h-64 overflow-y-auto border border-zinc-100 rounded-xl">
-          <table class="w-full text-xs sm:text-sm">
-            <thead class="bg-zinc-100 sticky top-0 text-zinc-600 text-[11px] uppercase">
-              <tr>
-                <th class="py-2 px-3 text-left">Bill #</th>
-                <th class="py-2 px-3 text-left">Date / Shift</th>
-                <th class="py-2 px-3 text-left">Customer &amp; Items</th>
-                <th class="py-2 px-3 text-center">Type / Pay</th>
-                <th class="py-2 px-3 text-right">Total &amp; Actions</th>
-              </tr>
-            </thead>
-            <tbody id="pos-previous-bills-tbody" class="divide-y divide-zinc-100"></tbody>
-          </table>
         </div>
       </div>
     </section>
 
-    <!-- TAB 2: DAILY CASH & EXPENSES -->
+    <!-- TAB 2: DAILY CASH, SHIFT HANDOVER & EXPENSES -->
     <section id="tab-cash" class="tab-section hidden space-y-5">
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div class="lg:col-span-6 space-y-5">
-          <div class="bg-white rounded-2xl shadow-sm border border-zinc-200 p-4 sm:p-5 space-y-4">
-            <div class="flex items-center justify-between gap-2">
-              <div>
-                <h2 class="text-base sm:text-lg font-extrabold text-zinc-900">Daily Counter Cash &amp; Shift Handover</h2>
-                <p class="text-xs text-zinc-500">Previous Counter Cash + Shift Cash Sale - Expenses - Owner Handover (5000, 1000, 500)</p>
-              </div>
-              <input type="date" id="cash-tab-date" onchange="renderCashTab()" class="px-3 py-1.5 rounded-xl border border-zinc-300 text-xs font-bold" />
+        <div class="lg:col-span-6 bg-white rounded-2xl shadow-sm border border-zinc-200 p-4 sm:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-zinc-100">
+            <div>
+              <h2 class="text-base sm:text-lg font-extrabold text-zinc-900">💵 Shift Cash &amp; Daily Expenses</h2>
+              <p class="text-xs text-zinc-500">Shift cash sale, previous cash, cash expenses aur expected remaining cash</p>
             </div>
-
-            <!-- Current Shift Cash Sale Card (Hideable for Privacy) -->
-            <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 flex items-center justify-between gap-2">
-              <div>
-                <span class="text-xs font-extrabold text-emerald-950 block">🕒 Current Shift Cash Sale (<span id="counter-shift-window-label">11:00 AM – 01:30 AM</span>)</span>
-                <span class="text-[11px] text-emerald-800">Bill banate waqt privacy ke liye hide kar sakte hain</span>
-              </div>
-              <div class="flex items-center gap-2">
-                <span id="counter-shift-cash-sale-total" class="text-lg sm:text-xl font-extrabold text-emerald-700">Rs. 0</span>
-                <button type="button" id="toggle-counter-cash-privacy-btn" onclick="toggleCounterCashPrivacy()"
-                  class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-emerald-100 border border-emerald-300 text-emerald-950 text-xs font-extrabold shadow-2xs">
-                  🙈 Hide
-                </button>
-              </div>
-            </div>
-
-            <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <label class="text-xs font-extrabold text-amber-900 block">1. Previous Day / Shift Counter Cash (Rs.)</label>
-                <span id="prev-cash-lock-hint" class="text-[11px] text-amber-700">Pichli shift ke remaining counter cash notes (100, 50, 20, 10)</span>
-              </div>
-              <input type="number" id="prev-day-cash-input" oninput="savePrevDayCash()" placeholder="0" class="w-full sm:w-36 px-3 py-2 rounded-xl border border-amber-300 bg-white font-extrabold text-right disabled:bg-zinc-100 disabled:text-zinc-500 disabled:cursor-not-allowed" />
-            </div>
-
-            <!-- Live Calculation Breakdown -->
-            <div class="space-y-2 text-sm bg-zinc-50 p-4 rounded-2xl border border-zinc-200">
-              <div class="flex justify-between"><span>(+) Previous Day / Shift Counter Cash:</span><strong id="calc-prev-cash">Rs. 0</strong></div>
-              <div class="flex justify-between"><span>(+) Present Shift Cash Sales:</span><strong id="calc-today-cash-sales" class="text-emerald-700">Rs. 0</strong></div>
-              <div class="flex justify-between border-t border-zinc-200 pt-1.5"><span>(=) Total Available Cash at Counter:</span><strong id="calc-total-available-cash" class="text-zinc-900">Rs. 0</strong></div>
-              <div class="flex justify-between"><span>(-) Today's Cash Expenses &amp; Cash Purchases:</span><strong id="calc-today-cash-exp" class="text-rose-600">Rs. 0</strong></div>
-              <div class="flex justify-between"><span>(-) Cash Handed Over to Owner (5000, 1000, 500 Notes):</span><strong id="calc-owner-handover-cash" class="text-amber-800">Rs. 0</strong></div>
-              <div class="pt-2 border-t border-zinc-300 flex justify-between text-base font-extrabold"><span>Remaining Daily Counter Cash (100, 50, 20, 10):</span><span id="calc-expected-cash" class="text-emerald-700">Rs. 0</span></div>
+            <div class="flex items-center gap-2">
+              <input type="date" id="cash-tab-date" onchange="renderCashTab()"
+                class="px-3 py-1.5 rounded-xl border border-zinc-300 text-xs font-extrabold bg-zinc-50" />
+              <button type="button" id="toggle-counter-cash-privacy-btn" onclick="toggleCounterCashPrivacy()"
+                class="px-2.5 py-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-xs font-extrabold">
+                🙈 Hide
+              </button>
             </div>
           </div>
 
-          <div class="bg-white rounded-2xl shadow-sm border border-zinc-200 p-4 sm:p-5 space-y-3">
-            <h3 class="text-base font-extrabold text-zinc-900">Daily Cafe Expenses</h3>
-            <form onsubmit="addExpense(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-2">
-              <input type="text" id="exp-desc" required placeholder="Expense detail (e.g. Sabzi, Gas, Ice)" class="sm:col-span-5 px-3 py-2 rounded-xl border border-zinc-300 text-xs sm:text-sm" />
-              <input type="number" id="exp-amount" required min="1" placeholder="Amount (Rs.)" class="sm:col-span-3 px-3 py-2 rounded-xl border border-zinc-300 text-xs sm:text-sm font-bold" />
-              <select id="exp-source" class="sm:col-span-2 px-2 py-2 rounded-xl border border-zinc-300 text-xs font-bold bg-white">
-                <option value="Cash">Cash</option>
-                <option value="Account">Account</option>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="p-3.5 rounded-2xl bg-zinc-900 text-white space-y-1">
+              <span class="text-[11px] font-bold text-amber-400 block">Shift Cash Sales</span>
+              <div id="counter-shift-cash-sale-total" class="text-xl font-extrabold text-emerald-400">Rs. 0</div>
+              <span class="text-[10px] text-zinc-400 block">Selected shift cash bills + adjustments</span>
+            </div>
+
+            <div class="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-1.5">
+              <div class="flex items-center justify-between gap-1">
+                <label for="prev-day-cash-input" class="text-[11px] font-extrabold text-amber-950">Previous Shift Cash (Rs.)</label>
+                <span id="notes-shift-lock-badge" class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">Active</span>
+              </div>
+              <input type="number" id="prev-day-cash-input" min="0" onchange="savePrevDayCash()"
+                class="w-full px-2.5 py-1.5 rounded-xl border border-amber-300 bg-white text-sm font-extrabold text-zinc-900" />
+              <p id="prev-cash-lock-hint" class="text-[10px] text-amber-900"></p>
+            </div>
+          </div>
+
+          <div class="p-3.5 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-1.5 text-xs">
+            <div class="flex justify-between">
+              <span class="text-zinc-600 font-semibold">Previous Cash:</span>
+              <strong id="calc-prev-cash" class="text-zinc-900">Rs. 0</strong>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-zinc-600 font-semibold">(+) Shift Cash Sales:</span>
+              <strong id="calc-today-cash-sales" class="text-emerald-700">Rs. 0</strong>
+            </div>
+            <div class="flex justify-between pt-1 border-t border-zinc-200 font-extrabold">
+              <span class="text-zinc-800">Total Available Cash:</span>
+              <strong id="calc-total-available-cash" class="text-zinc-950">Rs. 0</strong>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-zinc-600 font-semibold">(-) Cash Expenses &amp; Cash Stock:</span>
+              <strong id="calc-today-cash-exp" class="text-rose-600">Rs. 0</strong>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-zinc-600 font-semibold">(-) Cash Given to Owner (5000/1000/500):</span>
+              <strong id="calc-owner-handover-cash" class="text-amber-700">Rs. 0</strong>
+            </div>
+            <div class="flex justify-between pt-1.5 border-t border-zinc-300 text-sm font-extrabold">
+              <span class="text-zinc-950">Expected Remaining Counter Cash:</span>
+              <strong id="calc-expected-cash" class="text-emerald-700">Rs. 0</strong>
+            </div>
+          </div>
+
+          <form onsubmit="addExpense(event)" class="p-3.5 rounded-2xl bg-rose-50/50 border border-rose-200 space-y-2.5">
+            <h3 class="text-xs sm:text-sm font-extrabold text-rose-950">➕ Add Counter Expense</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+              <input type="text" id="exp-desc" required placeholder="Expense detail (e.g. Gas, Cleaning, Ice)"
+                class="sm:col-span-5 px-3 py-2 rounded-xl border border-zinc-300 bg-white text-xs font-bold" />
+              <input type="number" id="exp-amount" required min="1" placeholder="Amount (Rs.)"
+                class="sm:col-span-4 px-3 py-2 rounded-xl border border-zinc-300 bg-white text-xs font-extrabold" />
+              <select id="exp-source" class="sm:col-span-3 px-2.5 py-2 rounded-xl border border-zinc-300 bg-white text-xs font-extrabold">
+                <option value="Cash">💵 Cash</option>
+                <option value="Account">📱 Account</option>
               </select>
-              <button type="submit" class="sm:col-span-2 py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs sm:text-sm">+ Add</button>
-            </form>
-            <div id="daily-expenses-list" class="divide-y divide-zinc-100 max-h-56 overflow-y-auto"></div>
-          </div>
+            </div>
+            <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs shadow">
+              + Save Counter Expense
+            </button>
+          </form>
+
+          <div id="daily-expenses-list" class="divide-y divide-zinc-100 max-h-52 overflow-y-auto border border-zinc-100 rounded-xl px-3"></div>
         </div>
 
-        <!-- Right Side: Owner Handover Notes (5000, 1000, 500) + Remaining Counter Cash Notes (100, 50, 20, 10) -->
-        <div class="lg:col-span-6 space-y-5">
-          <!-- Section A: Cash Handed Over to Owner (5000, 1000, 500 Notes) -->
-          <div class="bg-white rounded-2xl shadow-sm border border-amber-300 p-4 sm:p-5 space-y-3">
-            <div class="flex items-center justify-between gap-2">
-              <div>
-                <h2 class="text-base font-extrabold text-amber-950">💼 Cash Handed Over to Owner (5000, 1000, 500 Notes)</h2>
-                <p class="text-xs text-zinc-500">Counter boy ne jitna cash Owner ke hawalay kiya — yeh counter cash se minus hoga</p>
-              </div>
-              <span id="notes-shift-lock-badge" class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-extrabold">Active Shift Editable</span>
+        <div class="lg:col-span-6 bg-white rounded-2xl shadow-sm border border-zinc-200 p-4 sm:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-zinc-100">
+            <div>
+              <h2 class="text-base sm:text-lg font-extrabold text-zinc-900">🧮 Owner Handover &amp; Closing Notes</h2>
+              <p class="text-xs text-zinc-500">Owner ko diye jane wale notes aur counter ke baqi closing notes</p>
+            </div>
+            <button type="button" id="carry-forward-cash-btn" onclick="carryForwardClosingCash()"
+              class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-extrabold shadow-2xs">
+              📌 Carry Forward to Next Shift
+            </button>
+          </div>
+
+          <div class="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-2">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs sm:text-sm font-extrabold text-amber-950">💼 Cash Given to Owner (Rs. 5000, 1000, 500)</h3>
+              <span id="owner-handover-grand-total" class="text-sm font-extrabold text-amber-950">Rs. 0</span>
             </div>
             <div class="overflow-x-auto">
-              <table class="w-full text-sm">
+              <table class="w-full text-xs">
                 <thead>
-                  <tr class="border-b border-zinc-200 text-zinc-500 text-xs uppercase">
-                    <th class="py-2 text-left">Owner Handover Note</th>
-                    <th class="py-2 text-center">Notes Count</th>
-                    <th class="py-2 text-right">Amount Given to Owner</th>
+                  <tr class="text-amber-900 border-b border-amber-200">
+                    <th class="py-1.5 text-left">Denomination</th>
+                    <th class="py-1.5 text-center">Notes Count</th>
+                    <th class="py-1.5 text-right">Subtotal</th>
                   </tr>
                 </thead>
-                <tbody id="owner-handover-notes-tbody" class="divide-y divide-zinc-100"></tbody>
+                <tbody id="owner-handover-notes-tbody" class="divide-y divide-amber-100"></tbody>
               </table>
-            </div>
-            <div class="bg-amber-950 text-white px-4 py-3 rounded-2xl flex justify-between items-center">
-              <span class="text-xs sm:text-sm font-bold text-amber-200">Total Cash Given to Owner:</span>
-              <span id="owner-handover-grand-total" class="text-lg sm:text-xl font-extrabold text-amber-400">Rs. 0</span>
             </div>
           </div>
 
-          <!-- Section B: Remaining Daily Counter Cash Notes (100, 50, 20, 10 & Coins) -->
-          <div class="bg-white rounded-2xl shadow-sm border border-emerald-300 p-4 sm:p-5 space-y-3">
-            <div>
-              <h2 class="text-base font-extrabold text-emerald-950">💵 Remaining Counter Cash Notes (100, 50, 20, 10)</h2>
-              <p class="text-xs text-zinc-500">Bacha hua chhota cash jo daily counter cash ke tor par drawer mein rahega</p>
+          <div class="p-3.5 rounded-2xl bg-emerald-50/60 border border-emerald-200 space-y-2">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs sm:text-sm font-extrabold text-emerald-950">🪙 Closing Counter Cash Notes (Rs. 100, 50, 20, 10, 1)</h3>
+              <span id="notes-grand-total" class="text-sm font-extrabold text-emerald-950">Rs. 0</span>
             </div>
             <div class="overflow-x-auto">
-              <table class="w-full text-sm">
+              <table class="w-full text-xs">
                 <thead>
-                  <tr class="border-b border-zinc-200 text-zinc-500 text-xs uppercase">
-                    <th class="py-2 text-left">Counter Cash Note</th>
-                    <th class="py-2 text-center">Notes Count</th>
-                    <th class="py-2 text-right">Total Amount</th>
+                  <tr class="text-emerald-900 border-b border-emerald-200">
+                    <th class="py-1.5 text-left">Denomination</th>
+                    <th class="py-1.5 text-center">Notes Count</th>
+                    <th class="py-1.5 text-right">Subtotal</th>
                   </tr>
                 </thead>
-                <tbody id="notes-table-body" class="divide-y divide-zinc-100"></tbody>
+                <tbody id="notes-table-body" class="divide-y divide-emerald-100"></tbody>
               </table>
             </div>
-            <div class="bg-zinc-900 text-white p-4 rounded-2xl space-y-2">
-              <div class="flex justify-between items-center">
-                <span class="text-xs sm:text-sm text-zinc-300">Closing Counter Cash (100, 50, 20, 10 Notes):</span>
-                <span id="notes-grand-total" class="text-xl sm:text-2xl font-extrabold text-amber-400">Rs. 0</span>
-              </div>
-              <div class="flex justify-between items-center text-xs pt-2 border-t border-zinc-800">
-                <span class="text-zinc-400">Difference vs Expected Remaining Counter Cash:</span>
-                <span id="notes-diff-badge" class="px-2.5 py-1 rounded-lg font-extrabold bg-emerald-500/20 text-emerald-300">Rs. 0 (Exact Match)</span>
-              </div>
-            </div>
-            <button type="button" id="carry-forward-cash-btn" onclick="carryForwardClosingCash()" class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow disabled:opacity-50 disabled:cursor-not-allowed">
-              📌 Add Remaining Counter Cash (100, 50, 20, 10) to Next Day Counter Cash
-            </button>
+          </div>
+
+          <div class="p-3.5 rounded-2xl bg-zinc-900 text-white flex items-center justify-between gap-2 text-xs">
+            <span class="font-extrabold text-zinc-300">Closing Counter Cash vs Expected Cash:</span>
+            <span id="notes-diff-badge" class="px-2.5 py-1 rounded-lg font-extrabold bg-emerald-500/20 text-emerald-300">Rs. 0 (Exact Match)</span>
           </div>
         </div>
       </div>
@@ -736,7 +736,7 @@
               <p class="text-xs text-zinc-400">Jab koi change ho tab turant push/merge hota hai — bina unnecessary downloading MBs waste kiye.</p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.7.0 LiveSync</span>
+              <span id="auto-upgrade-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold">⚡ v6.8.0 LiveSync</span>
               <button type="button" onclick="pullLatestFromCloudNow(false)" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">⬇️ Pull Latest Data</button>
               <button type="button" onclick="syncOfflineQueueNow(false, true)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">🔄 Push / Sync Now</button>
             </div>
@@ -4175,26 +4175,45 @@
       saveState(true);
     }
 
+    function resolveEffectiveRecipeForLine(line) {
+      if (!line) return [];
+      if (Array.isArray(line.customRecipe) && line.customRecipe.length > 0) {
+        return line.customRecipe;
+      }
+      const cleanName = String(line.name || '').toLowerCase().trim();
+      const menuDef = (appState.menu || []).find(m => m.id === line.menuId)
+        || (appState.menu || []).find(m => String(m.name || '').toLowerCase().trim() === cleanName);
+
+      if (menuDef && Array.isArray(menuDef.recipe) && menuDef.recipe.length > 0) {
+        const isGenericFallbackOnly =
+          menuDef.recipe.length === 1 &&
+          menuDef.recipe[0].ingId === 'ING_PACKAGING' &&
+          menuDef.recipe[0].parcelOnly;
+        if (!isGenericFallbackOnly) return menuDef.recipe;
+      }
+
+      if (Array.isArray(line.recipe) && line.recipe.length > 0) {
+        const isLineGenericOnly =
+          line.recipe.length === 1 &&
+          line.recipe[0].ingId === 'ING_PACKAGING' &&
+          line.recipe[0].parcelOnly;
+        if (!isLineGenericOnly) return line.recipe;
+      }
+
+      const inferred = getDefaultRecipeForItem({
+        name: line.name || menuDef?.name || '',
+        category: line.category || menuDef?.category || ''
+      });
+      if (Array.isArray(inferred) && inferred.length > 0) return inferred;
+      return (menuDef && Array.isArray(menuDef.recipe)) ? menuDef.recipe : (Array.isArray(line.recipe) ? line.recipe : []);
+    }
+
     function buildRecipeListForOrder(orderObj) {
       const list = [];
       const oType = orderObj.orderType || 'Service';
       (orderObj.items || []).forEach(line => {
         const lineQty = Number(line.qty) || 1;
-        const menuDef = (appState.menu || []).find(m => m.id === line.menuId)
-          || (appState.menu || []).find(m => String(m.name || '').toLowerCase().trim() === String(line.name || '').toLowerCase().trim());
-        let recArr = [];
-        if (Array.isArray(line.customRecipe) && line.customRecipe.length > 0) {
-          recArr = line.customRecipe;
-        } else if (menuDef && Array.isArray(menuDef.recipe) && menuDef.recipe.length > 0) {
-          recArr = menuDef.recipe;
-        } else if (Array.isArray(line.recipe) && line.recipe.length > 0) {
-          recArr = line.recipe;
-        } else {
-          recArr = getDefaultRecipeForItem({
-            name: line.name || menuDef?.name || '',
-            category: line.category || menuDef?.category || ''
-          });
-        }
+        const recArr = resolveEffectiveRecipeForLine(line);
         recArr.forEach(r => {
           if (r.parcelOnly && oType !== 'Parcel') return;
           const rawQty = (Number(r.qty) || 0) * lineQty;
@@ -4209,12 +4228,12 @@
       const nowTs = Date.now();
       ensureFridgeLinkedToInventory();
       buildRecipeListForOrder(orderObj).forEach(({ ingId, amt }) => {
+        const ingObj = (appState.ingredients || []).find(i => i.id === ingId);
+        const isDrink = isColdDrinkIngredient(ingObj) || String(ingId).startsWith('DRK_');
         if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
         appState.inventory[ingId].used = Number(((Number(appState.inventory[ingId].used) || 0) + amt).toFixed(4));
         appState.inventory[ingId].updatedAtMs = nowTs;
-
-        const ingObj = (appState.ingredients || []).find(i => i.id === ingId);
-        if (isColdDrinkIngredient(ingObj) || String(ingId).startsWith('DRK_')) {
+        if (isDrink) {
           if (!appState.fridgeInventory[ingId]) appState.fridgeInventory[ingId] = { added: 0, used: 0 };
           appState.fridgeInventory[ingId].used = Number(((Number(appState.fridgeInventory[ingId].used) || 0) + amt).toFixed(4));
           appState.fridgeInventory[ingId].updatedAtMs = nowTs;
@@ -4226,12 +4245,12 @@
       const nowTs = Date.now();
       ensureFridgeLinkedToInventory();
       buildRecipeListForOrder(orderObj).forEach(({ ingId, amt }) => {
+        const ingObj = (appState.ingredients || []).find(i => i.id === ingId);
+        const isDrink = isColdDrinkIngredient(ingObj) || String(ingId).startsWith('DRK_');
         if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
         appState.inventory[ingId].used = Number(Math.max(0, (Number(appState.inventory[ingId].used) || 0) - amt).toFixed(4));
         appState.inventory[ingId].updatedAtMs = nowTs;
-
-        const ingObj = (appState.ingredients || []).find(i => i.id === ingId);
-        if (isColdDrinkIngredient(ingObj) || String(ingId).startsWith('DRK_')) {
+        if (isDrink) {
           if (!appState.fridgeInventory[ingId]) appState.fridgeInventory[ingId] = { added: 0, used: 0 };
           appState.fridgeInventory[ingId].used = Number(Math.max(0, (Number(appState.fridgeInventory[ingId].used) || 0) - amt).toFixed(4));
           appState.fridgeInventory[ingId].updatedAtMs = nowTs;
@@ -4241,17 +4260,19 @@
 
     function reverseStockForOrder(orderObj) {
       const nowTs = Date.now();
+      ensureFridgeLinkedToInventory();
       buildRecipeListForOrder(orderObj).forEach(({ ingId, amt }) => {
-        if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
-        appState.inventory[ingId].used = Number(Math.max(0, (Number(appState.inventory[ingId].used) || 0) - amt).toFixed(4));
-        appState.inventory[ingId].updatedAtMs = nowTs;
-      });
-    }
-
-    function reverseStockForOrder(orderObj) {
-      buildRecipeListForOrder(orderObj).forEach(({ ingId, amt }) => {
-        if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
-        appState.inventory[ingId].used = Number(Math.max(0, (Number(appState.inventory[ingId].used) || 0) - amt).toFixed(4));
+        const ingObj = (appState.ingredients || []).find(i => i.id === ingId);
+        const isDrink = isColdDrinkIngredient(ingObj) || String(ingId).startsWith('DRK_');
+        if (isDrink) {
+          if (!appState.fridgeInventory[ingId]) appState.fridgeInventory[ingId] = { added: 0, used: 0 };
+          appState.fridgeInventory[ingId].used = Number(Math.max(0, (Number(appState.fridgeInventory[ingId].used) || 0) - amt).toFixed(4));
+          appState.fridgeInventory[ingId].updatedAtMs = nowTs;
+        } else {
+          if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
+          appState.inventory[ingId].used = Number(Math.max(0, (Number(appState.inventory[ingId].used) || 0) - amt).toFixed(4));
+          appState.inventory[ingId].updatedAtMs = nowTs;
+        }
       });
     }
 
@@ -5007,89 +5028,6 @@
       }
     }
 
-    function resolveEffectiveRecipeForLine(line) {
-      if (!line) return [];
-      if (Array.isArray(line.customRecipe) && line.customRecipe.length > 0) {
-        return line.customRecipe;
-      }
-      const cleanName = String(line.name || '').toLowerCase().trim();
-      const menuDef = (appState.menu || []).find(m => m.id === line.menuId)
-        || (appState.menu || []).find(m => String(m.name || '').toLowerCase().trim() === cleanName);
-
-      if (menuDef && Array.isArray(menuDef.recipe) && menuDef.recipe.length > 0) {
-        const isGenericFallbackOnly =
-          menuDef.recipe.length === 1 &&
-          menuDef.recipe[0].ingId === 'ING_PACKAGING' &&
-          menuDef.recipe[0].parcelOnly;
-        if (!isGenericFallbackOnly) return menuDef.recipe;
-      }
-
-      if (Array.isArray(line.recipe) && line.recipe.length > 0) {
-        const isLineGenericOnly =
-          line.recipe.length === 1 &&
-          line.recipe[0].ingId === 'ING_PACKAGING' &&
-          line.recipe[0].parcelOnly;
-        if (!isLineGenericOnly) return line.recipe;
-      }
-
-      const inferred = getDefaultRecipeForItem({
-        name: line.name || menuDef?.name || '',
-        category: line.category || menuDef?.category || ''
-      });
-      if (Array.isArray(inferred) && inferred.length > 0) return inferred;
-      return (menuDef && Array.isArray(menuDef.recipe)) ? menuDef.recipe : (Array.isArray(line.recipe) ? line.recipe : []);
-    }
-
-    function buildRecipeListForOrder(orderObj) {
-      const list = [];
-      const oType = orderObj.orderType || 'Service';
-      (orderObj.items || []).forEach(line => {
-        const lineQty = Number(line.qty) || 1;
-        const recArr = resolveEffectiveRecipeForLine(line);
-        recArr.forEach(r => {
-          if (r.parcelOnly && oType !== 'Parcel') return;
-          const rawQty = (Number(r.qty) || 0) * lineQty;
-          const amt = r.inGrams ? (rawQty / 1000) : rawQty;
-          if (r.ingId && amt > 0) list.push({ ingId: r.ingId, amt });
-        });
-      });
-      return list;
-    }
-
-    function deductStockForOrder(orderObj) {
-      const nowTs = Date.now();
-      ensureFridgeLinkedToInventory();
-      buildRecipeListForOrder(orderObj).forEach(({ ingId, amt }) => {
-        if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
-        appState.inventory[ingId].used = Number(((Number(appState.inventory[ingId].used) || 0) + amt).toFixed(4));
-        appState.inventory[ingId].updatedAtMs = nowTs;
-
-        const ingObj = (appState.ingredients || []).find(i => i.id === ingId);
-        if (isColdDrinkIngredient(ingObj) || String(ingId).startsWith('DRK_')) {
-          if (!appState.fridgeInventory[ingId]) appState.fridgeInventory[ingId] = { added: 0, used: 0 };
-          appState.fridgeInventory[ingId].used = Number(((Number(appState.fridgeInventory[ingId].used) || 0) + amt).toFixed(4));
-          appState.fridgeInventory[ingId].updatedAtMs = nowTs;
-        }
-      });
-    }
-
-    function reverseStockForOrder(orderObj) {
-      const nowTs = Date.now();
-      ensureFridgeLinkedToInventory();
-      buildRecipeListForOrder(orderObj).forEach(({ ingId, amt }) => {
-        if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
-        appState.inventory[ingId].used = Number(Math.max(0, (Number(appState.inventory[ingId].used) || 0) - amt).toFixed(4));
-        appState.inventory[ingId].updatedAtMs = nowTs;
-
-        const ingObj = (appState.ingredients || []).find(i => i.id === ingId);
-        if (isColdDrinkIngredient(ingObj) || String(ingId).startsWith('DRK_')) {
-          if (!appState.fridgeInventory[ingId]) appState.fridgeInventory[ingId] = { added: 0, used: 0 };
-          appState.fridgeInventory[ingId].used = Number(Math.max(0, (Number(appState.fridgeInventory[ingId].used) || 0) - amt).toFixed(4));
-          appState.fridgeInventory[ingId].updatedAtMs = nowTs;
-        }
-      });
-    }
-
     function recalculateAllInventoryFromOrders(showFeedback = false) {
       ensureFridgeLinkedToInventory();
       const deletedSet = new Set((appState.deletedOrderIds || []).map(String));
@@ -5097,10 +5035,10 @@
         o => o && o.status !== 'Cancelled' && !deletedSet.has(String(o.orderId || o.id || ''))
       );
 
-      const expectedUsedByIng = {};
+      const soldFromOrdersByIng = {};
       validOrders.forEach(orderObj => {
         buildRecipeListForOrder(orderObj).forEach(({ ingId, amt }) => {
-          expectedUsedByIng[ingId] = Number(((expectedUsedByIng[ingId] || 0) + amt).toFixed(4));
+          soldFromOrdersByIng[ingId] = Number(((soldFromOrdersByIng[ingId] || 0) + amt).toFixed(4));
         });
       });
 
@@ -5110,20 +5048,49 @@
       (appState.ingredients || []).forEach(ing => {
         if (!ing || !ing.id) return;
         if (!appState.inventory[ing.id]) appState.inventory[ing.id] = { added: 0, used: 0 };
-        const calcUsed = Number((expectedUsedByIng[ing.id] || 0).toFixed(4));
-        const curUsed = Number(appState.inventory[ing.id].used || 0);
-        if (Math.abs(calcUsed - curUsed) > 0.0001) {
-          appState.inventory[ing.id].used = calcUsed;
-          appState.inventory[ing.id].updatedAtMs = nowTs;
-          updatedCount += 1;
-        }
 
-        if (isColdDrinkIngredient(ing) || String(ing.id).startsWith('DRK_')) {
+        const isDrink = isColdDrinkIngredient(ing) || String(ing.id).startsWith('DRK_');
+        const orderSoldQty = Number((soldFromOrdersByIng[ing.id] || 0).toFixed(4));
+
+        if (isDrink) {
           if (!appState.fridgeInventory[ing.id]) appState.fridgeInventory[ing.id] = { added: 0, used: 0 };
+          const curFridgeAdded = Number(appState.fridgeInventory[ing.id].added || 0);
           const curFridgeUsed = Number(appState.fridgeInventory[ing.id].used || 0);
-          if (Math.abs(calcUsed - curFridgeUsed) > 0.0001) {
-            appState.fridgeInventory[ing.id].used = calcUsed;
+          const curMainAdded = Number(appState.inventory[ing.id].added || 0);
+          const curMainUsed = Number(appState.inventory[ing.id].used || 0);
+
+          // Fridge mein jo stock transfer/add hua hai usay main inventory mein wapis na dalein:
+          // Main inventory ka total deduction = orders se sale + fridge mein shift/added stock
+          const preservedFridgeShift = Math.max(0, Number((curMainUsed - orderSoldQty).toFixed(4)));
+          const effectiveFridgeShift = curFridgeAdded > 0
+            ? Math.max(preservedFridgeShift, curFridgeAdded)
+            : preservedFridgeShift;
+
+          // Agar main added se zyada shift ho gaya ho to main added bhi kamazkam utna rakhein taake negative na jaye
+          const minRequiredMainAdded = Number((orderSoldQty + effectiveFridgeShift).toFixed(4));
+          if (curMainAdded < minRequiredMainAdded && effectiveFridgeShift > 0) {
+            appState.inventory[ing.id].added = minRequiredMainAdded;
+            updatedCount += 1;
+          }
+
+          const nextMainUsed = Number((orderSoldQty + effectiveFridgeShift).toFixed(4));
+          if (Math.abs(nextMainUsed - curMainUsed) > 0.0001) {
+            appState.inventory[ing.id].used = nextMainUsed;
+            appState.inventory[ing.id].updatedAtMs = nowTs;
+            updatedCount += 1;
+          }
+
+          if (Math.abs(orderSoldQty - curFridgeUsed) > 0.0001) {
+            appState.fridgeInventory[ing.id].used = orderSoldQty;
             appState.fridgeInventory[ing.id].updatedAtMs = nowTs;
+            updatedCount += 1;
+          }
+        } else {
+          const curUsed = Number(appState.inventory[ing.id].used || 0);
+          if (Math.abs(orderSoldQty - curUsed) > 0.0001) {
+            appState.inventory[ing.id].used = orderSoldQty;
+            appState.inventory[ing.id].updatedAtMs = nowTs;
+            updatedCount += 1;
           }
         }
       });
@@ -5132,7 +5099,7 @@
         if (updatedCount > 0) {
           recordCounterChange(
             'Inventory Auto-Synced',
-            `Synced exact ingredient & cold drink usage from ${validOrders.length} saved order(s)`
+            `Synced ingredient & fridge sales from ${validOrders.length} saved order(s) without returning fridge stock to main inventory`
           );
           saveState(true);
         }
@@ -5141,8 +5108,8 @@
         if (showFeedback) {
           showToast(
             updatedCount > 0
-              ? `${validOrders.length} orders ke mutabiq ${updatedCount} stock items update ho gaye!`
-              : `Sab ${validOrders.length} orders ka stock pehle hi bilkul exact hai!`,
+              ? `${validOrders.length} orders ke mutabiq inventory & fridge sales update ho gaye (fridge stock main mein wapis nahi aaya)!`
+              : `Sab ${validOrders.length} orders ka stock & fridge sale pehle hi exact hai!`,
             '✅'
           );
         }
@@ -5270,8 +5237,24 @@
     /* =========================================================================
        TAB 3: INGREDIENT STOCK, PURCHASES & FRIDGE INVENTORY
        ========================================================================= */
+    function applyFridgeAddedDeltaToMainInventory(drinkId, deltaAdded, nowTs = Date.now()) {
+      const delta = Number(deltaAdded) || 0;
+      if (!drinkId || Math.abs(delta) < 0.0001) return;
+      if (!appState.inventory[drinkId]) appState.inventory[drinkId] = { added: 0, used: 0 };
+      const curUsed = Number(appState.inventory[drinkId].used) || 0;
+      appState.inventory[drinkId].used = Number(Math.max(0, curUsed + delta).toFixed(4));
+      appState.inventory[drinkId].updatedAtMs = nowTs;
+    }
+
     function renderStockTab() {
       ensureFridgeLinkedToInventory();
+      const roleHint = document.getElementById('main-stock-role-hint');
+      if (roleHint) {
+        roleHint.textContent = ownerUnlocked
+          ? 'Owner Mode: Main inventory aur fridge dono manage kar sakte hain.'
+          : 'Counter Mode: Main inventory edit locked hai — sirf Fridge Added (+) qty add/set karein (main stock se khud minus hoga).';
+      }
+
       const itemSel = document.getElementById('stock-item-select');
       if (itemSel) {
         const prevVal = itemSel.value;
@@ -5329,19 +5312,25 @@
               <td class="py-2 px-3 text-center font-bold text-rose-600">${formatStockAmount(used, ing.unit)}</td>
               <td class="py-2 px-3 text-center font-extrabold ${isLow ? 'text-rose-700' : 'text-zinc-900'}">${formatStockAmount(rem, ing.unit)}</td>
               <td class="py-2 px-3 text-center">
-                <input type="number" min="0" step="0.1" value="${minLvl || ''}" placeholder="0"
-                  onchange="updateIngredientMinLevel('${safeId}', this.value)"
-                  class="w-16 px-1.5 py-1 rounded-lg border border-zinc-300 text-center text-xs font-bold" />
+                ${ownerUnlocked
+                  ? `<input type="number" min="0" step="0.1" value="${minLvl || ''}" placeholder="0"
+                      onchange="updateIngredientMinLevel('${safeId}', this.value)"
+                      class="w-16 px-1.5 py-1 rounded-lg border border-zinc-300 text-center text-xs font-bold" />`
+                  : `<span class="text-xs font-bold text-zinc-600">${minLvl || 0}</span>`
+                }
               </td>
               <td class="py-2 px-3 text-right whitespace-nowrap">
-                <div class="inline-flex items-center gap-1">
-                  <button type="button" onclick="adjustIngredientStockManual('${safeId}', 'added', 1)" class="px-2 py-1 rounded bg-emerald-100 text-emerald-800 text-[11px] font-extrabold">+Add</button>
-                  <button type="button" onclick="adjustIngredientStockManual('${safeId}', 'added', -1)" class="px-2 py-1 rounded bg-amber-100 text-amber-900 text-[11px] font-extrabold">-Add</button>
-                  <button type="button" onclick="editIngredientStockValues('${safeId}')" class="px-2 py-1 rounded bg-sky-100 text-sky-900 text-[11px] font-extrabold">Edit</button>
-                  <button type="button" onclick="adjustIngredientStockManual('${safeId}', 'used', 1)" class="px-2 py-1 rounded bg-rose-100 text-rose-800 text-[11px] font-extrabold">+Used</button>
-                  <button type="button" onclick="adjustIngredientStockManual('${safeId}', 'used', -1)" class="px-2 py-1 rounded bg-zinc-100 text-zinc-800 text-[11px] font-extrabold">-Used</button>
-                  ${ownerUnlocked ? `<button type="button" onclick="ownerDeleteIngredient('${safeId}')" class="px-1.5 py-1 rounded bg-zinc-200 text-rose-700 text-[11px] font-extrabold">✕</button>` : ''}
-                </div>
+                ${ownerUnlocked
+                  ? `<div class="inline-flex items-center gap-1">
+                      <button type="button" onclick="adjustIngredientStockManual('${safeId}', 'added', 1)" class="px-2 py-1 rounded bg-emerald-100 text-emerald-800 text-[11px] font-extrabold">+Add</button>
+                      <button type="button" onclick="adjustIngredientStockManual('${safeId}', 'added', -1)" class="px-2 py-1 rounded bg-amber-100 text-amber-900 text-[11px] font-extrabold">-Add</button>
+                      <button type="button" onclick="editIngredientStockValues('${safeId}')" class="px-2 py-1 rounded bg-sky-100 text-sky-900 text-[11px] font-extrabold">Edit</button>
+                      <button type="button" onclick="adjustIngredientStockManual('${safeId}', 'used', 1)" class="px-2 py-1 rounded bg-rose-100 text-rose-800 text-[11px] font-extrabold">+Used</button>
+                      <button type="button" onclick="adjustIngredientStockManual('${safeId}', 'used', -1)" class="px-2 py-1 rounded bg-zinc-100 text-zinc-800 text-[11px] font-extrabold">-Used</button>
+                      <button type="button" onclick="ownerDeleteIngredient('${safeId}')" class="px-1.5 py-1 rounded bg-zinc-200 text-rose-700 text-[11px] font-extrabold">✕</button>
+                    </div>`
+                  : `<span class="px-2 py-1 rounded-lg bg-zinc-100 text-zinc-500 text-[11px] font-bold">🔒 Owner Only</span>`
+                }
               </td>
             </tr>
           `;
@@ -5371,17 +5360,17 @@
               <td class="py-2 px-3 text-center font-bold text-rose-600">${fUsed + liveCartUse}</td>
               <td class="py-2 px-3 text-center font-extrabold ${isLow ? 'text-rose-700' : 'text-sky-950'}">${inFridge}</td>
               <td class="py-2 px-3 text-center">
-                <input type="number" min="0" value="${fMin || ''}" placeholder="0"
-                  onchange="updateFridgeMinLevel('${safeId}', this.value)"
-                  class="w-14 px-1.5 py-1 rounded-lg border border-sky-300 text-center text-xs font-bold" />
+                ${ownerUnlocked
+                  ? `<input type="number" min="0" value="${fMin || ''}" placeholder="0"
+                      onchange="updateFridgeMinLevel('${safeId}', this.value)"
+                      class="w-14 px-1.5 py-1 rounded-lg border border-sky-300 text-center text-xs font-bold" />`
+                  : `<span class="text-xs font-bold text-zinc-600">${fMin || 0}</span>`
+                }
               </td>
               <td class="py-2 px-3 text-right whitespace-nowrap">
                 <div class="inline-flex items-center gap-1">
-                  <button type="button" onclick="adjustFridgeStockManual('${safeId}', 'added', 1)" class="px-2 py-0.5 rounded bg-sky-100 text-sky-900 text-[11px] font-extrabold">+Add</button>
-                  <button type="button" onclick="adjustFridgeStockManual('${safeId}', 'added', -1)" class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[11px] font-extrabold">-Add</button>
-                  <button type="button" onclick="editFridgeStockValues('${safeId}')" class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 text-[11px] font-extrabold">Edit</button>
-                  <button type="button" onclick="adjustFridgeStockManual('${safeId}', 'used', 1)" class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 text-[11px] font-extrabold">+Used</button>
-                  <button type="button" onclick="adjustFridgeStockManual('${safeId}', 'used', -1)" class="px-2 py-0.5 rounded bg-zinc-100 text-zinc-800 text-[11px] font-extrabold">-Used</button>
+                  <button type="button" onclick="adjustFridgeStockManual('${safeId}', 'added', 1)" class="px-2 py-0.5 rounded bg-sky-100 text-sky-900 text-[11px] font-extrabold">+1 Added</button>
+                  <button type="button" onclick="setFridgeAddedQuantity('${safeId}')" class="px-2 py-0.5 rounded bg-amber-100 text-amber-950 text-[11px] font-extrabold">Set Added</button>
                 </div>
               </td>
             </tr>
@@ -5433,6 +5422,11 @@
     }
 
     function updateIngredientMinLevel(ingId, val) {
+      if (!ownerUnlocked) {
+        showToast('Min stock level sirf Owner change kar sakta hai!', '🔒');
+        renderStockTab();
+        return;
+      }
       if (!appState.minStockLevels) appState.minStockLevels = {};
       appState.minStockLevels[ingId] = Math.max(0, Number(val) || 0);
       saveState(true);
@@ -5441,6 +5435,11 @@
     }
 
     function updateFridgeMinLevel(ingId, val) {
+      if (!ownerUnlocked) {
+        showToast('Fridge min level sirf Owner change kar sakta hai!', '🔒');
+        renderStockTab();
+        return;
+      }
       if (!appState.fridgeMinLevels) appState.fridgeMinLevels = {};
       appState.fridgeMinLevels[ingId] = Math.max(0, Number(val) || 0);
       saveState(true);
@@ -5449,6 +5448,10 @@
     }
 
     function adjustIngredientStockManual(ingId, field, delta) {
+      if (!ownerUnlocked) {
+        showToast('Counter boy main inventory edit nahi kar sakta!', '🔒');
+        return;
+      }
       if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
       const cur = Number(appState.inventory[ingId][field]) || 0;
       const nextVal = Number(Math.max(0, cur + delta).toFixed(4));
@@ -5463,6 +5466,10 @@
     }
 
     function editIngredientStockValues(ingId) {
+      if (!ownerUnlocked) {
+        showToast('Counter boy main inventory edit nahi kar sakta!', '🔒');
+        return;
+      }
       const ing = (appState.ingredients || []).find(i => i.id === ingId);
       if (!ing) return;
       if (!appState.inventory[ingId]) appState.inventory[ingId] = { added: 0, used: 0 };
@@ -5511,162 +5518,83 @@
       const qty = Math.max(1, parseInt(document.getElementById('fridge-transfer-qty')?.value || '0', 10) || 0);
       if (!drinkId || qty <= 0) return;
       ensureFridgeLinkedToInventory();
+      const nowTs = Date.now();
       if (!appState.fridgeInventory[drinkId]) appState.fridgeInventory[drinkId] = { added: 0, used: 0 };
-      appState.fridgeInventory[drinkId].added = (Number(appState.fridgeInventory[drinkId].added) || 0) + qty;
-      appState.fridgeInventory[drinkId].updatedAtMs = Date.now();
+      appState.fridgeInventory[drinkId].added = Number(((Number(appState.fridgeInventory[drinkId].added) || 0) + qty).toFixed(4));
+      appState.fridgeInventory[drinkId].updatedAtMs = nowTs;
+      applyFridgeAddedDeltaToMainInventory(drinkId, qty, nowTs);
       const drink = (appState.ingredients || []).find(i => i.id === drinkId);
-      recordCounterChange('Fridge Stock Added', `Put ${qty}x ${drink ? drink.name : drinkId} in Cold Drinks Fridge`);
+      recordCounterChange('Fridge Stock Added', `Added +${qty} to Fridge (${drink ? drink.name : drinkId}) & deducted ${qty} from Main Stock`);
       if (document.getElementById('fridge-transfer-qty')) document.getElementById('fridge-transfer-qty').value = '';
       saveState(true);
       renderStockTab();
-      showToast(`${qty}x ${drink ? drink.name : 'Drink'} fridge mein add ho gaya!`, '🧊');
+      checkAndRunScheduledLowStockAlert();
+      showToast(`${qty}x ${drink ? drink.name : 'Drink'} fridge mein add ho gaya & main stock se minus ho gaya!`, '🧊');
     }
 
     function counterAdjustFridgeFromMainInventory(delta) {
       const drinkId = document.getElementById('fridge-drink-select')?.value;
       if (!drinkId) return;
-      ensureFridgeLinkedToInventory();
-      if (!appState.fridgeInventory[drinkId]) appState.fridgeInventory[drinkId] = { added: 0, used: 0 };
-      appState.fridgeInventory[drinkId].added = Math.max(0, (Number(appState.fridgeInventory[drinkId].added) || 0) + delta);
-      appState.fridgeInventory[drinkId].updatedAtMs = Date.now();
-      const drink = (appState.ingredients || []).find(i => i.id === drinkId);
-      recordCounterChange('Fridge Quick Adjust', `${drink ? drink.name : drinkId}: Fridge ${delta > 0 ? '+1' : '-1'}`);
-      saveState(true);
-      renderStockTab();
+      adjustFridgeStockManual(drinkId, 'added', delta);
     }
 
     function adjustFridgeStockManual(drinkId, field, delta) {
+      if (field !== 'added') return;
       ensureFridgeLinkedToInventory();
       if (!appState.fridgeInventory[drinkId]) appState.fridgeInventory[drinkId] = { added: 0, used: 0 };
-      const cur = Number(appState.fridgeInventory[drinkId][field]) || 0;
-      const nextVal = Number(Math.max(0, cur + delta).toFixed(4));
-      appState.fridgeInventory[drinkId][field] = nextVal;
-      appState.fridgeInventory[drinkId].updatedAtMs = Date.now();
+      const curAdded = Number(appState.fridgeInventory[drinkId].added) || 0;
+      const nextAdded = Number(Math.max(0, curAdded + delta).toFixed(4));
+      const actualDelta = Number((nextAdded - curAdded).toFixed(4));
+      const nowTs = Date.now();
+      appState.fridgeInventory[drinkId].added = nextAdded;
+      appState.fridgeInventory[drinkId].updatedAtMs = nowTs;
+      applyFridgeAddedDeltaToMainInventory(drinkId, actualDelta, nowTs);
       const drink = (appState.ingredients || []).find(i => i.id === drinkId);
-      recordCounterChange('Fridge Stock Adjusted', `${drink ? drink.name : drinkId}: ${field} ${cur} → ${nextVal}`);
+      if (actualDelta !== 0) {
+        recordCounterChange(
+          'Fridge Added Adjusted',
+          `${drink ? drink.name : drinkId}: Fridge Added ${curAdded} → ${nextAdded} (Main Stock ${actualDelta > 0 ? '-' : '+'}${Math.abs(actualDelta)})`
+        );
+      }
       saveState(true);
       renderStockTab();
       checkAndRunScheduledLowStockAlert();
     }
 
-    function editFridgeStockValues(drinkId) {
+    function setFridgeAddedQuantity(drinkId) {
       ensureFridgeLinkedToInventory();
       const drink = (appState.ingredients || []).find(i => i.id === drinkId);
       if (!drink) return;
       if (!appState.fridgeInventory[drinkId]) appState.fridgeInventory[drinkId] = { added: 0, used: 0 };
       const curAdded = Number(appState.fridgeInventory[drinkId].added) || 0;
-      const curUsed = Number(appState.fridgeInventory[drinkId].used) || 0;
-
       const addedInput = prompt(
-        `Edit Fridge Added (+) Quantity for "${drink.name}"\nCurrent Fridge Added: ${curAdded}:`,
+        `Set Fridge Added (+) Quantity for "${drink.name}"\nCurrent Fridge Added: ${curAdded}\n(Main stock usi hisab se khud deduct/update hoga):`,
         String(curAdded)
       );
       if (addedInput === null) return;
       const nextAdded = Number(addedInput);
       if (Number.isNaN(nextAdded) || nextAdded < 0) {
-        showToast('Valid Fridge Added quantity likhein (0 ya us se zyada)!', '⚠️');
+        showToast('Valid Added quantity likhein (0 ya us se zyada)!', '⚠️');
         return;
       }
-
-      const usedInput = prompt(
-        `Edit Fridge Used/Sold (-) Quantity for "${drink.name}"\nCurrent Fridge Used/Sold: ${curUsed}:`,
-        String(curUsed)
-      );
-      if (usedInput === null) return;
-      const nextUsed = Number(usedInput);
-      if (Number.isNaN(nextUsed) || nextUsed < 0) {
-        showToast('Valid Fridge Used/Sold quantity likhein (0 ya us se zyada)!', '⚠️');
-        return;
-      }
-
-      appState.fridgeInventory[drinkId].added = Number(nextAdded.toFixed(4));
-      appState.fridgeInventory[drinkId].used = Number(nextUsed.toFixed(4));
-      appState.fridgeInventory[drinkId].updatedAtMs = Date.now();
+      const cleanNext = Number(nextAdded.toFixed(4));
+      const deltaAdded = Number((cleanNext - curAdded).toFixed(4));
+      const nowTs = Date.now();
+      appState.fridgeInventory[drinkId].added = cleanNext;
+      appState.fridgeInventory[drinkId].updatedAtMs = nowTs;
+      applyFridgeAddedDeltaToMainInventory(drinkId, deltaAdded, nowTs);
       recordCounterChange(
-        'Fridge Quantity Edited',
-        `${drink.name}: Fridge Added ${curAdded} → ${nextAdded}, Used/Sold ${curUsed} → ${nextUsed}`
+        'Fridge Added Set',
+        `${drink.name}: Fridge Added ${curAdded} → ${cleanNext} (Main Stock ${deltaAdded > 0 ? '-' : '+'}${Math.abs(deltaAdded)})`
       );
       saveState(true);
       renderStockTab();
       checkAndRunScheduledLowStockAlert();
-      showToast(`${drink.name} ki fridge quantity update ho gayi!`, '🧊');
+      showToast(`${drink.name} ki Fridge Added quantity ${cleanNext} set ho gayi!`, '🧊');
     }
 
-    function transferDrinksToFridge(e) {
-      e.preventDefault();
-      const drinkId = document.getElementById('fridge-drink-select')?.value;
-      const qty = Math.max(1, parseInt(document.getElementById('fridge-transfer-qty')?.value || '0', 10) || 0);
-      if (!drinkId || qty <= 0) return;
-      ensureFridgeLinkedToInventory();
-      if (!appState.fridgeInventory[drinkId]) appState.fridgeInventory[drinkId] = { added: 0, used: 0 };
-      appState.fridgeInventory[drinkId].added = (Number(appState.fridgeInventory[drinkId].added) || 0) + qty;
-      appState.fridgeInventory[drinkId].updatedAtMs = Date.now();
-      const drink = (appState.ingredients || []).find(i => i.id === drinkId);
-      recordCounterChange('Fridge Stock Added', `Put ${qty}x ${drink ? drink.name : drinkId} in Cold Drinks Fridge`);
-      if (document.getElementById('fridge-transfer-qty')) document.getElementById('fridge-transfer-qty').value = '';
-      saveState(true);
-      renderStockTab();
-      showToast(`${qty}x ${drink ? drink.name : 'Drink'} fridge mein add ho gaya!`, '🧊');
-    }
-
-    function counterAdjustFridgeFromMainInventory(delta) {
-      const drinkId = document.getElementById('fridge-drink-select')?.value;
-      if (!drinkId) return;
-      ensureFridgeLinkedToInventory();
-      if (!appState.fridgeInventory[drinkId]) appState.fridgeInventory[drinkId] = { added: 0, used: 0 };
-      appState.fridgeInventory[drinkId].added = Math.max(0, (Number(appState.fridgeInventory[drinkId].added) || 0) + delta);
-      appState.fridgeInventory[drinkId].updatedAtMs = Date.now();
-      const drink = (appState.ingredients || []).find(i => i.id === drinkId);
-      recordCounterChange('Fridge Quick Adjust', `${drink ? drink.name : drinkId}: Fridge ${delta > 0 ? '+1' : '-1'}`);
-      saveState(true);
-      renderStockTab();
-    }
-
-    function adjustFridgeStockManual(drinkId, field, delta) {
-      ensureFridgeLinkedToInventory();
-      if (!appState.fridgeInventory[drinkId]) appState.fridgeInventory[drinkId] = { added: 0, used: 0 };
-      appState.fridgeInventory[drinkId][field] = Math.max(0, (Number(appState.fridgeInventory[drinkId][field]) || 0) + delta);
-      appState.fridgeInventory[drinkId].updatedAtMs = Date.now();
-      saveState(true);
-      renderStockTab();
-      checkAndRunScheduledLowStockAlert();
-    }
-
-    function transferDrinksToFridge(e) {
-      e.preventDefault();
-      const drinkId = document.getElementById('fridge-drink-select')?.value;
-      const qty = Math.max(1, parseInt(document.getElementById('fridge-transfer-qty')?.value || '0', 10) || 0);
-      if (!drinkId || qty <= 0) return;
-      ensureFridgeLinkedToInventory();
-      if (!appState.fridgeInventory[drinkId]) appState.fridgeInventory[drinkId] = { added: 0, used: 0 };
-      appState.fridgeInventory[drinkId].added = (Number(appState.fridgeInventory[drinkId].added) || 0) + qty;
-      const drink = (appState.ingredients || []).find(i => i.id === drinkId);
-      recordCounterChange('Fridge Stock Added', `Put ${qty}x ${drink ? drink.name : drinkId} in Cold Drinks Fridge`);
-      if (document.getElementById('fridge-transfer-qty')) document.getElementById('fridge-transfer-qty').value = '';
-      saveState(true);
-      renderStockTab();
-      showToast(`${qty}x ${drink ? drink.name : 'Drink'} fridge mein add ho gaya!`, '🧊');
-    }
-
-    function counterAdjustFridgeFromMainInventory(delta) {
-      const drinkId = document.getElementById('fridge-drink-select')?.value;
-      if (!drinkId) return;
-      ensureFridgeLinkedToInventory();
-      if (!appState.fridgeInventory[drinkId]) appState.fridgeInventory[drinkId] = { added: 0, used: 0 };
-      appState.fridgeInventory[drinkId].added = Math.max(0, (Number(appState.fridgeInventory[drinkId].added) || 0) + delta);
-      const drink = (appState.ingredients || []).find(i => i.id === drinkId);
-      recordCounterChange('Fridge Quick Adjust', `${drink ? drink.name : drinkId}: Fridge ${delta > 0 ? '+1' : '-1'}`);
-      saveState(true);
-      renderStockTab();
-    }
-
-    function adjustFridgeStockManual(drinkId, field, delta) {
-      ensureFridgeLinkedToInventory();
-      if (!appState.fridgeInventory[drinkId]) appState.fridgeInventory[drinkId] = { added: 0, used: 0 };
-      appState.fridgeInventory[drinkId][field] = Math.max(0, (Number(appState.fridgeInventory[drinkId][field]) || 0) + delta);
-      saveState(true);
-      renderStockTab();
-      checkAndRunScheduledLowStockAlert();
+    function editFridgeStockValues(drinkId) {
+      setFridgeAddedQuantity(drinkId);
     }
 
     /* =========================================================================
