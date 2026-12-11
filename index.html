@@ -430,7 +430,7 @@
 
           <div class="p-3.5 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-1.5 text-xs">
             <div class="flex justify-between">
-              <span class="text-zinc-600 font-semibold">Previous Cash:</span>
+              <span class="text-zinc-600 font-semibold">Previous Shift Cash:</span>
               <strong id="calc-prev-cash" class="text-zinc-900">Rs. 0</strong>
             </div>
             <div class="flex justify-between">
@@ -438,11 +438,11 @@
               <strong id="calc-today-cash-sales" class="text-emerald-700">Rs. 0</strong>
             </div>
             <div class="flex justify-between pt-1 border-t border-zinc-200 font-extrabold">
-              <span class="text-zinc-800">Total Available Cash:</span>
+              <span class="text-zinc-800">Total Cash in Counter (Prev + Cash Sale):</span>
               <strong id="calc-total-available-cash" class="text-zinc-950">Rs. 0</strong>
             </div>
             <div class="flex justify-between">
-              <span class="text-zinc-600 font-semibold">(-) Cash Expenses &amp; Cash Stock:</span>
+              <span class="text-zinc-600 font-semibold">(-) Cash Expenses of That Shift:</span>
               <strong id="calc-today-cash-exp" class="text-rose-600">Rs. 0</strong>
             </div>
             <div class="flex justify-between">
@@ -450,7 +450,7 @@
               <strong id="calc-owner-handover-cash" class="text-amber-700">Rs. 0</strong>
             </div>
             <div class="flex justify-between pt-1.5 border-t border-zinc-300 text-sm font-extrabold">
-              <span class="text-zinc-950">Expected Remaining Counter Cash:</span>
+              <span class="text-zinc-950">Total Remaining Counter Cash:</span>
               <strong id="calc-expected-cash" class="text-emerald-700">Rs. 0</strong>
             </div>
           </div>
@@ -1000,20 +1000,22 @@
         <div class="bg-white rounded-2xl p-4 sm:p-5 border border-amber-200 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 class="text-base font-extrabold text-zinc-900">🕒 Every Shift Daily Total Sale History (11:00 AM – 01:30 AM)</h3>
-              <p class="text-xs text-zinc-500">Har shift ki cash sale, account sale, pending sale aur shift total sale</p>
+              <h3 class="text-base font-extrabold text-zinc-900">🕒 Every Shift Daily Total Sale &amp; Cash Handover History (11:00 AM – 01:30 AM)</h3>
+              <p class="text-xs text-zinc-500">Har shift ka Previous Cash + Cash Sale = Total Cash in Counter − Cash Expenses − Cash Given to Owner = Remaining Counter Cash</p>
             </div>
             <span id="owner-shift-history-count" class="px-2.5 py-1 rounded-xl bg-amber-100 text-amber-950 text-xs font-extrabold">0 Shifts</span>
           </div>
-          <div class="overflow-x-auto max-h-[34vh] overflow-y-auto border border-zinc-100 rounded-xl">
-            <table class="w-full text-sm">
-              <thead class="bg-zinc-100 sticky top-0 text-xs uppercase">
+          <div class="overflow-x-auto max-h-[42vh] overflow-y-auto border border-zinc-100 rounded-xl">
+            <table class="w-full text-xs sm:text-sm">
+              <thead class="bg-zinc-100 sticky top-0 text-[11px] uppercase">
                 <tr>
                   <th class="py-2 px-3 text-left">Shift Window</th>
-                  <th class="py-2 px-3 text-center">Bills</th>
-                  <th class="py-2 px-3 text-right">Cash Sale</th>
-                  <th class="py-2 px-3 text-right">Account Sale</th>
-                  <th class="py-2 px-3 text-right">Pending Sale</th>
+                  <th class="py-2 px-2 text-right">Prev Cash</th>
+                  <th class="py-2 px-2 text-right">Cash Sale</th>
+                  <th class="py-2 px-2 text-right">Total Counter</th>
+                  <th class="py-2 px-2 text-right">Cash Exp</th>
+                  <th class="py-2 px-2 text-right">Given to Owner</th>
+                  <th class="py-2 px-2 text-right">Remaining Cash</th>
                   <th class="py-2 px-3 text-right">Shift Total Sale</th>
                 </tr>
               </thead>
@@ -4837,7 +4839,7 @@
         const carried = syncClosingNotesToNextShiftPrevCash(shiftKey, true);
         recordCounterChange(
           'Shift End Auto Carry-Forward',
-          `Shift ${shiftKey} ended: Closing Counter Cash Rs. ${carried.toLocaleString()} moved to Shift ${getNextShiftKeyFromDateStr(shiftKey)} Previous Cash & new shift closing notes reset to 0`
+          `Shift ${shiftKey} ended: Remaining Counter Cash Notes total Rs. ${carried.toLocaleString()} automatically moved to Shift ${getNextShiftKeyFromDateStr(shiftKey)} Previous Shift Cash & new shift closing notes reset to 0`
         );
         changed = true;
       }
@@ -4886,6 +4888,7 @@
       const dateStr = dateInput?.value || activeShiftInfo.shiftKey;
       const isCurrentActiveShift = dateStr === activeShiftInfo.shiftKey && !activeShiftInfo.isPreOpeningHold;
       const canCounterEditCash = ownerUnlocked || isCurrentActiveShift;
+      const canEditPreviousShiftCash = Boolean(ownerUnlocked);
 
       const meta = ensureDailyMeta(dateStr);
       const prevInp = document.getElementById('prev-day-cash-input');
@@ -4895,18 +4898,18 @@
 
       if (prevInp) {
         if (document.activeElement !== prevInp) prevInp.value = Number(meta.prevCash) || 0;
-        prevInp.disabled = !canCounterEditCash;
+        prevInp.disabled = !canEditPreviousShiftCash;
       }
       if (lockBadge) {
-        lockBadge.textContent = canCounterEditCash ? 'Active Shift Editable' : '🔒 Shift Locked (Owner Only)';
-        lockBadge.className = canCounterEditCash
-          ? 'px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-extrabold'
-          : 'px-2 py-0.5 rounded-lg bg-rose-100 text-rose-800 text-[11px] font-extrabold';
+        lockBadge.textContent = canEditPreviousShiftCash ? 'Owner Editable' : '🔒 Owner Only';
+        lockBadge.className = canEditPreviousShiftCash
+          ? 'px-2 py-0.5 rounded-lg bg-amber-100 text-amber-900 text-[10px] font-extrabold'
+          : 'px-2 py-0.5 rounded-lg bg-rose-100 text-rose-800 text-[10px] font-extrabold';
       }
       if (prevHint) {
-        prevHint.textContent = canCounterEditCash
-          ? 'Pichli shift ke remaining counter cash notes (100, 50, 20, 10)'
-          : 'Shift end hone ke baad previous cash sirf Owner edit kar sakta hai';
+        prevHint.textContent = canEditPreviousShiftCash
+          ? 'Owner yahan se previous shift cash edit kar sakta hai (shift end par remaining notes total khud yahan aata hai)'
+          : 'Previous shift cash sirf Owner edit kar sakta hai; shift end par remaining notes total khud yahan aayega';
       }
       if (carryBtn) carryBtn.disabled = !canCounterEditCash;
 
@@ -5117,36 +5120,18 @@
     }
 
     function savePrevDayCash() {
+      if (!ownerUnlocked) {
+        showToast('Counter boy previous shift cash edit nahi kar sakta — sirf Owner edit kar sakta hai!', '🔒');
+        renderCashTab();
+        return;
+      }
       const activeShiftInfo = getCafeShiftWindowInfo(new Date());
       const dateStr = document.getElementById('cash-tab-date')?.value || activeShiftInfo.shiftKey;
-      const isEditableShift = dateStr === activeShiftInfo.shiftKey && !activeShiftInfo.isPreOpeningHold;
-      if (!ownerUnlocked && !isEditableShift) {
-        showToast('Shift end hone ke baad cash sirf Owner edit kar sakta hai!', '🔒');
-        renderCashTab();
-        return;
-      }
       const meta = ensureDailyMeta(dateStr);
       const oldPrev = Number(meta.prevCash) || 0;
-      const newPrev = Number(document.getElementById('prev-day-cash-input')?.value) || 0;
+      const newPrev = Math.max(0, Number(document.getElementById('prev-day-cash-input')?.value) || 0);
       meta.prevCash = newPrev;
-      if (oldPrev !== newPrev) recordCounterChange('Previous Cash Updated', `Shift ${dateStr} Previous Counter Cash: Rs. ${oldPrev.toLocaleString()} → Rs. ${newPrev.toLocaleString()}`);
-      saveState(true);
-      renderCashTab();
-    }
-
-    function updateOwnerHandoverNote(dateStr, denom, val) {
-      const activeShiftInfo = getCafeShiftWindowInfo(new Date());
-      const isEditableShift = dateStr === activeShiftInfo.shiftKey && !activeShiftInfo.isPreOpeningHold;
-      if (!ownerUnlocked && !isEditableShift) {
-        showToast('Shift end hone ke baad handover notes sirf Owner edit kar sakta hai!', '🔒');
-        renderCashTab();
-        return;
-      }
-      const meta = ensureDailyMeta(dateStr);
-      const oldCnt = Math.max(0, parseInt(meta.ownerHandoverNotes[denom] || 0, 10) || 0);
-      const nextCnt = Math.max(0, parseInt(val || 0, 10) || 0);
-      meta.ownerHandoverNotes[denom] = nextCnt;
-      if (oldCnt !== nextCnt) recordCounterChange('Owner Cash Handover', `Shift ${dateStr} Rs. ${denom} notes given to Owner: ${oldCnt} → ${nextCnt}`);
+      if (oldPrev !== newPrev) recordCounterChange('Previous Cash Updated (Owner)', `Shift ${dateStr} Previous Shift Cash: Rs. ${oldPrev.toLocaleString()} → Rs. ${newPrev.toLocaleString()}`);
       saveState(true);
       renderCashTab();
       if (ownerUnlocked) renderOwnerDashboard();
@@ -5164,13 +5149,19 @@
       const oldCnt = Math.max(0, parseInt(meta.notes[denom] || 0, 10) || 0);
       const nextCnt = Math.max(0, parseInt(val || 0, 10) || 0);
       meta.notes[denom] = nextCnt;
-      meta.rolledOverToNextShift = false;
+      const closingNotesTotal = computeCounterRemainingNotesTotalForDate(dateStr);
       const nextShiftKey = getNextShiftKeyFromDateStr(dateStr);
       const nextMeta = ensureDailyMeta(nextShiftKey);
-      nextMeta.prevCash = computeCounterRemainingNotesTotalForDate(dateStr);
-      if (oldCnt !== nextCnt) recordCounterChange('Closing Counter Cash Notes', `Shift ${dateStr} Rs. ${denom} closing notes: ${oldCnt} → ${nextCnt} (Next Shift Prev Cash: Rs. ${nextMeta.prevCash.toLocaleString()})`);
+      nextMeta.prevCash = closingNotesTotal;
+      if (oldCnt !== nextCnt) {
+        recordCounterChange(
+          'Remaining Counter Cash Notes',
+          `Shift ${dateStr} Rs. ${denom} note count: ${oldCnt} → ${nextCnt} (Notes Total: Rs. ${closingNotesTotal.toLocaleString()} → Next Shift Previous Cash: Rs. ${closingNotesTotal.toLocaleString()})`
+        );
+      }
       saveState(true);
       renderCashTab();
+      if (ownerUnlocked) renderOwnerDashboard();
     }
 
     function carryForwardClosingCash() {
@@ -6369,12 +6360,30 @@
       if (!tbody) return;
 
       const shiftMap = new Map();
+      const getOrCreateShiftRow = (sKey) => {
+        const key = String(sKey || getTodayStr());
+        if (!shiftMap.has(key)) {
+          shiftMap.set(key, {
+            shiftKey: key,
+            bills: 0,
+            prevCash: Number(appState.dailyCashMeta?.[key]?.prevCash) || 0,
+            cash: 0,
+            acct: 0,
+            pend: 0,
+            total: 0,
+            cashExp: 0,
+            givenToOwner: computeOwnerHandoverTotalForDate(key)
+          });
+        }
+        const row = shiftMap.get(key);
+        row.prevCash = Number(appState.dailyCashMeta?.[key]?.prevCash) || 0;
+        row.givenToOwner = computeOwnerHandoverTotalForDate(key);
+        return row;
+      };
+
       (allOrders || []).forEach(o => {
         const sKey = getOrderShiftKey(o);
-        if (!shiftMap.has(sKey)) {
-          shiftMap.set(sKey, { shiftKey: sKey, bills: 0, cash: 0, acct: 0, pend: 0, total: 0 });
-        }
-        const entry = shiftMap.get(sKey);
+        const entry = getOrCreateShiftRow(sKey);
         entry.bills += 1;
         entry.cash += getOrderCashContribution(o);
         entry.acct += getOrderAccountContribution(o);
@@ -6384,32 +6393,53 @@
 
       (appState.ownerSaleAdjustments || []).forEach(a => {
         if (!a || a.autoBillId) return;
-        const sKey = String(a.dateStr || getTodayStr());
-        if (!shiftMap.has(sKey)) {
-          shiftMap.set(sKey, { shiftKey: sKey, bills: 0, cash: 0, acct: 0, pend: 0, total: 0 });
-        }
-        const entry = shiftMap.get(sKey);
+        const entry = getOrCreateShiftRow(a.dateStr || getTodayStr());
         entry.cash += Number(a.cashDelta) || 0;
         entry.acct += Number(a.accountDelta) || 0;
         entry.total += Number(a.amountDelta) || 0;
       });
 
+      (appState.expenses || []).forEach(e => {
+        if (!e || (e.source || 'Cash') !== 'Cash') return;
+        const entry = getOrCreateShiftRow(e.dateStr || getTodayStr());
+        entry.cashExp += Number(e.amount) || 0;
+      });
+
+      (appState.purchases || []).forEach(p => {
+        if (!p || (p.paymentMode || 'Cash') !== 'Cash') return;
+        const entry = getOrCreateShiftRow(p.dateStr || getTodayStr());
+        entry.cashExp += Number(p.cost) || 0;
+      });
+
+      Object.keys(appState.dailyCashMeta || {}).forEach(dKey => {
+        getOrCreateShiftRow(dKey);
+      });
+
       const list = Array.from(shiftMap.values()).sort((a, b) => b.shiftKey.localeCompare(a.shiftKey));
       if (countBadge) countBadge.textContent = `${list.length} Shifts`;
 
-      tbody.innerHTML = list.map(row => `
-        <tr>
-          <td class="py-2 px-3 font-extrabold text-zinc-900">
-            ${row.shiftKey}
-            <span class="block text-[10px] font-semibold text-zinc-500">11:00 AM – 01:30 AM</span>
-          </td>
-          <td class="py-2 px-3 text-center font-bold">${row.bills}</td>
-          <td class="py-2 px-3 text-right font-bold text-emerald-700">Rs. ${row.cash.toLocaleString()}</td>
-          <td class="py-2 px-3 text-right font-bold text-blue-700">Rs. ${row.acct.toLocaleString()}</td>
-          <td class="py-2 px-3 text-right font-bold text-rose-600">Rs. ${row.pend.toLocaleString()}</td>
-          <td class="py-2 px-3 text-right font-extrabold text-zinc-950">Rs. ${row.total.toLocaleString()}</td>
-        </tr>
-      `).join('') || `<tr><td colspan="6" class="py-5 text-center text-xs text-zinc-400">Abhi tak koi shift sale record nahi hai</td></tr>`;
+      tbody.innerHTML = list.map(row => {
+        const totalCashInCounter = row.prevCash + row.cash;
+        const remainingCounterCash = totalCashInCounter - row.cashExp - row.givenToOwner;
+        return `
+          <tr>
+            <td class="py-2 px-3 font-extrabold text-zinc-900 whitespace-nowrap">
+              ${row.shiftKey}
+              <span class="block text-[10px] font-semibold text-zinc-500">11:00 AM – 01:30 AM (${row.bills} bills)</span>
+            </td>
+            <td class="py-2 px-2 text-right font-bold text-zinc-800 whitespace-nowrap">Rs. ${row.prevCash.toLocaleString()}</td>
+            <td class="py-2 px-2 text-right font-bold text-emerald-700 whitespace-nowrap">Rs. ${row.cash.toLocaleString()}</td>
+            <td class="py-2 px-2 text-right font-extrabold text-zinc-950 whitespace-nowrap">Rs. ${totalCashInCounter.toLocaleString()}</td>
+            <td class="py-2 px-2 text-right font-bold text-rose-600 whitespace-nowrap">Rs. ${row.cashExp.toLocaleString()}</td>
+            <td class="py-2 px-2 text-right font-extrabold text-amber-700 whitespace-nowrap">Rs. ${row.givenToOwner.toLocaleString()}</td>
+            <td class="py-2 px-2 text-right font-extrabold ${remainingCounterCash >= 0 ? 'text-emerald-700' : 'text-rose-700'} whitespace-nowrap">Rs. ${remainingCounterCash.toLocaleString()}</td>
+            <td class="py-2 px-3 text-right font-extrabold text-zinc-950 whitespace-nowrap">
+              <div>Rs. ${row.total.toLocaleString()}</div>
+              <div class="text-[10px] font-semibold text-zinc-500">Acct: Rs.${row.acct.toLocaleString()} • Pend: Rs.${row.pend.toLocaleString()}</div>
+            </td>
+          </tr>
+        `;
+      }).join('') || `<tr><td colspan="8" class="py-5 text-center text-xs text-zinc-400">Abhi tak koi shift sale record nahi hai</td></tr>`;
     }
 
     function renderDaywiseItemSales() {
